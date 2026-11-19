@@ -177,6 +177,7 @@ final class BrowserWindowSession: NSObject, NSWindowDelegate {
         existingAddressPanel = panel
         return panel
     }
+    private(set) var tabSwitcher: TabSwitcherPanel!
     var onFocus: (() -> Void)?
     var onClose: (() -> Void)?
     private var mountPages: (() -> Void)?
@@ -213,6 +214,8 @@ final class BrowserWindowSession: NSObject, NSWindowDelegate {
         if #available(macOS 26.0, *) { window.contentView = BrowserWindowGlass(store: store, content: content) }
         else { window.contentView = content }
         store.onAddressRequested = { [weak self] paneID in self?.addressPanel.show(for: paneID) }
+        tabSwitcher = TabSwitcherPanel(store: store, parentWindow: window)
+        store.onTabCycleChanged = { [weak self] in self?.tabSwitcher.update() }
         InputDiagnostics.transition(.windowOpen, .created, window: window)
     }
 
@@ -232,6 +235,7 @@ final class BrowserWindowSession: NSObject, NSWindowDelegate {
         if mountPages == nil, #available(macOS 15.4, *) { store.extensions.focusWindow(window) }
     }
     func windowDidResignKey(_ notification: Notification) {
+        store.cancelTabCycle()
         if mountPages == nil, #available(macOS 15.4, *) { store.extensions.controller.didFocusWindow(nil) }
     }
     // @lat: [[lat.md/architecture/windows#Fullscreen chrome]]
@@ -263,6 +267,7 @@ final class BrowserWindowSession: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         existingAddressPanel?.dismiss(restoreFocus: false)
+        store.cancelTabCycle()
         if #available(macOS 15.4, *) { store.extensions.detachWindow(window) }
         store.stopWindow()
         window.contentView = nil
