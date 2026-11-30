@@ -5,6 +5,10 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.10.5
+### Added
+- Choose Bend, Safari, or a custom user agent in Development settings.
+
 ## v0.10.4
 ### Added
 - After a TLS connection failure, choose Proceed without TLS to open the site over HTTP and remember that host and port.
