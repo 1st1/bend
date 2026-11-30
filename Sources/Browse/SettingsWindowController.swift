@@ -396,10 +396,25 @@ private struct SettingsScrollEdge: ViewModifier {
 
 private struct DevelopmentSettingsView: View {
     @ObservedObject private var aiDebugging = AIDiagnostics.shared
+    @ObservedObject private var userAgent = UserAgentPreferences.shared
     @AppStorage(InputDiagnostics.enabledPreferenceKey) private var loggingEnabled = false
 
     var body: some View {
         Form {
+            Section {
+                Picker("User agent", selection: $userAgent.mode) {
+                    ForEach(UserAgentPreferences.Mode.allCases, id: \.self) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }.pickerStyle(.menu)
+                if userAgent.mode == .custom {
+                    TextField("Custom user agent", text: $userAgent.custom, prompt: Text("Enter the full user-agent string"))
+                }
+            } header: {
+                Text("Browser identity")
+            } footer: {
+                Text("Reload a page to send the new user agent. An empty or invalid custom value uses Bend’s default.")
+            }
             Section {
                 Toggle("Input and pane logging", isOn: $loggingEnabled)
             } header: {

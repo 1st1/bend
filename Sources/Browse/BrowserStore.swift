@@ -1784,12 +1784,8 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
 
     // WebKit's default user agent omits Safari's product tokens. Some sites
     // consequently serve a legacy, fixed-width page to an otherwise modern engine.
-    static let websiteApplicationName: String = {
-        let safariVersion = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari")
-            .flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
-        let version = safariVersion.map { $0.split(separator: ".").prefix(2).joined(separator: ".") } ?? "17.0"
-        return "Version/\(version) Safari/605.1.15 Bend/0.1"
-    }()
+    static let websiteApplicationName = "\(UserAgentPreferences.safariProduct) Bend/0.1"
+    private var userAgentObservation: AnyCancellable?
 
     init(address: String, paneID: UUID? = nil, isPrivate: Bool = false, webView suppliedWebView: FocusWebView? = nil, websiteSettings: WebsiteSettingsStore? = nil, faviconCache: FaviconCache? = nil,
          seedCloseHistory: Bool = false, externalApplications: ExternalApplicationLinks = .shared, javaScriptDialogs: JavaScriptDialogs = .shared,
@@ -1890,6 +1886,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     }
 
     private func observeWebView() {
+        userAgentObservation = UserAgentPreferences.shared.bind(to: webView)
         historySwipeGuard = HistorySwipeGuard(webView: webView) { [weak self] in
             guard let self else { return false }
             return self.backItemClosesPage && self.canCloseFromHistory?() != true
