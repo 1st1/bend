@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 // @lat: [[lat.md/architecture/ai#Account sign-in]]
@@ -9,6 +10,7 @@ import WebKit
     private(set) var popups: [(panel: NSPanel, webView: WKWebView)] = []
     private var callback: OAuthLoopback?
     private var redirect: URL?
+    private var userAgents: [ObjectIdentifier: AnyCancellable] = [:]
 
     init(anchor: NSWindow, websiteDataStore: WKWebsiteDataStore = AppProfile.current.websiteDataStore) {
         self.anchor = anchor
@@ -56,6 +58,7 @@ import WebKit
     }
 
     private func configure(_ panel: NSPanel, webView: WKWebView) {
+        userAgents[ObjectIdentifier(webView)] = UserAgentPreferences.shared.bind(to: webView)
         panel.title = "Sign in to Bend"
         panel.isReleasedWhenClosed = false
         panel.worksWhenModal = true
@@ -82,6 +85,7 @@ import WebKit
     }
 
     private func dismiss(_ panel: NSPanel, webView: WKWebView) {
+        userAgents.removeValue(forKey: ObjectIdentifier(webView))
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         webView.stopLoading()
