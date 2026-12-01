@@ -7,6 +7,7 @@ import BrowseCore
 private typealias ViewState<Value> = SwiftUI.State<Value>
 
 enum Chrome {
+    static let sidebarTabFontSize: CGFloat = 12
     static let faviconCornerRadius: CGFloat = 2
     static let sidebarTabHeight: CGFloat = 34
     static let sidebarTabSpacing: CGFloat = 7
@@ -258,7 +259,7 @@ struct SidebarTabRow: View {
                         .frame(width: SidebarTabIconView.slotSize.width, height: SidebarTabIconView.slotSize.height)
                         .accessibilityHidden(true)
                     FadingTabTitle(title: tab.title)
-                        .font(.system(size: 12, weight: selected ? .medium : .regular))
+                        .font(.system(size: Chrome.sidebarTabFontSize, weight: selected ? .medium : .regular))
                     if tab.pages.count > 1 && store.sidebarWidth >= 160 {
                         Text("\(tab.pages.count)").font(.system(size: 9, design: .monospaced)).foregroundStyle(Chrome.muted)
                     }

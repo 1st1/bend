@@ -8,11 +8,15 @@ final class TabReorderPreview: ObservableObject {
     @Published private(set) var offsets: [UUID: Int] = [:]
 
     func show(tabs: [BrowserTab], source: UUID, target: UUID, after: Bool) {
-        var order = tabs.map(\.id)
+        show(ids: tabs.map(\.id), source: source, target: target, after: after)
+    }
+
+    func show(ids: [UUID], source: UUID, target: UUID, after: Bool) {
+        var order = ids
         order.removeAll { $0 == source }
         guard let index = order.firstIndex(of: target) else { clear(); return }
         order.insert(source, at: index + (after ? 1 : 0))
-        let original = Dictionary(uniqueKeysWithValues: tabs.enumerated().map { ($1.id, $0) })
+        let original = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
         var next: [UUID: Int] = [:]
         for (index, id) in order.enumerated() {
             if let previous = original[id], index != previous { next[id] = index - previous }
@@ -63,7 +67,52 @@ struct TabDragHandle: NSViewRepresentable {
 }
 
 @MainActor
-final class TabDragSourceView: NSView {
+class SidebarDragSourceView: NSView {
+    private var monitor: Any?
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    func crossedThreshold(from origin: NSPoint, to point: NSPoint) -> Bool {
+        hypot(point.x - origin.x, point.y - origin.y) >= 5
+    }
+    func cancelDrag() { endTracking() }
+    func beginTracking() {
+        guard monitor == nil, let window else { return }
+        InputDiagnostics.transition(.tabMonitorLifetime, .created, view: self)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            guard let self else { return event }
+            InputDiagnostics.record(.tabMonitor, event: event, view: self)
+            if event.type == .keyDown, event.keyCode == 53 { self.cancelDrag(); return nil }
+            guard event.window === self.window else { return event }
+            if event.type == .leftMouseDown { self.cancelDrag(); return event }
+            if event.type == .leftMouseDragged {
+                self.mouseDragged(with: event)
+                InputDiagnostics.record(.tabMonitorConsumed, event: event, view: self)
+                return nil
+            }
+            if event.type == .leftMouseUp { self.mouseUp(with: event) }
+            InputDiagnostics.record(.tabMonitorReturned, event: event, view: self)
+            return event // Balance AppKit's original press.
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(windowResigned),
+            name: NSWindow.didResignKeyNotification, object: window)
+    }
+    func endTracking() {
+        if let monitor {
+            NSEvent.removeMonitor(monitor); self.monitor = nil
+            InputDiagnostics.transition(.tabMonitorLifetime, .removed, view: self)
+        }
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+    }
+    @objc private func windowResigned(_ notification: Notification) { cancelDrag() }
+    override func cancelOperation(_ sender: Any?) { cancelDrag() }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { cancelDrag() }
+    }
+}
+
+@MainActor
+final class TabDragSourceView: SidebarDragSourceView {
     weak var store: BrowserStore?
     var tabID: UUID?
     var title = ""
@@ -71,9 +120,6 @@ final class TabDragSourceView: NSView {
     private(set) var mouseDownPoint: NSPoint?
     private(set) var dragSurface: TabDragSurface?
     private(set) var dragPreview: DetachedDragPreview?
-    private var monitor: Any?
-    override var mouseDownCanMoveWindow: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
         InputDiagnostics.record(.tabHandle, event: event, view: self)
@@ -86,7 +132,7 @@ final class TabDragSourceView: NSView {
         guard let origin = mouseDownPoint, let store, let tabID,
               store.session.workspaces.flatMap(\.tabs).contains(where: { $0.id == tabID }),
               let window, let content = window.contentView else { cancelDrag(); return }
-        guard dragSurface != nil || hypot(event.locationInWindow.x - origin.x, event.locationInWindow.y - origin.y) >= 5 else { return }
+        guard dragSurface != nil || crossedThreshold(from: origin, to: event.locationInWindow) else { return }
         if dragSurface == nil {
             if store.session.selectedTab != tabID { store.select(tabID) }
             if let tab = store.session.workspaces.flatMap(\.tabs).first(where: { $0.id == tabID }) {
@@ -96,25 +142,7 @@ final class TabDragSourceView: NSView {
             dragSurface = surface
             InputDiagnostics.transition(.tabDrag, .started, view: self, tabID: tabID)
             content.addSubview(surface, positioned: .above, relativeTo: nil)
-            InputDiagnostics.transition(.tabMonitorLifetime, .created, view: self, tabID: tabID)
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
-                InputDiagnostics.record(.tabMonitor, event: event, view: self)
-                guard let self, self.dragSurface != nil else { return event }
-                if event.type == .keyDown, event.keyCode == 53 { self.cancelDrag(); return nil }
-                guard event.window === self.window else { return event }
-                if event.type == .leftMouseDown { self.cancelDrag(); return event }
-                if event.type == .leftMouseDragged {
-                    self.mouseDragged(with: event)
-                    InputDiagnostics.record(.tabMonitorConsumed, event: event, view: self)
-                    return nil
-                }
-                if event.type == .leftMouseUp { self.mouseUp(with: event) }
-                InputDiagnostics.record(.tabMonitorReturned, event: event, view: self)
-                // Balance AppKit's press/release tracking even after completing a drop.
-                return event
-            }
-            NotificationCenter.default.addObserver(self, selector: #selector(windowResigned),
-                name: NSWindow.didResignKeyNotification, object: window)
+            beginTracking()
         }
         autoscroll(with: event)
         let screenPoint = window.convertPoint(toScreen: event.locationInWindow)
@@ -176,14 +204,11 @@ final class TabDragSourceView: NSView {
         }
     }
 
-    override func cancelOperation(_ sender: Any?) { cancelDrag() }
-    @objc private func windowResigned(_ notification: Notification) { cancelDrag() }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         InputDiagnostics.transition(.tabHandleLifetime, window == nil ? .detached : .attached, view: self, tabID: tabID)
-        if window == nil { cancelDrag() }
     }
-    func cancelDrag() {
+    override func cancelDrag() {
         if mouseDownPoint != nil { InputDiagnostics.transition(.tabDrag, .finished, view: self, tabID: tabID) }
         if dragSurface != nil, store?.tabReorderPreview.draggedID == tabID {
             store?.tabReorderPreview.draggedID = nil
@@ -194,11 +219,7 @@ final class TabDragSourceView: NSView {
         dragSurface?.removeFromSuperview(); dragSurface = nil
         dragPreview?.close(); dragPreview = nil
         if wasDragging { window?.contentView?.layoutSubtreeIfNeeded() }
-        if let monitor {
-            NSEvent.removeMonitor(monitor); self.monitor = nil
-            InputDiagnostics.transition(.tabMonitorLifetime, .removed, view: self, tabID: tabID)
-        }
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        endTracking()
     }
 }
 

@@ -8,6 +8,8 @@ See [[lat.md/tests/favorites-tests|Test coverage]].
 
 [[Sources/Browse/SidebarFavorites.swift#SidebarFavorites]] places up to nine saved websites in a three-column favicon grid above the tab list, in both docked and floating sidebars.
 
+A tile’s context menu edits its optional label; clearing the label restores the icon-only appearance. Dragging moves the whole tile and previews the new grid order using the same native tracking as sidebar tabs. Cancellation restores the grid; dropping saves the order across regular windows.
+
 A tab’s context menu offers Add to Favorites for HTTP(S) pages and Remove from Favorites for an associated page. For split tabs the focused pane supplies the saved address. Favoriting moves the existing tab’s sidebar representation into the grid without replacing its live pages, split layout, pin state, or selection. [[Sources/Browse/BrowserFavorites.swift#BrowserStore#sidebarTabs]] hides tabs represented by a favorite; removal returns them to the list. Grid context menus also allow closing the open tab, respecting pins, while retaining the saved favorite.
 
 [[Sources/BrowseCore/SidebarFavorite.swift#SidebarFavorite]] saves a stable identity, original URL, title, and bounded PNG favicon in the shared profile’s session. Favorites appear in every window and remain separate between Debug and production profiles. [[Sources/BrowseCore/Session.swift#Page]] retains the favorite association through navigation, restoration, and pane/window transfers. Older sessions default to no favorites. Restored collections are capped at nine and reject invalid addresses, duplicate identities/addresses, and oversized icons.

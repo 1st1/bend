@@ -62,6 +62,26 @@ extension BrowserStore {
         // collection are treated as favorites, including in other open windows.
     }
 
+    func moveFavorite(_ id: UUID, toSlotOf target: UUID) -> Bool {
+        var ordered = favorites
+        guard id != target, let from = ordered.firstIndex(where: { $0.id == id }),
+              let to = ordered.firstIndex(where: { $0.id == target }) else { return false }
+        let moved = ordered.remove(at: from)
+        ordered.insert(moved, at: to)
+        preferencesStore.session.favorites = ordered
+        preferencesStore.saveSoon()
+        return true
+    }
+
+    func setFavoriteLabel(_ input: String, for id: UUID) {
+        guard let index = favorites.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = trimmed.isEmpty ? nil : trimmed
+        guard favorites[index].label != label else { return }
+        preferencesStore.session.favorites?[index].label = label
+        preferencesStore.saveSoon()
+    }
+
     func favoriteTarget(_ id: UUID) -> (tab: BrowserTab, page: Page)? {
         guard let favorite = favorites.first(where: { $0.id == id }) else { return nil }
         let tabs = session.workspaces.flatMap(\.tabs)
