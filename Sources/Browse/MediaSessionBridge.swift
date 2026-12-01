@@ -41,6 +41,34 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
             try { window.webkit.messageHandlers.bendMedia.postMessage({documentID, ...value}); } catch {}
         };
         const text = value => typeof value === 'string' ? value.slice(0, 512) : '';
+        let trackTitle = '', trackRoute = '', trackPageTitle = '';
+        const trackLabels = metadata => {
+            const title = text(metadata?.title), pageTitle = text(document.title);
+            const route = location.pathname + location.search;
+            if (title !== trackTitle) {
+                trackTitle = title; trackRoute = route; trackPageTitle = pageTitle;
+            } else if (route === trackRoute && title && pageTitle.includes(title)) {
+                // The document title can arrive after the site's metadata.
+                trackPageTitle = pageTitle;
+            }
+            // A newly opened watch page may already report metadata for a
+            // different video. No previous route exists to compare in that case.
+            if (window === window.top && /^(?:www\.|m\.)?youtube\.com$/.test(location.hostname)
+                && location.pathname === '/watch' && /(?:^\?|&)v=[^&]+/.test(location.search)) {
+                const videoTitle = pageTitle.match(/^(?:\(\d+\)\s*)?(.+?)\s+-\s+YouTube$/)?.[1]?.trim();
+                if (videoTitle && videoTitle !== title.trim()) return {title: videoTitle, artist: ''};
+            }
+            // Single-page players can reuse a session and media element. If the
+            // route and page title have moved on, don't pair the old track's
+            // title/artist with the new player's timeline. An unrelated title
+            // change (or navigation in a persistent music player) isn't enough.
+            if (title && route !== trackRoute && pageTitle && trackPageTitle.includes(title)
+                && pageTitle !== trackPageTitle && !pageTitle.includes(title)) {
+                return {title: pageTitle, artist: ''};
+            }
+            return {title: title || text(current?.getAttribute('aria-label')) || text(current?.title) || pageTitle,
+                artist: text(metadata?.artist)};
+        };
         const remember = media => {
             if (!(media instanceof HTMLMediaElement) || players.has(media)) return;
             players.add(media); ids.set(media, String(++nextID));
@@ -120,8 +148,7 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
                 active, playerID, playbackRevision, playing: isPlaying,
                 durationFiltered: !active && (hasMedia || (sessionPlayed && declared !== 'none')),
                 qualificationDelay: Number.isFinite(nextQualification) ? nextQualification : null,
-                title: text(metadata?.title) || text(current?.getAttribute('aria-label')) || text(current?.title) || text(document.title),
-                artist: text(metadata?.artist), actions, timeline
+                ...trackLabels(metadata), actions, timeline
             };
         };
         const publish = (force = false) => {
