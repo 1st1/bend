@@ -28,6 +28,22 @@ private let mediaSessionFixture = #"""
     </script>
     """#
 
+@Test @MainActor func freshWatchPageStaleMetadata() async throws {
+    _ = NSApplication.shared
+    let page = PageController(address: "bend://start")
+    defer { page.media.detach(); page.webView.stopLoading() }
+    let fixture = mediaSessionFixture.replacingOccurrences(of: "<title>Page fallback</title>",
+        with: "<title>(2) Current video - YouTube</title>")
+    page.webView.loadHTMLString(fixture, baseURL: URL(string: "https://www.youtube.com/watch?v=current"))
+    try await mediaWait { page.media.sessions.first?.title == "Current video" }
+    #expect(page.media.sessions.first?.artist == "")
+    _ = try await page.webView.evaluateJavaScript("""
+        navigator.mediaSession.metadata = new MediaMetadata({title:'Current video', artist:'Current artist'}); void 0
+        """)
+    try await mediaWait { page.media.sessions.first?.artist == "Current artist" }
+    #expect(page.media.sessions.first?.title == "Current video")
+}
+
 // @lat: [[lat.md/tests/media-tests#Media session commands and metadata]]
 @Test @MainActor func mediaSessionCommandsAndMetadata() async throws {
     _ = NSApplication.shared
@@ -511,6 +527,27 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
         """)
     try await mediaWait { coordinator.selected?.state.title == "Replacement track" }
     #expect(selections.allSatisfy { $0 == selectedID })
+    // SPA navigation updates the document before replacing its MediaMetadata.
+    // A periodic refresh in between must not resurrect the previous track.
+    let web = second.webView
+    _ = try await web.evaluateJavaScript("""
+        document.title = 'Replacement track - Player';
+        navigator.mediaSession.metadata.artist = 'Old artist'; void 0
+        """)
+    await second.media.refresh()
+    _ = try await web.evaluateJavaScript("""
+        history.replaceState({}, '', '?video=next');
+        document.title = 'Another video - Player'; void 0
+        """)
+    await second.media.refresh()
+    try await mediaWait { coordinator.selected?.state.title == "Another video - Player" }
+    #expect(coordinator.selected?.state.artist == "")
+    _ = try await web.evaluateJavaScript("""
+        navigator.mediaSession.metadata = new MediaMetadata({title:'Another video', artist:'New artist'}); void 0
+        """)
+    try await mediaWait { coordinator.selected?.state.artist == "New artist" }
+    #expect(coordinator.selected?.state.title == "Another video")
+    #expect(coordinator.selectedID == selectedID)
     // A real stop expires; navigation bypasses the transition delay entirely.
     _ = try await second.webView.evaluateJavaScript(clear)
     try await mediaWait { coordinator.selected?.paneID == firstID }
