@@ -1026,6 +1026,39 @@ final class BrowserStore: ObservableObject {
         setTabPinned(id, pinned: !tab.isPinned)
     }
 
+    enum SidebarCloseGroup: String, CaseIterable {
+        case others = "Close All Other Tabs"
+        case above = "Close All Tabs Above"
+        case below = "Close All Tabs Below"
+
+        var commandID: String {
+            switch self {
+            case .others: "closeOtherTabs"
+            case .above: "closeTabsAbove"
+            case .below: "closeTabsBelow"
+            }
+        }
+    }
+
+    func closeTargets(_ group: SidebarCloseGroup, relativeTo anchor: UUID) -> [UUID] {
+        let tabs = sidebarTabs
+        guard let index = tabs.firstIndex(where: { $0.id == anchor }) else { return [] }
+        return tabs.enumerated().compactMap { position, tab in
+            guard !tab.isPinned else { return nil }
+            switch group {
+            case .others: return position != index ? tab.id : nil
+            case .above: return position < index ? tab.id : nil
+            case .below: return position > index ? tab.id : nil
+            }
+        }
+    }
+
+    func closeTabs(_ group: SidebarCloseGroup, relativeTo anchor: UUID) {
+        let targets = closeTargets(group, relativeTo: anchor)
+        if targets.contains(session.selectedTab) { select(anchor) }
+        for id in targets.reversed() { closeTab(id) }
+    }
+
     func closeTab(_ id: UUID) {
         guard session.workspaces.flatMap(\.tabs).first(where: { $0.id == id })?.isPinned == false else { return }
         zoomedPanes[id] = nil

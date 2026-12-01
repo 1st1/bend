@@ -349,7 +349,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             PopupCommand(id: "chat-history", group: .ai, title: "Show AI Chat History", detail: "Restore conversations and their pane layouts", icon: "clock.arrow.circlepath", isEnabled: !store.isPrivate) { store.showChatHistory() },
             PopupCommand(id: "devTools", title: findSurface?.isDeveloperToolsVisible == true ? "Hide Developer Tools" : "Show Developer Tools",
                 detail: "Toggle dev tools / Web Inspector", icon: "hammer", isEnabled: activeWebPage != nil, menuAction: #selector(showWebInspector)) { [weak self] in self?.showWebInspector() }
-        ]
+        ] + BrowserStore.SidebarCloseGroup.allCases.map { group in
+            PopupCommand(id: group.commandID, group: .tabs, title: group.rawValue,
+                detail: "Relative to the active tab; keep pinned tabs and favorites", icon: "xmark",
+                isEnabled: !store.closeTargets(group, relativeTo: tab.id).isEmpty) {
+                    store.closeTabs(group, relativeTo: tab.id)
+                }
+        }
     }
 
     @objc private func openLocation() { store.requestAddress() }

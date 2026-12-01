@@ -336,9 +336,15 @@ struct SidebarTabMenu: View {
             }.keyboardShortcut(shortcuts.binding(for: "returnPinned")?.keyboardShortcut)
                 .disabled(store.pinnedReturnAddress(tab.focusedPane) == nil)
         }
+        Divider()
         Button("Close tab") { store.closeTab(tab.id) }
             .keyboardShortcut(shortcuts.binding(for: "close")?.keyboardShortcut)
             .disabled(tab.isPinned)
+        ForEach(BrowserStore.SidebarCloseGroup.allCases, id: \.self) { group in
+            Button(group.rawValue) { store.closeTabs(group, relativeTo: tab.id) }
+                .keyboardShortcut(shortcuts.binding(for: group.commandID)?.keyboardShortcut)
+                .disabled(store.closeTargets(group, relativeTo: tab.id).isEmpty)
+        }
     }
 }
 
