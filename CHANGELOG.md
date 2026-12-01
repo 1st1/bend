@@ -5,6 +5,10 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.10.6
+### Fixed
+- The mini player uses the updated page title when a video changes before its media metadata catches up.
+
 ## v0.10.5
 ### Added
 - Choose Bend, Safari, or a custom user agent in Development settings.
