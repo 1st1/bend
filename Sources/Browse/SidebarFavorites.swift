@@ -1,16 +1,25 @@
 import SwiftUI
 import BrowseCore
 
+private typealias FavoriteState<Value> = SwiftUI.State<Value>
+
 // @lat: [[lat.md/architecture/favorites#Sidebar favorites]]
 struct SidebarFavorites: View {
     @ObservedObject var store: BrowserStore
+    @FavoriteState private var editingLabel: SidebarFavorite?
+    @FavoriteState private var draft = ""
+    @StateObject private var preview = TabReorderPreview()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
+
+    init(store: BrowserStore) { self.store = store }
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3), spacing: 7) {
             ForEach(store.favorites) { favorite in
                 let target = store.favoriteTarget(favorite.id)
                 let selected = target?.tab.id == store.session.selectedTab && target?.page.id == store.selectedTab.focusedPane
-                Button { store.openFavorite(favorite.id) } label: {
+                let tile = Button { store.openFavorite(favorite.id) } label: {
                     Group {
                         if let data = favorite.iconPNG, let image = NSImage(data: data) {
                             Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
@@ -18,16 +27,58 @@ struct SidebarFavorites: View {
                             Text(String((URL(string: favorite.address)?.host ?? favorite.title).prefix(1)).uppercased())
                                 .font(.system(size: 17, weight: .medium)).foregroundStyle(.secondary)
                         }
-                    }.frame(width: 20, height: 20).accessibilityHidden(true)
-                        .frame(maxWidth: .infinity).frame(height: 44)
+                    }
+                    .frame(width: 20, height: 20)
+                    .mask {
+                        if favorite.label != nil {
+                            LinearGradient(stops: [.init(color: .white, location: 0.34),
+                                                   .init(color: .white.opacity(0.11), location: 1)],
+                                           startPoint: .top, endPoint: .bottom)
+                        } else { Color.white }
+                    }
+                    .accessibilityHidden(true)
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .overlay(alignment: .bottom) {
+                        if let label = favorite.label {
+                            Text(label)
+                                .font(.system(size: 8.8, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.79))
+                                .shadow(color: .black.opacity(0.13), radius: 3, y: -0.8)
+                                .lineLimit(1).truncationMode(.tail)
+                                .padding(.horizontal, 4).padding(.bottom, 7.1)
+                        }
+                    }
                 }
                 .buttonStyle(FavoriteTileStyle(selected: selected))
-                .help("\(favorite.title)\n\(favorite.googleAccountEmail ?? favorite.address)")
-                .accessibilityLabel(favorite.googleAccountEmail.map { "\(favorite.title), \($0)" } ?? favorite.title)
+                let index = store.favorites.firstIndex { $0.id == favorite.id } ?? 0
+                let next = index + preview.offsets[favorite.id, default: 0]
+                let columns = CGFloat(next % 3 - index % 3) * (direction == .rightToLeft ? -1 : 1)
+                tile
+                .opacity(preview.draggedID == favorite.id ? 0 : 1)
+                .visualEffect { content, geometry in
+                    content.offset(x: columns * (geometry.size.width + 7),
+                                   y: CGFloat(next / 3 - index / 3) * (geometry.size.height + 7))
+                }
+                .animation(reduceMotion || preview.draggedID == nil ? nil : .easeOut(duration: 0.15), value: next)
+                // Keep hit targets in layout coordinates as their tiles slide.
+                .overlay {
+                    FavoriteDragHandle(store: store, id: favorite.id, preview: preview) {
+                        let view = NSHostingView(rootView: tile.background(.regularMaterial,
+                            in: RoundedRectangle(cornerRadius: Chrome.sidebarItemCornerRadius)))
+                        view.sizingOptions = []
+                        return view
+                    }
+                }
+                .help("\(favorite.label ?? favorite.title)\n\(favorite.googleAccountEmail ?? favorite.address)")
+                .accessibilityLabel([favorite.label ?? favorite.title, favorite.googleAccountEmail].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityValue(selected ? "Selected" : "")
                 .accessibilityIdentifier("favorite-\(favorite.id)")
                 .background(WindowDragArea(excluded: true))
                 .contextMenu {
+                    Button(favorite.label == nil ? "Add Label…" : "Edit Label…") {
+                        draft = favorite.label ?? ""
+                        editingLabel = favorite
+                    }
                     if GoogleFavoriteService(address: favorite.address) != nil {
                         Button("Google Account…") { store.customizeFavorite(favorite.id) }
                     }
@@ -38,8 +89,23 @@ struct SidebarFavorites: View {
                     }
                 }
             }
+        }.sheet(item: $editingLabel) { favorite in
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Favorite label").font(.headline)
+                TextField("Label", text: $draft).textFieldStyle(.roundedBorder)
+                Text("Leave blank to show only the icon.").font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { editingLabel = nil }.keyboardShortcut(.cancelAction)
+                    Button("Save") {
+                        store.setFavoriteLabel(draft, for: favorite.id)
+                        editingLabel = nil
+                    }.keyboardShortcut(.defaultAction)
+                }
+            }.padding(20).frame(width: 300)
         }
     }
+
 }
 
 private struct FavoriteTileStyle: ButtonStyle {

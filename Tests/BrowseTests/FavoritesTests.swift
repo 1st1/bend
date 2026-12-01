@@ -25,9 +25,13 @@ import BrowseCore
     #expect(store.selectedTab.id == original.id)
     #expect(store.selectedTab.pages[0].address == "https://example.com/message/42")
     #expect(store.favorites[0].address == "https://example.com/inbox")
+    store.setFavoriteLabel("  Work inbox ", for: id)
     store.save()
     let restored = BrowserStore(sessionFile: file, persistentExtensions: false)
     #expect(restored.favorites.map(\.id) == [id])
+    #expect(restored.favorites.first?.label == "Work inbox")
+    restored.setFavoriteLabel(" ", for: id)
+    #expect(restored.favorites.first?.label == nil)
     restored.openFavorite(id)
     #expect(restored.selectedTab.id == original.id)
     #expect(restored.existingController(for: original.focusedPane) == nil)
@@ -57,6 +61,13 @@ import BrowseCore
     #expect(!store.canFavorite(store.selectedTab))
     #expect(store.addFavorite(store.selectedTab.id) == nil)
     #expect(store.favorites.count == 9)
+    let order = store.favorites.map(\.id)
+    #expect(store.moveFavorite(order[0], toSlotOf: order[4]))
+    #expect(store.favorites.map(\.id) == Array(order[1...4]) + [order[0]] + Array(order[5...]))
+    store.save()
+    #expect(BrowserStore(sessionFile: file, persistentExtensions: false).favorites.map(\.id) == store.favorites.map(\.id))
+    #expect(store.moveFavorite(order[0], toSlotOf: order[1]))
+    #expect(store.favorites.map(\.id) == order)
     store.removeFavorite(id)
     #expect(store.addFavorite(store.selectedTab.id) != nil)
     for address in ["bend://history", "file:///tmp/page.html", "javascript:alert(1)", "https://user:secret@example.com/"] {
@@ -80,6 +91,8 @@ import BrowseCore
     other.newTab(address: "https://example.com/")
     let id = try #require(other.addFavorite(other.selectedTab.id))
     #expect(main.favorites.map(\.id) == [id])
+    other.setFavoriteLabel("Shared", for: id)
+    #expect(main.favorites.first?.label == "Shared")
     let source = other.selectedTab
     #expect(other.transfer(tab: source.id, to: main, at: .workspace(main.session.workspaces[0].id)))
     main.openFavorite(id)
@@ -187,6 +200,29 @@ import BrowseCore
     try await settle()
     #expect(store.selectedTab.pages[0].favoriteID == store.favorites[0].id)
     #expect(store.sidebarTabs.count == 1) // Only the initial guide tab remains.
+    func handles(_ view: NSView) -> [FavoriteDragSourceView] {
+        (view as? FavoriteDragSourceView).map { [$0] } ?? view.subviews.flatMap(handles)
+    }
+    let order = store.favorites.map(\.id)
+    let source = try #require(handles(host).first { $0.id == order[0] })
+    let target = try #require(handles(host).first { $0.id == order[4] })
+    let start = source.convert(NSPoint(x: source.bounds.midX, y: source.bounds.midY), to: nil)
+    let end = target.convert(NSPoint(x: target.bounds.midX, y: target.bounds.midY), to: nil)
+    for cancel in [true, false] {
+        try sendPaneMouse(.leftMouseDown, at: start, to: window)
+        try sendPaneMouse(.leftMouseDragged, at: end, to: window)
+        try await settle()
+        let floating = try #require(source.floatingTile)
+        #expect(floating.bounds.size == source.bounds.size)
+        #expect(source.preview?.offsets[order[3]] == -1) // wraps to the previous row
+        #expect(store.favorites.map(\.id) == order)
+        if cancel { source.cancelOperation(nil) }
+        try sendPaneMouse(.leftMouseUp, at: end, to: window)
+        try await settle()
+        #expect(source.floatingTile == nil && source.preview?.offsets.isEmpty == true)
+        if cancel { #expect(store.favorites.map(\.id) == order) }
+    }
+    #expect(store.favorites.map(\.id) == Array(order[1...4]) + [order[0]] + Array(order[5...]))
     if let path = ProcessInfo.processInfo.environment["BEND_FAVORITES_SNAPSHOT"],
        let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
         host.cacheDisplay(in: host.bounds, to: bitmap)

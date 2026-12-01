@@ -24,6 +24,8 @@ See [[lat.md/architecture/favorites|Architecture and behavior]].
 
 [[Tests/BrowseTests/FavoritesTests.swift#favoriteTileInteraction]] mounts nine tiles in a native window, verifies the three-column layout and window-drag exclusions, and clicks a tile through native mouse dispatch to select its hidden sidebar tab.
 
+Dragging across rows moves a tile-sized preview and shifts neighbors before the saved order changes. Cancelling restores the original order; releasing over the destination commits the move.
+
 ## Google favorite account URLs
 
 [[Tests/BrowseTests/GoogleFavoriteTests.swift#googleFavoriteAccountURLs]] checks exact host recognition, email validation, plus-tag encoding, Google chooser destinations, account-hint prefill, spoofed URL rejection, and older favorite decoding.

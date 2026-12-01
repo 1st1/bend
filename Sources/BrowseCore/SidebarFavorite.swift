@@ -6,6 +6,7 @@ public struct SidebarFavorite: Codable, Identifiable, Sendable {
     public let id: UUID
     public var address: String
     public let title: String
+    public var label: String?
     public var iconPNG: Data?
     public var googleAccountEmail: String?
 
