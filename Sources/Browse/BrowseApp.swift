@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     init(browserWindows: BrowserWindows = BrowserWindows(), shortcuts: CommandShortcuts = CommandShortcuts(), focusedWindow: @escaping () -> NSWindow? = { NSApp.keyWindow }) {
         self.browserWindows = browserWindows
         self.shortcuts = shortcuts
+        browserWindows.shortcuts = shortcuts
         self.focusedWindow = focusedWindow
         super.init()
     }
@@ -202,6 +203,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         append(edit, to: main)
 
         let view = NSMenu(title: "View")
+        for command in RecentTabCommand.allCases {
+            let item = view.addItem(withTitle: command.title, action: #selector(switchRecentTab(_:)), keyEquivalent: "")
+            item.tag = command == .next ? 1 : -1
+            item.target = self
+            command.defaultBinding.apply(to: item)
+        }
         add("Show Commands…", #selector(showCommands), "p", modifiers: [.command, .shift], to: view)
         add("Split Right", #selector(splitRight), "d", to: view)
         add("Split Below", #selector(splitBelow), "d", modifiers: [.command, .shift], to: view)
@@ -248,7 +255,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func newWindow() { browserWindows.newWindow() }
     @objc func newPrivateWindow() { browserWindows.newPrivateWindow() }
     @objc func newTab() { store.newTab() }
-    // The browser window must be key to observe Control release and Escape.
+    @objc private func switchRecentTab(_ sender: NSMenuItem) {
+        store.cycleRecentTabs(backward: sender.tag == -1)
+        store.endTabCycle()
+    }
     @objc private func showSettings() {
         presentSettings()
     }
@@ -293,7 +303,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func shortcutCommands() -> [PopupCommand] {
         let palette = PopupCommand(id: "showCommands", title: "Open Command Palette", detail: "Show Commands",
             icon: "command", menuAction: #selector(showCommands)) { [weak self] in self?.showCommands() }
-        return [palette] + popupCommands().filter { $0.id != "changelog" }
+        let recent = RecentTabCommand.allCases.map { command in
+            PopupCommand(id: command.rawValue, group: .tabs, title: command.title,
+                detail: "Cycle through recently used tabs", icon: "rectangle.on.rectangle",
+                menuAction: #selector(switchRecentTab(_:)), menuTag: command == .next ? 1 : -1) { [weak self] in
+                    self?.store.cycleRecentTabs(backward: command == .previous)
+                    self?.store.endTabCycle()
+                }
+        }
+        return [palette] + recent + popupCommands().filter { $0.id != "changelog" }
     }
 
     func popupCommands() -> [PopupCommand] {

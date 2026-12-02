@@ -37,7 +37,6 @@ final class TabSwitcherPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
     let table = TabSwitcherTable()
     private let scroll = NSScrollView()
     private var tabs: [BrowserTab] = []
-    private var pendingPresentation: DispatchWorkItem?
 
     var isVisible: Bool { panel.isVisible }
     var rowTabIDs: [UUID] { tabs.map(\.id) }
@@ -88,28 +87,19 @@ final class TabSwitcherPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
     /// Follows the store's cycle: shows after a short hold, tracks the highlight, hides on commit or cancel.
     func update() {
         guard let cycle = store.tabCycle else {
-            pendingPresentation?.cancel(); pendingPresentation = nil
             dismiss()
             return
         }
         let byID = Dictionary(store.session.workspaces.flatMap(\.tabs).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let next = cycle.order.compactMap { byID[$0] }
-        if next.map(\.id) != tabs.map(\.id) { tabs = next; table.reloadData(); if panel.isVisible { layout() } }
+        if !panel.isVisible || next.map(\.id) != tabs.map(\.id) { tabs = next; table.reloadData(); if panel.isVisible { layout() } }
         table.selectRowIndexes(IndexSet(integer: cycle.index), byExtendingSelection: false)
         table.scrollRowToVisible(cycle.index)
-        guard !panel.isVisible, pendingPresentation == nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.pendingPresentation = nil
-            if self.store.tabCycle != nil { self.present() }
-        }
-        pendingPresentation = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.presentationDelay, execute: work)
     }
 
     func present() {
         guard let parentWindow, store.tabCycle != nil else { return }
-        pendingPresentation?.cancel(); pendingPresentation = nil
+        update()
         layout()
         if panel.parent == nil { parentWindow.addChildWindow(panel, ordered: .above) }
         panel.orderFront(nil)

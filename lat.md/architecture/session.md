@@ -28,7 +28,7 @@ Session restoration creates controllers lazily on selection. Opening a new tab i
 
 ## Recent tab switching
 
-Control-Tab and Control-Shift-Tab choose among the window's tabs in most-recently-used order. They are handled by the windows directly, with no menu commands.
+Next Recent Tab and Previous Recent Tab default to Control-Tab and Control-Shift-Tab. Settings → Shortcuts can rebind or clear either command. Choosing a command from the View menu switches immediately.
 
 [[Sources/Browse/BrowserStore.swift#BrowserStore#cycleRecentTabs]] snapshots the recent order on the first press and moves a highlight without selecting tabs, so held Control reaches older tabs; Shift reverses and both directions wrap. Tabs never selected follow in sidebar order. [[Sources/Browse/BrowseWindow.swift#BrowseWindow#performKeyEquivalent]] takes Control-Tab before the window's views, because focused web content otherwise claims key equivalents for the page. The location popup's panel does the same, so the shortcut works while it has focus. Both call [[Sources/Browse/BrowserWindows.swift#BrowserWindowSession#cycleRecentTabs]], which closes the location popup and starts or advances the cycle.
 
@@ -38,7 +38,7 @@ Control-Tab and Control-Shift-Tab choose among the window's tabs in most-recentl
 
 [[Sources/Browse/TabSwitcherPanel.swift#TabSwitcherPanel]] lists the cycle's tabs in the shared [[Sources/Browse/PopupList.swift#PopupGlassShell]] and [[Sources/Browse/PopupList.swift#PopupResultCell]] rows used by the location popup, highlighting the current target, with each tab's title, focused pane address, and pane count.
 
-It appears only once Control has been held for [[Sources/Browse/TabSwitcherPanel.swift#TabSwitcherPanel#presentationDelay|a brief delay]], so a quick tap switches without flashing it. Clicking a row, including with Control held, selects that tab and ends the cycle. It shows up to ten rows before scrolling, and hides whenever the cycle ends.
+The window creates the panel only after the first held cycle passes [[Sources/Browse/TabSwitcherPanel.swift#TabSwitcherPanel#presentationDelay|the presentation delay]]. Quick taps allocate no popup. Each presentation reloads current tab details. Clicking a row commits it; up to ten rows are visible before scrolling.
 
 To feel connected to the location popup, it shares its placement through [[Sources/Browse/PopupList.swift#PopupLayout]]: centered on the selected tab's focused pane, top edge one-fifth down it, same width.
 

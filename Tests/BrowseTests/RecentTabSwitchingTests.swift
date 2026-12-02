@@ -15,7 +15,6 @@ import BrowseCore
         owner = BrowserWindows(root: root, persistentExtensions: false)
         owner.restore(show: false)
         context = try #require(owner.active)
-        context.addressPanel.dismiss(restoreFocus: false)
         context.window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
         let tabs = (1...4).map { BrowserTab(title: "Tab \($0)", pages: [Page(address: "about:blank")]) }
         ids = tabs.map(\.id)
@@ -108,26 +107,77 @@ import BrowseCore
     #expect(store.selectedTab.id == c)
 }
 
+@Test @MainActor func restoredRecentTabOrder() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = root.appendingPathComponent("session.json")
+    let tabs = (0..<3).map { BrowserTab(title: "Tab \($0)") }
+    var saved = BrowserSession()
+    saved.workspaces = [Workspace(name: "Tabs", tabs: tabs)]
+    saved.selectedTab = tabs[1].id
+    try JSONEncoder().encode(saved).write(to: file)
+    let store = BrowserStore(sessionFile: file, persistentExtensions: false)
+    store.cycleRecentTabs()
+    #expect(store.tabCycle?.order == [tabs[1].id, tabs[0].id, tabs[2].id])
+    #expect(store.tabCycle?.target == tabs[0].id)
+}
+
+@Test @MainActor func editedRecentTabShortcut() throws {
+    let fixture = try RecentTabFixture()
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let oldMenu = NSApp.mainMenu
+    defer { NSApp.mainMenu = oldMenu; defaults.removePersistentDomain(forName: suite); fixture.tearDown() }
+    let shortcuts = CommandShortcuts(defaults: defaults)
+    let delegate = AppDelegate(browserWindows: fixture.owner, shortcuts: shortcuts)
+    delegate.installMenus()
+    let next = RecentTabCommand.next.rawValue
+    #expect(shortcuts.update("duplicate", to: CommandBinding("\t", .control)) != nil)
+    #expect(shortcuts.update(next, to: CommandBinding("k", .option)) == nil)
+    func key(_ text: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+            windowNumber: fixture.context.window.windowNumber, context: nil, characters: text,
+            charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+    }
+    #expect(try !fixture.context.window.handleRecentTabKey(key("\t", 48, .control)))
+    #expect(try fixture.context.window.handleRecentTabKey(key("k", 40, .option)))
+    #expect(fixture.store.tabCycle?.target == fixture.ids[2])
+    fixture.send(.flagsChanged, keyCode: 58)
+    #expect(fixture.store.selectedTab.id == fixture.ids[2])
+    #expect(shortcuts.update(next, to: CommandBinding("", [])) == nil)
+    #expect(try !fixture.context.window.handleRecentTabKey(key("k", 40, .option)))
+    #expect(try !fixture.context.window.handleRecentTabKey(key("\t", 48, .control)))
+}
+
 // @lat: [[lat.md/tests/session-tests#Tab switcher popup]]
 @Test @MainActor func tabSwitcherPopup() async throws {
     let fixture = try RecentTabFixture()
     defer { fixture.tearDown() }
-    let store = fixture.store, switcher = fixture.context.tabSwitcher!
+    let store = fixture.store
+    #expect(fixture.context.tabSwitcher == nil && fixture.context.existingAddressPanel == nil)
     let (a, b, c, d) = (fixture.ids[0], fixture.ids[1], fixture.ids[2], fixture.ids[3])
 
     // A quick tap commits before the popup appears.
     try fixture.press(); fixture.releaseControl()
     try await Task.sleep(for: .seconds(TabSwitcherPanel.presentationDelay * 2))
-    #expect(!switcher.isVisible)
+    #expect(fixture.context.tabSwitcher == nil && fixture.context.existingAddressPanel == nil)
 
     // Holding Control shows recent tabs in order with the target highlighted.
     try fixture.press(); try fixture.press()
     try await Task.sleep(for: .seconds(TabSwitcherPanel.presentationDelay * 2))
+    let switcher = try #require(fixture.context.tabSwitcher)
     #expect(switcher.isVisible)
     #expect(switcher.rowTabIDs == [c, d, b, a])
     #expect(switcher.highlightedRow == 2)
     try fixture.press(shift: true)
     #expect(switcher.highlightedRow == 1)
+    store.cancelTabCycle()
+    store.editTab(d) { $0.title = "New page title" }
+    try fixture.press()
+    try await Task.sleep(for: .seconds(TabSwitcherPanel.presentationDelay * 2))
+    let cell = try #require(switcher.table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? PopupResultCell)
+    #expect(cell.title.stringValue == "New page title")
 
     // Control-clicking a row selects it and dismisses the popup.
     let rect = switcher.table.rect(ofRow: 3)

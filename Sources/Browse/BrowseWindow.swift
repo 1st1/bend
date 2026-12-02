@@ -27,14 +27,28 @@ class BrowseWindow: NSWindow {
     // @lat: [[lat.md/architecture/session#Session lifecycle#Recent tab switching]]
     /// Handles Control-Tab; the argument is true for Control-Shift-Tab.
     var onRecentTabShortcut: ((_ backward: Bool) -> Void)?
+    weak var shortcuts: CommandShortcuts?
+    private var cycleModifiers: NSEvent.ModifierFlags = []
+
+    func handleRecentTabKey(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, let onRecentTabShortcut,
+              let key = event.keyCode == 48 ? "\t" : event.characters(byApplyingModifiers: []) else { return false }
+        let binding = CommandBinding(key, event.modifierFlags)
+        for command in RecentTabCommand.allCases {
+            let configured = shortcuts.map { $0.binding(for: command.rawValue) } ?? command.defaultBinding
+            guard configured == binding else { continue }
+            cycleModifiers = event.modifierFlags.intersection([.control, .option, .command])
+            onRecentTabShortcut(command == .previous)
+            if cycleModifiers.isEmpty { browserStore?.endTabCycle() }
+            return true
+        }
+        return false
+    }
 
     /// AppKit offers key equivalents to the window's views first, and focused
     /// web content claims them for the page, so Control-Tab is taken here.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if let backward = event.recentTabShortcutIsBackward, let onRecentTabShortcut {
-            onRecentTabShortcut(backward)
-            return true
-        }
+        if handleRecentTabKey(event) { return true }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -56,7 +70,10 @@ class BrowseWindow: NSWindow {
             }
         }
         InputDiagnostics.record(.window, event: event)
-        if event.type == .flagsChanged, !event.modifierFlags.contains(.control) { browserStore?.endTabCycle() }
+        if event.type == .flagsChanged, !event.modifierFlags.isSuperset(of: cycleModifiers) {
+            cycleModifiers = []
+            browserStore?.endTabCycle()
+        }
         switch event.type {
         case .leftMouseDown:
             cancelPaneDrag()
@@ -235,11 +252,8 @@ final class PaneMouseTargetView: NSView {
     }
 }
 
-extension NSEvent {
-    /// For Control-Tab, whether Shift reverses the recent-tab cycle; nil for any other key.
-    var recentTabShortcutIsBackward: Bool? {
-        guard type == .keyDown, keyCode == 48,
-              modifierFlags.intersection([.command, .option, .control]) == .control else { return nil }
-        return modifierFlags.contains(.shift)
-    }
+enum RecentTabCommand: String, CaseIterable {
+    case next = "nextRecentTab", previous = "previousRecentTab"
+    var title: String { self == .next ? "Next Recent Tab" : "Previous Recent Tab" }
+    var defaultBinding: CommandBinding { CommandBinding("\t", self == .next ? .control : [.control, .shift]) }
 }

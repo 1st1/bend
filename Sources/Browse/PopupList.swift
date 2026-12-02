@@ -72,7 +72,7 @@ final class PopupGlassShell: NSView {
         ])
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required init?(coder: NSCoder) { return nil }
 }
 
 /// A popup row with an icon, title, and detail line, plus optional remove and shortcut accessories.
@@ -99,9 +99,11 @@ final class PopupResultCell: NSTableCellView {
         title.stringValue = titleText
         title.font = .systemFont(ofSize: 14)
         title.lineBreakMode = .byTruncatingTail
+        title.maximumNumberOfLines = 1
         detail.stringValue = detailText
         detail.font = .systemFont(ofSize: 11)
         detail.lineBreakMode = .byTruncatingMiddle
+        detail.maximumNumberOfLines = 1
         for child in [icon, title, detail] as [NSView] {
             child.translatesAutoresizingMaskIntoConstraints = false
             addSubview(child)
@@ -129,14 +131,16 @@ final class PopupResultCell: NSTableCellView {
         shortcut.textColor = secondary
         icon.contentTintColor = hasFavicon ? nil : secondary
         remove.contentTintColor = secondary
-        highlight(title, ranges: titleMatches, color: title.textColor!, selected: selected)
+        highlight(title, ranges: titleMatches, color: title.textColor ?? .labelColor, selected: selected)
         highlight(detail, ranges: detailMatches, color: secondary, selected: selected)
     }
 
     private func highlight(_ field: NSTextField, ranges: [NSRange], color: NSColor, selected: Bool) {
         let font = NSFont.systemFont(ofSize: field === title ? 14 : 11)
         let baseColor = selected && (!titleMatches.isEmpty || !detailMatches.isEmpty) ? color.withAlphaComponent(0.8) : color
-        let value = NSMutableAttributedString(string: field.stringValue, attributes: [.font: font, .foregroundColor: baseColor])
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = field.lineBreakMode
+        let value = NSMutableAttributedString(string: field.stringValue, attributes: [.font: font, .foregroundColor: baseColor, .paragraphStyle: paragraph])
         for range in ranges where NSMaxRange(range) <= value.length {
             value.addAttributes([.font: NSFont.systemFont(ofSize: font.pointSize, weight: .bold),
                                  .foregroundColor: selected ? color : NSColor.controlAccentColor], range: range)

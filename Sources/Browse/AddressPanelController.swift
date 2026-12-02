@@ -3,14 +3,11 @@ import Combine
 import BrowseCore
 
 private final class AddressEntryPanel: NSPanel {
-    var onRecentTabShortcut: ((_ backward: Bool) -> Void)?
+    var onRecentTabShortcut: ((NSEvent) -> Bool)?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if let backward = event.recentTabShortcutIsBackward, let onRecentTabShortcut {
-            onRecentTabShortcut(backward)
-            return true
-        }
+        if onRecentTabShortcut?(event) == true { return true }
         return super.performKeyEquivalent(with: event)
     }
 }
@@ -33,8 +30,7 @@ final class AddressPanelController: NSObject, NSWindowDelegate, NSTextFieldDeleg
     private let store: BrowserStore
     private weak var parentWindow: NSWindow?
     func owns(_ window: NSWindow) -> Bool { window === panel }
-    /// Control-Tab while the popup has focus; the argument is true for Control-Shift-Tab.
-    var onRecentTabShortcut: ((_ backward: Bool) -> Void)? {
+    var onRecentTabShortcut: ((NSEvent) -> Bool)? {
         get { panel.onRecentTabShortcut }
         set { panel.onRecentTabShortcut = newValue }
     }
@@ -385,7 +381,7 @@ final class AddressPanelController: NSObject, NSWindowDelegate, NSTextFieldDeleg
         placement.pane?.postsFrameChangedNotifications = true
         // Anchor the top once per presentation. Results, validation messages,
         // and later pane geometry changes must not move the input vertically.
-        let inset = topInsetFromWindow ?? (parentWindow.frame.maxY - (anchor.maxY - anchor.height / 5).rounded())
+        let inset = topInsetFromWindow ?? (parentWindow.frame.maxY - PopupLayout.top(of: anchor))
         topInsetFromWindow = inset
         let top = parentWindow.frame.maxY - inset
         let errorHeight: CGFloat = errorLabel.isHidden ? 0 : 20

@@ -554,7 +554,9 @@ final class BrowserStore: ObservableObject {
         if let current = tabCycle {
             cycle = current
         } else {
-            let known = recentTabs.filter(existing.contains), knownSet = Set(known)
+            let selected = session.selectedTab
+            let known = [selected] + recentTabs.filter { $0 != selected && existing.contains($0) }
+            let knownSet = Set(known)
             cycle = TabCycle(order: known + ids.filter { !knownSet.contains($0) }, index: 0)
         }
         guard cycle.order.count > 1 else { tabCycle = nil; return }
