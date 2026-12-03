@@ -5,6 +5,12 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.11.0
+### Added
+- Switch tabs in most-recently-used order with Control-Tab and Control-Shift-Tab. Holding Control shows a switcher of recent tabs; press Tab to move through it, click a tab, or release Control to switch.
+- Hover over a sidebar tab for one second to preview its panes, then move across tabs for instant previews. Cached web previews survive restarts in regular windows.
+- Clear cookies, caches, website storage, and browsing history for the current site from its pane menu.
+
 ## v0.10.7
 ### Added
 - Label sidebar favorites from their context menu and drag tiles to rearrange them.
