@@ -85,21 +85,25 @@ final class TabSwitcherPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
     }
 
     /// Follows the store's cycle: shows after a short hold, tracks the highlight, hides on commit or cancel.
-    func update() {
+    func update(reloadRows: Bool = false) {
         guard let cycle = store.tabCycle else {
             dismiss()
             return
         }
         let byID = Dictionary(store.session.workspaces.flatMap(\.tabs).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let next = cycle.order.compactMap { byID[$0] }
-        if !panel.isVisible || next.map(\.id) != tabs.map(\.id) { tabs = next; table.reloadData(); if panel.isVisible { layout() } }
+        if reloadRows || next.map(\.id) != tabs.map(\.id) {
+            tabs = next
+            table.reloadData()
+            if panel.isVisible { layout() }
+        }
         table.selectRowIndexes(IndexSet(integer: cycle.index), byExtendingSelection: false)
         table.scrollRowToVisible(cycle.index)
     }
 
     func present() {
         guard let parentWindow, store.tabCycle != nil else { return }
-        update()
+        update(reloadRows: true)
         layout()
         if panel.parent == nil { parentWindow.addChildWindow(panel, ordered: .above) }
         panel.orderFront(nil)
@@ -141,11 +145,38 @@ final class TabSwitcherPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
         let controller = store.existingController(for: page.id)
         let view = PopupResultCell()
         let favicon = store.favicon(for: page)
+        let favorite = store.sidebarFavorite(representing: tab)
+        let badge = favorite.map { _ in favoriteBadge(in: view) }
         let address = controller?.isStartPage == true ? "Start Page" : (controller?.address ?? page.address)
         view.configure(image: favicon ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil),
-            hasFavicon: favicon != nil, title: tab.title,
-            detail: tab.pages.count > 1 ? "\(address) · \(tab.pages.count) panes" : address)
+            hasFavicon: favicon != nil, title: favorite?.label ?? tab.title,
+            detail: tab.pages.count > 1 ? "\(address) · \(tab.pages.count) panes" : address, before: badge)
         view.setSelected(row == store.tabCycle?.index)
         return view
+    }
+
+    private func favoriteBadge(in cell: PopupResultCell) -> NSView {
+        let label = cell.shortcut
+        label.stringValue = "Favorite"
+        label.font = .systemFont(ofSize: 10, weight: .medium)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let pill = NSView()
+        pill.addSubview(label)
+        let size = label.intrinsicContentSize
+        let height = ceil(size.height) + 4
+        pill.wantsLayer = true
+        pill.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.09).cgColor
+        pill.layer?.cornerRadius = height / 2
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(pill)
+        NSLayoutConstraint.activate([
+            pill.widthAnchor.constraint(equalToConstant: ceil(size.width) + 14),
+            pill.heightAnchor.constraint(equalToConstant: height),
+            label.centerXAnchor.constraint(equalTo: pill.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
+            pill.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -12),
+            pill.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+        ])
+        return pill
     }
 }

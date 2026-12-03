@@ -549,15 +549,21 @@ final class BrowserStore: ObservableObject {
     /// Moves the highlight through tabs in most-recently-used order without selecting them.
     /// The order is frozen for the cycle so repeated presses reach older tabs.
     func cycleRecentTabs(backward: Bool = false) {
-        let ids = session.workspaces.flatMap(\.tabs).map(\.id), existing = Set(ids)
         var cycle: TabCycle
         if let current = tabCycle {
             cycle = current
         } else {
+            let tabs = session.workspaces.flatMap(\.tabs)
+            let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
             let selected = session.selectedTab
-            let known = [selected] + recentTabs.filter { $0 != selected && existing.contains($0) }
-            let knownSet = Set(known)
-            cycle = TabCycle(order: known + ids.filter { !knownSet.contains($0) }, index: 0)
+            var seenTabs = Set<UUID>(), seenAddresses = Set<String>()
+            let order = ([selected] + recentTabs + tabs.map(\.id)).filter { id in
+                guard seenTabs.insert(id).inserted, let tab = byID[id],
+                      let page = tab.pages.first(where: { $0.id == tab.focusedPane }) else { return false }
+                let address = existingController(for: page.id)?.address ?? page.address
+                return seenAddresses.insert(address).inserted
+            }
+            cycle = TabCycle(order: order, index: 0)
         }
         guard cycle.order.count > 1 else { tabCycle = nil; return }
         cycle.index = (cycle.index + (backward ? -1 : 1) + cycle.order.count) % cycle.order.count

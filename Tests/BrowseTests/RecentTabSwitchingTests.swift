@@ -16,7 +16,7 @@ import BrowseCore
         owner.restore(show: false)
         context = try #require(owner.active)
         context.window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
-        let tabs = (1...4).map { BrowserTab(title: "Tab \($0)", pages: [Page(address: "about:blank")]) }
+        let tabs = ["start", "guide", "history", "chats"].map { BrowserTab(title: $0, pages: [Page(address: "bend://\($0)")]) }
         ids = tabs.map(\.id)
         context.store.session.workspaces = [Workspace(name: "Test", tabs: tabs)]
         for id in ids { context.store.select(id) }
@@ -112,7 +112,7 @@ import BrowseCore
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
     let file = root.appendingPathComponent("session.json")
-    let tabs = (0..<3).map { BrowserTab(title: "Tab \($0)") }
+    let tabs = ["start", "guide", "history"].map { BrowserTab(pages: [Page(address: "bend://\($0)")]) }
     var saved = BrowserSession()
     saved.workspaces = [Workspace(name: "Tabs", tabs: tabs)]
     saved.selectedTab = tabs[1].id
@@ -175,7 +175,8 @@ import BrowseCore
     store.cancelTabCycle()
     store.editTab(d) { $0.title = "New page title" }
     try fixture.press()
-    try await Task.sleep(for: .seconds(TabSwitcherPanel.presentationDelay * 2))
+    for _ in 0..<100 where !switcher.isVisible { try await Task.sleep(for: .milliseconds(20)) }
+    try #require(switcher.isVisible)
     let cell = try #require(switcher.table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? PopupResultCell)
     #expect(cell.title.stringValue == "New page title")
 
@@ -207,7 +208,7 @@ import BrowseCore
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("BendSwitcherPlacement-\(UUID())")
     defer { try? FileManager.default.removeItem(at: root) }
     let store = BrowserStore(sessionFile: root.appendingPathComponent("session.json"), persistentExtensions: false)
-    let tabs = (1...3).map { BrowserTab(title: "Tab \($0)", pages: [Page(address: "about:blank")]) }
+    let tabs = ["start", "guide", "history"].map { BrowserTab(pages: [Page(address: "bend://\($0)")]) }
     store.session.workspaces = [Workspace(name: "Test", tabs: tabs)]
     for tab in tabs { store.select(tab.id) }
     let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1200, height: 800),
@@ -237,6 +238,45 @@ import BrowseCore
     #expect(switcherFrame.maxY == addressFrame.maxY)
     #expect(switcherFrame.width == addressFrame.width)
     #expect(switcherFrame.height == 3 * PopupLayout.rowHeight + 2 * PopupLayout.inset)
+}
+
+@Test @MainActor func switcherGroupsSameURLTabs() throws {
+    let fixture = try RecentTabFixture()
+    defer { fixture.tearDown() }
+    let store = fixture.store
+    let tabs = (0..<2).map { _ in BrowserTab(title: "Inbox", pages: [Page(address: "https://example.com/inbox")]) }
+        + [BrowserTab(title: "Unread", pages: [Page(address: "https://example.com/inbox?unread=1")])]
+    store.session.workspaces = [Workspace(name: "Tabs", tabs: tabs)]
+    store.select(tabs[0].id)
+    let id = try #require(store.addFavorite(tabs[0].id))
+    let switcher = TabSwitcherPanel(store: store, parentWindow: fixture.context.window)
+    defer { switcher.dismiss() }
+    func titles() throws -> [String] {
+        store.cycleRecentTabs()
+        switcher.present()
+        defer { store.cancelTabCycle(); switcher.dismiss() }
+        return try switcher.rowTabIDs.indices.map { row in
+            let cell = try #require(switcher.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? PopupResultCell)
+            #expect(cell.shortcut.stringValue == (switcher.rowTabIDs[row] == tabs[0].id ? "Favorite" : ""))
+            if switcher.rowTabIDs[row] == tabs[0].id {
+                cell.layoutSubtreeIfNeeded()
+                let pill = try #require(cell.shortcut.superview)
+                #expect(abs(pill.frame.width - (ceil(cell.shortcut.intrinsicContentSize.width) + 14)) < 1)
+                #expect(abs(cell.bounds.maxX - pill.frame.maxX - 12) < 1)
+            }
+            return cell.title.stringValue
+        }
+    }
+    #expect(try titles() == ["Inbox", "Unread"])
+    store.setFavoriteLabel("Work", for: id)
+    #expect(try titles() == ["Work", "Unread"])
+    store.select(tabs[1].id)
+    store.select(tabs[2].id)
+    #expect(try titles() == ["Unread", "Inbox"])
+    store.cycleRecentTabs()
+    store.endTabCycle()
+    #expect(store.selectedTab.id == tabs[1].id)
+    #expect(store.session.workspaces[0].tabs.count == 3)
 }
 
 /// Stands in for focused web content, which claims key equivalents for the page.

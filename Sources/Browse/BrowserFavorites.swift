@@ -6,12 +6,16 @@ extension BrowserStore {
     var favorites: [SidebarFavorite] { isPrivate ? [] : (preferencesStore.session.favorites ?? []) }
 
     var sidebarTabs: [BrowserTab] {
-        session.workspaces.flatMap(\.tabs).filter { tab in
-            !tab.pages.contains { page in
-                guard let id = page.favoriteID else { return false }
-                return favoriteTarget(id)?.tab.id == tab.id
+        session.workspaces.flatMap(\.tabs).filter { sidebarFavorite(representing: $0) == nil }
+    }
+
+    func sidebarFavorite(representing tab: BrowserTab) -> SidebarFavorite? {
+        for page in tab.pages {
+            if let id = page.favoriteID, favoriteTarget(id)?.tab.id == tab.id {
+                return favorites.first { $0.id == id }
             }
         }
+        return nil
     }
 
     func favoritePage(in tab: BrowserTab) -> Page? {
