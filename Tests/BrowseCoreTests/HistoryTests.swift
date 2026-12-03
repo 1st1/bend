@@ -4,6 +4,28 @@ import Testing
 
 private let historyNow = Date(timeIntervalSince1970: 1_800_000_000)
 
+@Test func opaqueURLMatching() throws {
+    var history = BrowsingHistory()
+    let hash = "84a19ce4e02faa73bc649f38ad758f2d06408b61"
+    let commit = "https://git.example/repo/commit/" + hash
+    history.record(url: commit, title: commit)
+    for query in ["84a19ce", "commit/84a1", "8acf73bc", "commit 84a19ce"] {
+        #expect(history.suggestions(for: query).isEmpty, "\(query)")
+    }
+    for query in ["84a19ce4", "CE4E02FA", "repo/commit/84a19ce4", "commit/ce4e02fa", "repo ce4e02fa", commit] {
+        #expect(history.suggestions(for: query).first?.url == commit, "\(query)")
+    }
+    let google = "https://www.google.com/search?q=best+trx40+motherboard&dpr=1#eVpDQlBibVVhQTAzFia1JITkhOdV"
+    history.record(url: google, title: "best trx40 motherboard - Google Search")
+    for query in ["lbbv jit", "JIT", "JITkhOd", "lbbv JITkhOdV"] {
+        #expect(!history.suggestions(for: query).contains { $0.url == google }, "\(query)")
+    }
+    let hit = try #require(history.suggestions(for: "motherboard jitkhodv").first)
+    #expect(hit.url == google)
+    #expect(hit.matchRanges("jit", titleField: false).isEmpty)
+    #expect(hit.matchRanges("jitkhodv", titleField: false).map { (hit.displayURL as NSString).substring(with: $0) } == ["JITkhOdV"])
+}
+
 // @lat: [[lat.md/tests/history-tests#Fuzzy address matching]]
 @Test func fuzzyAddressMatching() throws {
     var history = BrowsingHistory()

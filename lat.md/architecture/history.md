@@ -60,6 +60,10 @@ The interaction draws on [Firefox's address-bar matching](https://support.mozill
 
 [AddressPanelController.swift](../../Sources/Browse/AddressPanelController.swift) combines history matches with a direct visit or search action in the [[lat.md/architecture/address-entry#Location popup]]. The popup displays cached origin favicons in their original colors, falling back to a clock for uncached history entries. The history page uses the same cache with a globe fallback. Neither view fetches icons or creates WebViews. The popup refreshes when history or cached icons change; selecting a history result records the typed query to influence later rankings.
 
+### Opaque URL tokens
+
+History searches exclude hash-like path, query, and fragment tokens from fuzzy matching. An eight-character or longer contiguous match can still locate an identifier such as a commit SHA. The popup highlights the qualifying text in the original URL.
+
 ### Address-bar scoring weights
 
 [[Sources/BrowseCore/History.swift#BrowsingHistory#suggestions]] ranks eligible URLs by match tier, fuzzy score, usage score, and most recent visit, all descending. URL text ascending breaks a final tie. The popup requests six history rows.

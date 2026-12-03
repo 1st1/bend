@@ -432,9 +432,9 @@ final class AddressPanelController: NSObject, NSWindowDelegate, NSTextFieldDeleg
         let result = results[row]
         let view = PopupResultCell()
         let favicon = result.history.flatMap { store.faviconCache?.image(for: URL(string: $0.url)) }
-        if result.history != nil, !showingFrequent {
-            view.titleMatches = FuzzyMatch.ranges(typedQuery, in: result.title)
-            view.detailMatches = FuzzyMatch.ranges(typedQuery, in: result.detail)
+        if let history = result.history, !showingFrequent {
+            view.titleMatches = history.matchRanges(typedQuery, titleField: true)
+            view.detailMatches = history.matchRanges(typedQuery, titleField: false)
         }
         let remove = view.remove
         remove.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)
