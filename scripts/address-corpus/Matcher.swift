@@ -25,14 +25,14 @@ private struct Result: Encodable {
         score = row.score
         historyURL = row.history?.url
         let highlight = historyURL == nil ? "" : query
-        detail = Self.runs(highlight, in: row.detail)
-        title = Self.runs(highlight, in: row.title)
+        detail = Self.runs(row.history?.matchRanges(highlight, titleField: false) ?? [], in: row.detail)
+        title = Self.runs(row.history?.matchRanges(highlight, titleField: true) ?? [], in: row.title)
     }
 
-    private static func runs(_ query: String, in text: String) -> [Run] {
+    private static func runs(_ ranges: [NSRange], in text: String) -> [Run] {
         let source = text as NSString
         var matches = IndexSet()
-        for range in FuzzyMatch.ranges(query, in: text) {
+        for range in ranges {
             matches.insert(integersIn: range.location..<NSMaxRange(range))
         }
         var runs: [Run] = []
