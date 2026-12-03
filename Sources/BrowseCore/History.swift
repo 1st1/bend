@@ -30,6 +30,11 @@ public struct HistorySuggestion: Identifiable, Equatable, Sendable {
         url.replacingOccurrences(of: "^https?://", with: "", options: .regularExpression)
     }
 
+    public func matchRanges(_ query: String, titleField: Bool) -> [NSRange] {
+        if titleField && title != url && title != displayURL { return FuzzyMatch.ranges(query, in: title) }
+        return OpaqueURLText.address(titleField ? title : displayURL).highlights(query)
+    }
+
     /// A search spelling only; never use it as the history key or navigation destination.
     fileprivate var wwwAlias: String? {
         guard let start = url.range(of: "://")?.upperBound,
@@ -65,6 +70,7 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
     private struct SearchText: Sendable {
         let title: FuzzyMatch.Candidate
         let fullURL: FuzzyMatch.Candidate
+        let indexedURL: OpaqueURLText
         let displayURL: FuzzyMatch.Candidate
         let literal: String
         let asciiLiteral: Data?
@@ -72,24 +78,37 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
         let host: String
         let display: String
         let pathGroups: [String]
+        let opaqueGroups: [Int: OpaqueURLText]
         let ipv4: Bool
         let homePage: Bool
 
         init(_ suggestion: HistorySuggestion, url: String) {
             let components = URLComponents(string: url)
             let displayURL = HistorySuggestion.display(url)
-            title = FuzzyMatch.Candidate(suggestion.title)
-            self.displayURL = FuzzyMatch.Candidate(displayURL.removingPercentEncoding ?? displayURL)
             let decodedURL = url.removingPercentEncoding ?? url
-            fullURL = FuzzyMatch.Candidate(decodedURL)
-            literal = fold(suggestion.title + " " + decodedURL)
+            indexedURL = OpaqueURLText.address(decodedURL)
+            let titleText = suggestion.title == suggestion.url || suggestion.title == suggestion.displayURL
+                ? OpaqueURLText.address(suggestion.title).masked : suggestion.title
+            title = FuzzyMatch.Candidate(titleText)
+            self.displayURL = FuzzyMatch.Candidate(HistorySuggestion.display(indexedURL.masked))
+            fullURL = FuzzyMatch.Candidate(indexedURL.masked)
+            literal = fold(titleText + " " + indexedURL.masked)
             asciiLiteral = literal.utf8.allSatisfy { $0 < 128 } ? Data(literal.utf8) : nil
-            foldedURL = fold(url)
+            foldedURL = fold(indexedURL.spans.isEmpty ? url : indexedURL.masked)
             host = fold(components?.host ?? "")
-            display = fold(displayURL)
+            display = fold(indexedURL.spans.isEmpty ? displayURL : HistorySuggestion.display(indexedURL.masked))
             // Split before decoding so an escaped slash stays inside its path component.
             let path = components?.percentEncodedPath.prefix(2048) ?? ""
-            pathGroups = [host] + path.split(separator: "/").map { fold($0.removingPercentEncoding ?? String($0)) }
+            var groups = [host], opaque: [Int: OpaqueURLText] = [:]
+            for part in path.split(separator: "/") {
+                let decoded = part.removingPercentEncoding ?? String(part)
+                if indexedURL.spans.isEmpty { groups.append(fold(decoded)); continue }
+                let component = OpaqueURLText(decoded)
+                if !component.spans.isEmpty { opaque[groups.count] = component }
+                groups.append(fold(component.masked))
+            }
+            pathGroups = groups
+            opaqueGroups = opaque
             ipv4 = isIPv4(components?.host ?? "", partial: false)
             homePage = (components?.path.isEmpty == true || components?.path == "/")
                 && components?.query == nil && components?.fragment == nil
@@ -298,7 +317,7 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
         }
 
         /// Best ordered assignment of query groups to distinct host or path components.
-        func score(in components: [String], anchored: Bool) -> Int? {
+        func score(in components: [String], opaque: [Int: OpaqueURLText], anchored: Bool) -> Int? {
             guard groups.count <= components.count else { return nil }
             if anchored {
                 // Score the components actually typed, so /1 cannot jump forward to /photo/1.
@@ -325,7 +344,7 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
                     if component == group.text { quality = 100 }
                     else if component.hasPrefix(group.text) { quality = 70 }
                     else if row == 0, index == 0, matchesHostLabels(hostPrefixes, host: component) { quality = 65 }
-                    else if component.contains(group.text) { quality = 45 }
+                    else if component.contains(group.text) || opaque[index]?.direct(group.text) != nil { quality = 45 }
                     else if let first = group.pattern.first, component.contains(first),
                             group.qualifiedScore(in: FuzzyMatch.Candidate(component)) != nil { quality = 25 }
                     else { continue }
@@ -381,6 +400,7 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
                 }
             }
             let literal = ipv4Prefix || domainQuery || preparedWords.allSatisfy { word in
+                if text.indexedURL.direct(word.text) != nil { return true }
                 if let haystack = text.asciiLiteral, let needle = word.asciiData {
                     return haystack.range(of: needle) != nil
                 }
@@ -388,17 +408,23 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
             }
             var fuzzy = 0
             var pathTier = 0
+            func wordScore(_ words: [FuzzyMatch.Word], in url: FuzzyMatch.Candidate) -> Int? {
+                if text.indexedURL.spans.isEmpty { return FuzzyMatch.score(words: words, title: text.title, url: url) }
+                let remaining = words.filter { text.indexedURL.direct($0.text) == nil }
+                if !words.isEmpty && remaining.isEmpty { return 0 }
+                return FuzzyMatch.score(words: remaining, title: text.title, url: url)
+            }
             if let pathQuery {
                 if let scheme = pathQuery.scheme, !text.foldedURL.hasPrefix(scheme) { return nil }
                 let addressPrefix = text.display.hasPrefix(query) || text.foldedURL.hasPrefix(query)
                 let anchored = addressPrefix || pathQuery.matchesLeadingComponents(text.pathGroups)
-                if let groupScore = pathQuery.score(in: text.pathGroups, anchored: anchored) {
+                if let groupScore = pathQuery.score(in: text.pathGroups, opaque: text.opaqueGroups, anchored: anchored) {
                     pathTier = addressPrefix ? 7 : (anchored ? 6 : 5)
                     let extraWords = Array(preparedWords.dropFirst())
                     if extraWords.isEmpty {
                         fuzzy = groupScore
                     } else {
-                        guard !fuzzyWords.isEmpty, let score = FuzzyMatch.score(words: extraWords, title: text.title, url: text.displayURL)
+                        guard !fuzzyWords.isEmpty, let score = wordScore(extraWords, in: text.displayURL)
                         else { return nil }
                         fuzzy = groupScore + score
                     }
@@ -407,7 +433,7 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
                 } else if !literal { return nil }
             } else if !literal {
                 let url = hasScheme ? text.fullURL : text.displayURL
-                guard let score = FuzzyMatch.score(words: fuzzyWords, title: text.title, url: url) else { return nil }
+                guard let score = wordScore(fuzzyWords, in: url) else { return nil }
                 fuzzy = score
                 suggestion.isFuzzyMatch = true
             }
