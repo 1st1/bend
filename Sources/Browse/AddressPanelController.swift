@@ -187,6 +187,8 @@ final class AddressPanelController: NSObject, NSWindowDelegate, NSTextFieldDeleg
         NotificationCenter.default.addObserver(self, selector: #selector(parentGeometryDidChange(_:)),
             name: NSWindow.didResizeNotification, object: parentWindow)
         NotificationCenter.default.addObserver(self, selector: #selector(parentGeometryDidChange(_:)),
+            name: NSWindow.didChangeScreenNotification, object: parentWindow)
+        NotificationCenter.default.addObserver(self, selector: #selector(parentGeometryDidChange(_:)),
             name: NSView.frameDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(parentGeometryDidChange(_:)),
             name: NSView.boundsDidChangeNotification, object: nil)
@@ -386,8 +388,12 @@ final class AddressPanelController: NSObject, NSWindowDelegate, NSTextFieldDeleg
         let top = parentWindow.frame.maxY - inset
         let errorHeight: CGFloat = errorLabel.isHidden ? 0 : 20
         resultsTop.constant = 8 + errorHeight
-        let rowHeight = min(CGFloat(results.count) * PopupLayout.rowHeight, PopupLayout.rowSpace(below: top,
-            anchor: anchor, windowBounds: windowBounds, chrome: PopupLayout.chromeHeight + errorHeight))
+        let chrome = PopupLayout.chromeHeight + errorHeight
+        var available = PopupLayout.rowSpace(below: top, anchor: anchor, windowBounds: windowBounds, chrome: chrome)
+        if commandProvider != nil, let screen = parentWindow.screen ?? NSScreen.main {
+            available = min(available, max(0, floor(screen.visibleFrame.height / 2) - chrome))
+        }
+        let rowHeight = min(CGFloat(results.count) * PopupLayout.rowHeight, available)
         resultsHeight.constant = results.isEmpty ? 0 : rowHeight
         resultsScroll.isHidden = results.isEmpty
         let height = PopupLayout.chromeHeight + rowHeight + errorHeight

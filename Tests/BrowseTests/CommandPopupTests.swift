@@ -31,7 +31,9 @@ import Testing
         try #require(delegate.popupCommands().first { $0.id == id })
     }
     let commands = delegate.popupCommands()
-    #expect(commands.count == 21)
+    for group in BrowserStore.SidebarCloseGroup.allCases {
+        #expect(try !command(group.commandID).isEnabled)
+    }
     #expect(!commands.first(where: { $0.id == "explainSelection" })!.isEnabled)
     #expect(!commands.first(where: { $0.id == "summarizeSelection" })!.isEnabled)
     let historyIndex = try #require(commands.firstIndex { $0.id == "history" })
@@ -110,10 +112,14 @@ import Testing
     let content = try #require(panel.contentView)
     let input = try #require(descendants(NSTextField.self, content).first { $0.isEditable })
     let table = try #require(descendants(NSTableView.self, content).first)
+    let expandedHeight = panel.frame.height
+    let screen = try #require(context.window.screen ?? NSScreen.main)
+    #expect(expandedHeight <= screen.visibleFrame.height / 2)
     #expect(table.numberOfRows == commands.count && input.stringValue.isEmpty)
     input.stringValue = "sidebar"
     context.addressPanel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: input))
     #expect(table.numberOfRows == 1)
+    #expect(panel.frame.height < expandedHeight)
     let shortcutRow = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true))
     #expect(descendants(NSTextField.self, shortcutRow).contains { $0.stringValue == "⇧⌘S" })
 
@@ -278,6 +284,18 @@ import Testing
         timestamp: 0, windowNumber: 0, context: nil, characters: "u", charactersIgnoringModifiers: "u", isARepeat: false, keyCode: 32))
     #expect(try #require(NSApp.mainMenu).performKeyEquivalent(with: key))
     #expect(windows.sharedStore.selectedTab.id != owner)
+    let above = BrowserStore.SidebarCloseGroup.above
+    let closeAbove = try #require(delegate.popupCommands().first { $0.id == above.commandID })
+    #expect(closeAbove.isEnabled && closeAbove.shortcut == nil)
+    #expect(shortcuts.update(above.commandID, to: CommandBinding("k", [.control, .command])) == nil)
+    let closeMenu = NSHostingMenu(rootView: SidebarTabMenu(store: context.store, tab: context.store.selectedTab, shortcuts: shortcuts))
+    closeMenu.update()
+    #expect(try CommandBinding(#require(closeMenu.item(withTitle: above.rawValue))) == CommandBinding("k", [.control, .command]))
+    let closeKey = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.control, .command],
+        timestamp: 0, windowNumber: 0, context: nil, characters: "k", charactersIgnoringModifiers: "k", isARepeat: false, keyCode: 40))
+    #expect(try #require(NSApp.mainMenu).performKeyEquivalent(with: closeKey))
+    #expect(!context.store.sidebarTabs.contains { $0.id == owner })
+    #expect(shortcuts.update(above.commandID, to: nil) == nil)
     let reopened = CommandShortcuts(defaults: defaults)
     let next = AppDelegate(browserWindows: windows, shortcuts: reopened)
     next.installMenus()
