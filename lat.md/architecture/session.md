@@ -26,6 +26,14 @@ Tab and pane hosting views disable inherited safe-area regions: the window shell
 
 Session restoration creates controllers lazily on selection. Opening a new tab in the background starts its controller immediately and defers mounting its canvas until selection. The [[lat.md/tests/session-tests#Tab performance baselines]] track native work as visited tabs accumulate.
 
+### Sidebar hover previews
+
+Hovering a sidebar tab for one second opens a nonactivating card beside its row. Moving across tabs then previews them immediately. The card fits the current viewport and pane layout without selecting the tab or waking its WebViews.
+
+[TabPreviews.swift](../../Sources/Browse/TabPreviews.swift) captures bounded page images after visible visits and as the outgoing canvas is hidden. Sleeping panes reuse their sleep snapshot. The card fits each cached image to its current pane and draws built-in pages from their native views. Uncaptured web pages show a placeholder.
+
+Regular windows store preview files beside their session, keyed by pane ID and checked against the page address. Removing a pane invalidates pending captures and deletes its file. Restore prunes orphan files; clearing browsing windows clears their preview archives. Private windows use memory only.
+
 ## Recent tab switching
 
 Next Recent Tab and Previous Recent Tab default to Control-Tab and Control-Shift-Tab. Settings → Shortcuts can rebind or clear either command. Choosing a command from the View menu switches immediately.

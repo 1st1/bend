@@ -40,11 +40,19 @@ final class MountedTabHost: NSView {
     required init?(coder: NSCoder) { return nil }
 
     func update(store: BrowserStore, environment: EnvironmentValues) {
+        store.previewHost = self
         let tabs = store.session.workspaces.flatMap(\.tabs)
         let ids = Set(tabs.map(\.id))
         let nextID = store.session.selectedTab
         let previousHost = selectedID.flatMap { mounted[$0] }
         let changingTabs = selectedID != nextID
+        if changingTabs, let previous = tabs.first(where: { $0.id == selectedID }) {
+            for page in previous.pages {
+                if let controller = store.existingController(for: page.id) {
+                    store.tabPreviews.capture(page, controller: controller)
+                }
+            }
+        }
         let movingFocus = changingTabs && (window?.firstResponder as? NSView).map {
             guard let previousHost else { return false }
             return $0.isDescendant(of: previousHost)

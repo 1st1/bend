@@ -14,6 +14,9 @@ final class BrowserStore: ObservableObject {
     // persistence here; extension synchronization requires the completed layout.
     @Published var openChats: Set<UUID> = [] { didSet { if !windowStopped { scheduleSessionSave() } } }
     let tabReorderPreview = TabReorderPreview()
+    let tabPreviews: TabPreviewCache
+    let previewHover = TabPreviewHoverSession()
+    weak var previewHost: MountedTabHost?
     let chatHistory: ChatHistoryStore
 
     func showChat() {
@@ -24,6 +27,7 @@ final class BrowserStore: ObservableObject {
     }
 
     private func pruneChats() {
+        tabPreviews.reconcile(Set(session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id)))
         let ids = Set(session.workspaces.flatMap(\.tabs).map(\.id))
         if recentTabs.contains(where: { !ids.contains($0) }) { recentTabs.removeAll { !ids.contains($0) } }
         // Closed tabs leave an in-progress cycle; the highlight stays on its tab when possible.
@@ -153,6 +157,7 @@ final class BrowserStore: ObservableObject {
         self.persistentExtensions = sharedStore?.persistentExtensions ?? persistentExtensions
         let root = AppProfile.current.supportDirectory
         self.sessionFile = sessionFile ?? root.appendingPathComponent("session.json")
+        tabPreviews = TabPreviewCache(sessionFile: self.sessionFile, isPrivate: isPrivate)
         navigationArchive = isPrivate ? nil : PaneNavigationArchive(sessionFile: self.sessionFile)
         chatHistory = isPrivate ? ChatHistoryStore(directory: nil) : (sharedStore?.chatHistory ?? ChatHistoryStore(directory: self.sessionFile.deletingLastPathComponent().appendingPathComponent("AIChats")))
         faviconCache = isPrivate ? nil : (sharedStore?.faviconCache ?? FaviconCache(
@@ -251,6 +256,7 @@ final class BrowserStore: ObservableObject {
             for controller in browsers.values { controller.setSleepTracking(enabled) }
         }
         faviconObservation = faviconCache?.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        tabPreviews.reconcile(Set(session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id)), restoring: true)
         if let sharedStore {
             sharedObservation = sharedStore.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
             extensionStorage = sharedStore.extensionStorage
@@ -1260,6 +1266,7 @@ final class BrowserStore: ObservableObject {
 
     func finishSleeping(_ id: UUID, controller: PageController, state: PaneRestorationState) {
         guard sleepCandidate(id) === controller else { return }
+        if let image = state.snapshot { tabPreviews.save(PreviewShot(address: state.address, title: state.title, jpeg: image), for: id) }
         controller.prepareForSleep()
         mediaCoordinator.unregister(id)
         browsers.removeValue(forKey: id)
@@ -1329,7 +1336,13 @@ final class BrowserStore: ObservableObject {
             self?.openLink(address, from: page.id, mainFrame: mainFrame, destination: destination)
         }
         controller.onFocus = { [weak self] in self?.focus(page.id) }
-        controller.onVisit = { [weak self] url, title in self?.recordVisit(url: url, title: title) }
+        controller.onVisit = { [weak self, weak controller] url, title in
+            guard let self else { return }
+            recordVisit(url: url, title: title)
+            if !windowStopped, let controller, let visible = selectedTab.pages.first(where: { $0.id == page.id }) {
+                tabPreviews.capture(visible, controller: controller)
+            }
+        }
         controller.onHistoryTitleChanged = { [weak self] url, title in
             guard let self, !self.isPrivate || !self.windowStopped else { return }
             let owner = self.historyOwner
@@ -1489,6 +1502,7 @@ final class BrowserStore: ObservableObject {
     }
 
     func clearArchivedNavigation() {
+        tabPreviews.clear()
         do { try navigationArchive?.clear() }
         catch { persistenceError = "Could not clear pane navigation history: \(error.localizedDescription)" }
     }

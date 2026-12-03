@@ -220,6 +220,7 @@ struct BrowserView: View {
                 if !floating { WindowMaterial(material: .sidebar).allowsHitTesting(false) }
             }
         }
+        .coordinateSpace(.named(TabPreviewAnchor.sidebarSpace))
     }
 
 }
@@ -289,6 +290,12 @@ struct SidebarTabRow: View {
         .modifier(TabSelectionMaterial(selected: selected && !hidesContent, shape: Capsule()))
         .contentShape(Capsule())
         .onHover { hovered = $0 }
+        .background {
+            if !isDragPreview {
+                TabPreviewAnchor(store: store, tab: tab, hovered: hovered && !hidesContent)
+                    .accessibilityHidden(true)
+            }
+        }
         .onDisappear { hovered = false }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: hovered)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: selected)
@@ -865,17 +872,30 @@ struct BrowserPane: View {
                         .multilineTextAlignment(.center)
                 }
             }.padding(30).frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if controller.address == "bend://log" {
-            ChangelogView { store.newTab(address: $0.absoluteString) }
-        } else if controller.address == "bend://chats" {
-                    ChatHistoryView(store: store, history: store.chatHistory)
-                } else if controller.address == "bend://history" {
-            HistoryView(store: store, navigate: controller.navigate)
         } else if controller.isStartPage {
-            StartPage()
-                .onTapGesture { store.focus(pageID) }
+            NativePageBody(store: store, address: controller.address, navigate: controller.navigate,
+                           focus: { store.focus(pageID) })
         } else {
             WebSurface(webView: controller.webView, activeHeaderTint: activeHeaderTint, isDragCanvas: isDragCanvas)
+        }
+    }
+}
+
+struct NativePageBody: View {
+    let store: BrowserStore
+    let address: String
+    let navigate: (String) -> Void
+    let focus: () -> Void
+
+    var body: some View {
+        if address == "bend://log" {
+            ChangelogView { store.newTab(address: $0.absoluteString) }
+        } else if address == "bend://chats" {
+            ChatHistoryView(store: store, history: store.chatHistory)
+        } else if address == "bend://history" {
+            HistoryView(store: store, navigate: navigate)
+        } else {
+            StartPage().onTapGesture(perform: focus)
         }
     }
 }
