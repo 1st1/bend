@@ -7,13 +7,16 @@ import WebKitFindSupport
 @MainActor
 final class BrowserStore: ObservableObject {
     @Published var session: BrowserSession {
-        didSet { pruneChats(); sleepCoordinator?.noteVisible(previous: oldValue) }
+        didSet { pruneChats(); noteTabSelection(); sleepCoordinator?.noteVisible(previous: oldValue) }
     }
     @Published var chats: [UUID: TabChat] = [:]
     // Session observers can prune chats midway through a tab mutation. Only queue
     // persistence here; extension synchronization requires the completed layout.
     @Published var openChats: Set<UUID> = [] { didSet { if !windowStopped { scheduleSessionSave() } } }
     let tabReorderPreview = TabReorderPreview()
+    let tabPreviews: TabPreviewCache
+    let previewHover = TabPreviewHoverSession()
+    weak var previewHost: MountedTabHost?
     let chatHistory: ChatHistoryStore
 
     func showChat() {
@@ -24,7 +27,15 @@ final class BrowserStore: ObservableObject {
     }
 
     private func pruneChats() {
+        tabPreviews.reconcile(Set(session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id)))
         let ids = Set(session.workspaces.flatMap(\.tabs).map(\.id))
+        if recentTabs.contains(where: { !ids.contains($0) }) { recentTabs.removeAll { !ids.contains($0) } }
+        // Closed tabs leave an in-progress cycle; the highlight stays on its tab when possible.
+        if let cycle = tabCycle, cycle.order.contains(where: { !ids.contains($0) }) {
+            let order = cycle.order.filter(ids.contains)
+            tabCycle = order.count > 1 ? TabCycle(order: order,
+                index: order.firstIndex(of: cycle.target) ?? min(cycle.index, order.count - 1)) : nil
+        }
         for id in Array(chats.keys) where !ids.contains(id) {
             chats.removeValue(forKey: id)?.stop()
             openChats.remove(id)
@@ -146,6 +157,7 @@ final class BrowserStore: ObservableObject {
         self.persistentExtensions = sharedStore?.persistentExtensions ?? persistentExtensions
         let root = AppProfile.current.supportDirectory
         self.sessionFile = sessionFile ?? root.appendingPathComponent("session.json")
+        tabPreviews = TabPreviewCache(sessionFile: self.sessionFile, isPrivate: isPrivate)
         navigationArchive = isPrivate ? nil : PaneNavigationArchive(sessionFile: self.sessionFile)
         chatHistory = isPrivate ? ChatHistoryStore(directory: nil) : (sharedStore?.chatHistory ?? ChatHistoryStore(directory: self.sessionFile.deletingLastPathComponent().appendingPathComponent("AIChats")))
         faviconCache = isPrivate ? nil : (sharedStore?.faviconCache ?? FaviconCache(
@@ -244,6 +256,7 @@ final class BrowserStore: ObservableObject {
             for controller in browsers.values { controller.setSleepTracking(enabled) }
         }
         faviconObservation = faviconCache?.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        tabPreviews.reconcile(Set(session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id)), restoring: true)
         if let sharedStore {
             sharedObservation = sharedStore.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
             extensionStorage = sharedStore.extensionStorage
@@ -518,6 +531,65 @@ final class BrowserStore: ObservableObject {
         saveSoon()
         return true
     }
+
+    // @lat: [[lat.md/architecture/session#Session lifecycle#Recent tab switching]]
+    /// Tab IDs ordered from most to least recently selected.
+    private(set) var recentTabs: [UUID] = []
+    /// An in-progress Control-Tab selection. The highlighted tab is selected on commit.
+    struct TabCycle: Equatable {
+        var order: [UUID]
+        var index: Int
+        var target: UUID { order[index] }
+    }
+    private(set) var tabCycle: TabCycle? {
+        didSet { if tabCycle != oldValue { onTabCycleChanged?() } }
+    }
+    var onTabCycleChanged: (() -> Void)?
+
+    private func noteTabSelection() {
+        guard recentTabs.first != session.selectedTab else { return }
+        recentTabs.removeAll { $0 == session.selectedTab }
+        recentTabs.insert(session.selectedTab, at: 0)
+    }
+
+    /// Moves the highlight through tabs in most-recently-used order without selecting them.
+    /// The order is frozen for the cycle so repeated presses reach older tabs.
+    func cycleRecentTabs(backward: Bool = false) {
+        var cycle: TabCycle
+        if let current = tabCycle {
+            cycle = current
+        } else {
+            let tabs = session.workspaces.flatMap(\.tabs)
+            let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+            let selected = session.selectedTab
+            var seenTabs = Set<UUID>(), seenAddresses = Set<String>()
+            let order = ([selected] + recentTabs + tabs.map(\.id)).filter { id in
+                guard seenTabs.insert(id).inserted, let tab = byID[id],
+                      let page = tab.pages.first(where: { $0.id == tab.focusedPane }) else { return false }
+                let address = existingController(for: page.id)?.address ?? page.address
+                return seenAddresses.insert(address).inserted
+            }
+            cycle = TabCycle(order: order, index: 0)
+        }
+        guard cycle.order.count > 1 else { tabCycle = nil; return }
+        cycle.index = (cycle.index + (backward ? -1 : 1) + cycle.order.count) % cycle.order.count
+        tabCycle = cycle
+    }
+
+    func highlightTabInCycle(at index: Int) {
+        guard var cycle = tabCycle, cycle.order.indices.contains(index) else { return }
+        cycle.index = index
+        tabCycle = cycle
+    }
+
+    /// Selects the highlighted tab, making it most recent.
+    func endTabCycle() {
+        guard let target = tabCycle?.target else { return }
+        tabCycle = nil
+        if session.workspaces.contains(where: { $0.tabs.contains { $0.id == target } }) { select(target) }
+    }
+
+    func cancelTabCycle() { tabCycle = nil }
 
     func select(_ id: UUID) {
         InputDiagnostics.transition(.storeSelection, session.selectedTab == id ? .unchanged : .changed, tabID: id)
@@ -930,6 +1002,22 @@ final class BrowserStore: ObservableObject {
         historyDirty = true; saveHistory()
     }
 
+    func clearWebsiteData(for url: URL, in dataStore: WKWebsiteDataStore) async {
+        guard WebsitePermission.origin(for: url) != nil, let site = SiteDisplayDomain.label(for: url) else { return }
+        let owner = historyOwner
+        owner.editHistory { $0.clear(site: site) }
+        owner.historyDirty = true
+        owner.saveHistory()
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let records = await dataStore.dataRecords(ofTypes: types).filter { record in
+            var parts = URLComponents()
+            parts.scheme = "https"
+            parts.host = record.displayName
+            return parts.url.flatMap(SiteDisplayDomain.label) == site
+        }
+        if !records.isEmpty { await dataStore.removeData(ofTypes: types, for: records) }
+    }
+
     func clearHistory() {
         if historyOwner !== self { historyOwner.clearHistory(); return }
         faviconCache?.clear()
@@ -1194,6 +1282,7 @@ final class BrowserStore: ObservableObject {
 
     func finishSleeping(_ id: UUID, controller: PageController, state: PaneRestorationState) {
         guard sleepCandidate(id) === controller else { return }
+        if let image = state.snapshot { tabPreviews.save(PreviewShot(address: state.address, title: state.title, jpeg: image), for: id) }
         controller.prepareForSleep()
         mediaCoordinator.unregister(id)
         browsers.removeValue(forKey: id)
@@ -1263,7 +1352,13 @@ final class BrowserStore: ObservableObject {
             self?.openLink(address, from: page.id, mainFrame: mainFrame, destination: destination)
         }
         controller.onFocus = { [weak self] in self?.focus(page.id) }
-        controller.onVisit = { [weak self] url, title in self?.recordVisit(url: url, title: title) }
+        controller.onVisit = { [weak self, weak controller] url, title in
+            guard let self else { return }
+            recordVisit(url: url, title: title)
+            if !windowStopped, let controller, let visible = selectedTab.pages.first(where: { $0.id == page.id }) {
+                tabPreviews.capture(visible, controller: controller)
+            }
+        }
         controller.onHistoryTitleChanged = { [weak self] url, title in
             guard let self, !self.isPrivate || !self.windowStopped else { return }
             let owner = self.historyOwner
@@ -1423,6 +1518,7 @@ final class BrowserStore: ObservableObject {
     }
 
     func clearArchivedNavigation() {
+        tabPreviews.clear()
         do { try navigationArchive?.clear() }
         catch { persistenceError = "Could not clear pane navigation history: \(error.localizedDescription)" }
     }

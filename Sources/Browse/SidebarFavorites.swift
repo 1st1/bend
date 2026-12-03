@@ -69,7 +69,8 @@ struct SidebarFavorites: View {
                         return view
                     }
                 }
-                .help("\(favorite.label ?? favorite.title)\n\(favorite.googleAccountEmail ?? favorite.address)")
+                .modifier(FavoriteHoverPreview(store: store, favorite: favorite, tab: target?.tab,
+                    enabled: preview.draggedID == nil && editingLabel == nil))
                 .accessibilityLabel([favorite.label ?? favorite.title, favorite.googleAccountEmail].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityValue(selected ? "Selected" : "")
                 .accessibilityIdentifier("favorite-\(favorite.id)")
@@ -106,6 +107,26 @@ struct SidebarFavorites: View {
         }
     }
 
+}
+
+private struct FavoriteHoverPreview: ViewModifier {
+    let store: BrowserStore
+    let favorite: SidebarFavorite
+    let tab: BrowserTab?
+    let enabled: Bool
+    @FavoriteState private var hovered = false
+
+    func body(content: Content) -> some View {
+        content.onHover { hovered = $0 }
+            .onDisappear { hovered = false }
+            .background {
+                if let tab {
+                    TabPreviewAnchor(store: store, tab: tab, hovered: hovered && enabled)
+                        .accessibilityHidden(true)
+                }
+            }
+            .help(tab == nil ? "\(favorite.label ?? favorite.title)\n\(favorite.googleAccountEmail ?? favorite.address)" : "")
+    }
 }
 
 private struct FavoriteTileStyle: ButtonStyle {

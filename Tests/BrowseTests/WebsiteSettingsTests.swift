@@ -5,6 +5,22 @@ import Testing
 import WebKit
 @testable import Browse
 
+@Test @MainActor func clearCurrentWebsiteData() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = BrowserStore(sessionFile: root.appendingPathComponent("session.json"), persistentExtensions: false)
+    let data = WKWebsiteDataStore.nonPersistent()
+    for host in ["example.com", "login.example.com", "notexample.com"] {
+        let cookie = try #require(HTTPCookie(properties: [.domain: host, .path: "/", .name: "session", .value: host]))
+        await data.httpCookieStore.setCookie(cookie)
+        store.recordVisit(url: "https://\(host)/", title: host)
+    }
+    #expect(await data.httpCookieStore.allCookies().count == 3)
+    await store.clearWebsiteData(for: URL(string: "https://www.example.com/")!, in: data)
+    #expect(await data.httpCookieStore.allCookies().map(\.value) == ["notexample.com"])
+    #expect(store.history.visits.map(\.title) == ["notexample.com"])
+}
+
 // @lat: [[lat.md/tests/settings-tests#Website security preferences]]
 @Test @MainActor func websiteSecurityPreferences() async throws {
     _ = NSApplication.shared

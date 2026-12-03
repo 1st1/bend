@@ -23,6 +23,35 @@ class BrowseWindow: NSWindow {
     }
 
     private weak var chatHeaderPress: ChatHeaderNativeButton?
+
+    // @lat: [[lat.md/architecture/session#Session lifecycle#Recent tab switching]]
+    /// Handles Control-Tab; the argument is true for Control-Shift-Tab.
+    var onRecentTabShortcut: ((_ backward: Bool) -> Void)?
+    weak var shortcuts: CommandShortcuts?
+    private var cycleModifiers: NSEvent.ModifierFlags = []
+
+    func handleRecentTabKey(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, let onRecentTabShortcut,
+              let key = event.keyCode == 48 ? "\t" : event.characters(byApplyingModifiers: []) else { return false }
+        let binding = CommandBinding(key, event.modifierFlags)
+        for command in RecentTabCommand.allCases {
+            let configured = shortcuts.map { $0.binding(for: command.rawValue) } ?? command.defaultBinding
+            guard configured == binding else { continue }
+            cycleModifiers = event.modifierFlags.intersection([.control, .option, .command])
+            onRecentTabShortcut(command == .previous)
+            if cycleModifiers.isEmpty { browserStore?.endTabCycle() }
+            return true
+        }
+        return false
+    }
+
+    /// AppKit offers key equivalents to the window's views first, and focused
+    /// web content claims them for the page, so Control-Tab is taken here.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if handleRecentTabKey(event) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown,
            let button = contentView?.superview?.subviews.compactMap({ $0 as? ChatHeaderNativeButton }).last(where: {
@@ -41,6 +70,10 @@ class BrowseWindow: NSWindow {
             }
         }
         InputDiagnostics.record(.window, event: event)
+        if event.type == .flagsChanged, !event.modifierFlags.isSuperset(of: cycleModifiers) {
+            cycleModifiers = []
+            browserStore?.endTabCycle()
+        }
         switch event.type {
         case .leftMouseDown:
             cancelPaneDrag()
@@ -69,6 +102,9 @@ class BrowseWindow: NSWindow {
                 forwardToAppKit(event)
                 return
             }
+        case .keyDown where event.keyCode == 53 && browserStore?.tabCycle != nil:
+            browserStore?.cancelTabCycle()
+            return
         case .keyDown where event.keyCode == 53 && capturesPaneGesture:
             cancelPaneDrag()
             return
@@ -214,4 +250,10 @@ final class PaneMouseTargetView: NSView {
     override func mouseUp(with event: NSEvent) {
         (window as? BrowseWindow)?.endPaneGesture(with: event)
     }
+}
+
+enum RecentTabCommand: String, CaseIterable {
+    case next = "nextRecentTab", previous = "previousRecentTab"
+    var title: String { self == .next ? "Next Recent Tab" : "Previous Recent Tab" }
+    var defaultBinding: CommandBinding { CommandBinding("\t", self == .next ? .control : [.control, .shift]) }
 }

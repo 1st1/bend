@@ -10,6 +10,9 @@ final class BrowserWindows {
     private(set) var windows: [BrowserWindowSession] = []
     private weak var lastActive: BrowserWindowSession?
     var onSettings: ((SettingsSection) -> Void)?
+    weak var shortcuts: CommandShortcuts? {
+        didSet { for context in windows { context.window.shortcuts = shortcuts } }
+    }
     private var terminating = false
 
     init(root: URL? = nil, persistentExtensions: Bool = true) {
@@ -59,6 +62,7 @@ final class BrowserWindows {
         }
         let previous = active?.window
         let context = BrowserWindowSession(id: id, store: store, shellFirst: shellFirst)
+        context.window.shortcuts = shortcuts
         context.onFocus = { [weak self, weak context] in self?.lastActive = context }
         context.onClose = { [weak self, weak context] in
             guard let self, let context else { return }
@@ -174,9 +178,12 @@ final class BrowserWindowSession: NSObject, NSWindowDelegate {
     var addressPanel: AddressPanelController {
         if let existingAddressPanel { return existingAddressPanel }
         let panel = AddressPanelController(store: store, parentWindow: window)
+        panel.onRecentTabShortcut = { [weak window] event in window?.handleRecentTabKey(event) == true }
         existingAddressPanel = panel
         return panel
     }
+    private(set) var tabSwitcher: TabSwitcherPanel?
+    private var pendingSwitcher: Task<Void, Never>?
     var onFocus: (() -> Void)?
     var onClose: (() -> Void)?
     private var mountPages: (() -> Void)?
@@ -213,6 +220,9 @@ final class BrowserWindowSession: NSObject, NSWindowDelegate {
         if #available(macOS 26.0, *) { window.contentView = BrowserWindowGlass(store: store, content: content) }
         else { window.contentView = content }
         store.onAddressRequested = { [weak self] paneID in self?.addressPanel.show(for: paneID) }
+        store.onTabCycleChanged = { [weak self] in self?.updateSwitcher() }
+        let cycle: (Bool) -> Void = { [weak self] backward in self?.cycleRecentTabs(backward: backward) }
+        window.onRecentTabShortcut = cycle
         InputDiagnostics.transition(.windowOpen, .created, window: window)
     }
 
@@ -226,12 +236,36 @@ final class BrowserWindowSession: NSObject, NSWindowDelegate {
         mountPages()
         window.contentView?.layoutSubtreeIfNeeded()
     }
+    /// Control-Tab: closes the location popup, since Control release is only observed by this window.
+    func cycleRecentTabs(backward: Bool) {
+        existingAddressPanel?.dismiss(restoreFocus: true)
+        store.cycleRecentTabs(backward: backward)
+    }
+
+    private func updateSwitcher() {
+        guard store.tabCycle != nil else {
+            pendingSwitcher?.cancel(); pendingSwitcher = nil
+            tabSwitcher?.dismiss()
+            return
+        }
+        if let tabSwitcher, tabSwitcher.isVisible { tabSwitcher.update(); return }
+        guard pendingSwitcher == nil else { return }
+        pendingSwitcher = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(TabSwitcherPanel.presentationDelay)) } catch { return }
+            guard let self, store.tabCycle != nil else { return }
+            pendingSwitcher = nil
+            let panel = tabSwitcher ?? TabSwitcherPanel(store: store, parentWindow: window)
+            tabSwitcher = panel
+            panel.present()
+        }
+    }
 
     func windowDidBecomeKey(_ notification: Notification) {
         onFocus?()
         if mountPages == nil, #available(macOS 15.4, *) { store.extensions.focusWindow(window) }
     }
     func windowDidResignKey(_ notification: Notification) {
+        store.cancelTabCycle()
         if mountPages == nil, #available(macOS 15.4, *) { store.extensions.controller.didFocusWindow(nil) }
     }
     // @lat: [[lat.md/architecture/windows#Fullscreen chrome]]
@@ -263,6 +297,7 @@ final class BrowserWindowSession: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         existingAddressPanel?.dismiss(restoreFocus: false)
+        store.cancelTabCycle()
         if #available(macOS 15.4, *) { store.extensions.detachWindow(window) }
         store.stopWindow()
         window.contentView = nil
