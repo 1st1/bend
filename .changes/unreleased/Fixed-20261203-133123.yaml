@@ -1,3 +1,0 @@
-kind: Fixed
-body: Ignore fuzzy address-bar matches inside hashes and opaque URL tokens; search them with eight or more consecutive characters.
-time: 2026-12-03T13:31:23.896026-08:00

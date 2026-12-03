@@ -5,6 +5,12 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.11.1
+### Added
+- Close all other tabs, or all tabs above or below a sidebar tab, from its context menu.
+### Fixed
+- Ignore fuzzy address-bar matches inside hashes and opaque URL tokens; search them with eight or more consecutive characters.
+
 ## v0.11.0
 ### Added
 - Switch tabs in most-recently-used order with Control-Tab and Control-Shift-Tab. Holding Control shows a switcher of recent tabs; press Tab to move through it, click a tab, or release Control to switch.
