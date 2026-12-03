@@ -762,7 +762,8 @@ struct BrowserPane: View {
                                 else if !controller.isStartPage { controller.webView.reload() }
                             }.disabled(controller.isStartPage)
                             WebsitePermissionMenu(page: controller, settings: store.websiteSettings,
-                                                  extensions: store.extensions, pageID: pageID) {
+                                                  extensions: store.extensions, pageID: pageID,
+                                                  clearWebsiteData: store.clearWebsiteData) {
                                 store.focus(pageID); store.onSettingsRequested?(.extensions)
                             }
                         }

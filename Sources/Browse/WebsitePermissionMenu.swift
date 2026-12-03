@@ -2,11 +2,15 @@ import SwiftUI
 import WebKit
 import BrowseCore
 
+private typealias MenuState<Value> = SwiftUI.State<Value>
+
 struct WebsitePermissionMenu: View {
     @ObservedObject var page: PageController
     @ObservedObject var settings: WebsiteSettingsStore
     let extensions: ExtensionManager
     let pageID: UUID
+    let clearWebsiteData: (URL, WKWebsiteDataStore) async -> Void
+    @MenuState private var removalURL: URL?
     let showExtensionSettings: () -> Void
     private var capturing: Bool { page.cameraCaptureState != .none || page.microphoneCaptureState != .none }
     private var isHTTP: Bool { !page.isStartPage && page.committedSiteURL?.scheme?.lowercased() == "http" }
@@ -50,6 +54,8 @@ struct WebsitePermissionMenu: View {
                     Button("Stop Camera and Microphone") { page.stopCapture() }
                 }
                 Divider()
+                Button("Clear Website Data and History…") { removalURL = url }
+                Divider()
             }
             PaneExtensionsMenu(manager: extensions, pageID: pageID, showSettings: showExtensionSettings)
         } label: {
@@ -64,6 +70,16 @@ struct WebsitePermissionMenu: View {
         .menuIndicator(.hidden)
         .disabled(page.isStartPage)
         .fixedSize()
+        .alert("Clear website data and history?", isPresented: Binding(
+            get: { removalURL != nil }, set: { if !$0 { removalURL = nil } }), presenting: removalURL) { url in
+                Button("Cancel", role: .cancel) {}
+                Button("Clear", role: .destructive) {
+                    let dataStore = page.webView.configuration.websiteDataStore
+                    Task { await clearWebsiteData(url, dataStore) }
+                }
+            } message: { url in
+                Text("Remove cookies, storage, caches, and browsing history for \(SiteDisplayDomain.label(for: url) ?? url.absoluteString) and its subdomains? This may sign you out.")
+            }
         .help((page.isStartPage ? page.address : (page.committedSiteURL.flatMap(WebsitePermission.origin) ?? "Page")) + " — " + (capturing ? "Camera or microphone in use — website permissions" : "Website permissions"))
         .accessibilityLabel([securityLabel, capturing ? "Capture controls and website permissions" : "Website permissions"]
             .compactMap { $0 }.joined(separator: " — "))

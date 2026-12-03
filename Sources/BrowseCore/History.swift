@@ -220,6 +220,15 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
         choices.removeAll { $0.date >= cutoff || !retained.contains($0.url) }
     }
 
+    public mutating func clear(site: String) {
+        func matches(_ address: String) -> Bool {
+            URL(string: address).flatMap(SiteDisplayDomain.label) == site
+        }
+        visits.removeAll { matches($0.url) }
+        choices.removeAll { matches($0.url) }
+        rebuildRecords()
+    }
+
     public mutating func clear() { visits.removeAll(); choices.removeAll(); records.removeAll() }
 
     public func matching(_ query: String) -> [HistoryVisit] {

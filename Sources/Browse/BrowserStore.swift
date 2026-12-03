@@ -1002,6 +1002,22 @@ final class BrowserStore: ObservableObject {
         historyDirty = true; saveHistory()
     }
 
+    func clearWebsiteData(for url: URL, in dataStore: WKWebsiteDataStore) async {
+        guard WebsitePermission.origin(for: url) != nil, let site = SiteDisplayDomain.label(for: url) else { return }
+        let owner = historyOwner
+        owner.editHistory { $0.clear(site: site) }
+        owner.historyDirty = true
+        owner.saveHistory()
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let records = await dataStore.dataRecords(ofTypes: types).filter { record in
+            var parts = URLComponents()
+            parts.scheme = "https"
+            parts.host = record.displayName
+            return parts.url.flatMap(SiteDisplayDomain.label) == site
+        }
+        if !records.isEmpty { await dataStore.removeData(ofTypes: types, for: records) }
+    }
+
     func clearHistory() {
         if historyOwner !== self { historyOwner.clearHistory(); return }
         faviconCache?.clear()
