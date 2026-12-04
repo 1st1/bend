@@ -20,7 +20,18 @@ import Testing
     window.isReleasedWhenClosed = false
     window.contentView = controller.webView; window.orderFront(nil)
     defer { window.close(); store.stopWindow(); defaults.removePersistentDomain(forName: domain); try? FileManager.default.removeItem(at: root) }
-    controller.webView.loadHTMLString("<body><p id='chosen'>Selected fact</p><p id='other'>Other fact</p><div contenteditable id='draft'>Private draft</div></body>", baseURL: URL(string: page.address))
+    controller.webView.loadHTMLString("""
+        <style>.css-editor { -webkit-user-modify: read-write }</style>
+        <p id="chosen">Selected fact</p><p id="other">Other fact</p>
+        <div contenteditable id="draft">Private draft</div>
+        <div id="mixed">Before <span class="css-editor"><span id="cssDraft">CSS draft</span></span> after</div>
+        <div contenteditable><span contenteditable="false" id="staticText">Read only</span></div>
+        <textarea id="field">my draft</textarea>
+        <input id="pass" type="password" value="secret">
+        <span id="paymentRange">Before <input id="payment" autocomplete="cc-number" value="4111"> after</span>
+        <input id="code" autocomplete="one-time-code" value="123456">
+        <textarea id="token">test credential</textarea>
+        """, baseURL: URL(string: page.address))
     for _ in 0..<300 {
         if controller.webView.url != nil && !controller.webView.isLoading { break }
         try await Task.sleep(for: .milliseconds(10))
@@ -33,7 +44,39 @@ import Testing
     #expect(try await controller.selectedPageText() == "Selected fact")
     try await select("draft")
     #expect(try await controller.selectedPageText().isEmpty)
-    try await select("chosen")
+    let promptFreeTools = PaneChatTools(store: store, tabID: tab.id, settings: settings, approve: { request in
+        Issue.record("Unexpected approval request for \(request.action)")
+        return false
+    })
+    func promptFreeText() async throws -> JSONValue? {
+        try await promptFreeTools.execute("get_selected_text", input: .init(pane: page.id.uuidString))["text"]
+    }
+    _ = try await controller.webView.evaluateJavaScript("getSelection().removeAllRanges()")
+    #expect(await promptFreeTools.renderPrompt("${selectedText}|${panes}").hasPrefix("<no selection>|"))
+    for (id, text) in [("chosen", "Selected fact"), ("staticText", "Read only")] {
+        try await select(id)
+        #expect(try await controller.selectedPageText() == text)
+        #expect(try await promptFreeText() == .string(text))
+        #expect(await promptFreeTools.renderPrompt("${selectedText}").contains("\"\(text)\""))
+        #expect(!(await promptFreeTools.renderPrompt(AISettings.defaultSystemPrompt)).contains(text))
+    }
+    for id in ["cssDraft", "mixed"] {
+        try await select(id)
+        #expect(try await controller.selectedPageText().isEmpty)
+        let selection = try await controller.pageSelection(includeEditable: true)
+        #expect(selection.needsApproval)
+        #expect(selection.text.contains("CSS draft"))
+        let rendered = await promptFreeTools.renderPrompt("${selectedText}")
+        #expect(rendered.hasPrefix("<selection may contain sensitive data; use get_selected_text to request it>\n\n") && !rendered.contains("CSS draft"))
+    }
+    try await select("paymentRange")
+    #expect(try await promptFreeText() == .string(""))
+    for id in ["pass", "payment", "code", "token"] {
+        _ = try await controller.webView.evaluateJavaScript("var field = document.getElementById('\(id)'); field.focus(); field.select()")
+        #expect(try await promptFreeText() == .string(""))
+    }
+    _ = try await controller.webView.evaluateJavaScript("document.querySelector('#field').focus();document.querySelector('#field').setSelectionRange(3,8)")
+    #expect(await promptFreeTools.renderPrompt("${selectedText}|${panes}").hasPrefix("<selection may contain sensitive data; use get_selected_text to request it>|"))
     let approval = AIActionApproval()
     let tools = PaneChatTools(store: store, tabID: tab.id, settings: settings, approve: approval.request)
     func pending() async throws -> AIActionApproval.Request {
@@ -49,9 +92,11 @@ import Testing
     }
     let selection = Task { try await tools.execute("get_selected_text", input: .init(pane: page.id.uuidString)) }
     let request = try await pending()
-    try await select("other") // Acquisition happens after approval, not when proposed.
+    _ = try await controller.webView.evaluateJavaScript("document.querySelector('#field').blur()")
+    try await select("other")
     approval.resolve(request.id, approved: true)
-    #expect(try await selection.value["text"] == .string("Other fact"))
+    #expect(try await selection.value["text"] == .string("draft"))
+    try await select("draft")
     let screenshot = Task { try await tools.execute("take_screenshot", input: .init(pane: page.id.uuidString)) }
     let shotRequest = try await pending()
     let preview = try #require(shotRequest.screenshot)

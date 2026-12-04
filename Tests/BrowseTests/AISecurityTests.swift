@@ -225,7 +225,7 @@ private struct ApprovalChatProvider: Provider {
     let tools = PaneChatTools(store: fixture.store, tabID: fixture.tab.id, settings: settings, approve: approval.request)
     let input = PaneChatTools.Input(pane: fixture.page.id.uuidString, url: "https://example.org/comments")
     #expect(tools.tools().contains { $0.definition.name == "create_pane" })
-    #expect(tools.renderPrompt("${panes}").contains("Tools disabled in Settings → AI: none"))
+    #expect(await tools.renderPrompt("${panes}").contains("Tools disabled in Settings → AI: none"))
     func create() -> Task<JSONValue, Error> { Task { try await tools.execute("create_pane", input: input) } }
     func pending() async throws -> AIActionApproval.Request {
         for _ in 0..<100 where approval.pending == nil { try await Task.sleep(for: .milliseconds(10)) }
@@ -250,7 +250,7 @@ private struct ApprovalChatProvider: Provider {
     await #expect(throws: Error.self) { try await disabled.value }
     #expect(fixture.store.selectedTab.pages.count == 1)
     #expect(!tools.tools().contains { $0.definition.name == "create_pane" })
-    #expect(tools.renderPrompt("${panes}").contains("Tools disabled in Settings → AI: create_pane"))
+    #expect(await tools.renderPrompt("${panes}").contains("Tools disabled in Settings → AI: create_pane"))
     settings.setToolEnabled("create_pane", enabled: true)
     let stale = create()
     let staleRequest = try await pending()

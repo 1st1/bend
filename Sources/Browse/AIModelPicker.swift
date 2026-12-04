@@ -178,7 +178,7 @@ enum AIPaneTool: String, CaseIterable, Identifiable {
         case .create: "Open a web address beside an existing pane in this tab."
         case .click: "Click links, buttons, and other page elements."
         case .fill: "Enter text in ordinary fields without submitting."
-        case .selection: "Share selected webpage text after approval."
+        case .selection: "Read selected webpage text. Form and editor selections require approval."
         case .screenshot: "Share the visible webpage image after approval, including any visible personal information."
         case .systemInfo: "Share macOS and Bend versions, date, time, and timezone after approval."
         case .location: "Share current coordinates and accuracy after approval and macOS permission."

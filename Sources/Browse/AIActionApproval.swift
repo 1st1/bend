@@ -44,7 +44,7 @@ import Combine
                     : "Current latitude, longitude, and accuracy. macOS may also ask for location permission. This is a one-time request.")]
             }
             var result = [ChatArgumentField(label: action == .create ? "Beside page" : "Current page", value: page)]
-            if action == .selection { result.append(.init(label: "Share with AI", value: "Text currently selected in this webpage, captured after approval.")) }
+            if action == .selection { result.append(.init(label: "Share with AI", value: "The selected text includes form or editor content. Share the selection captured when this request was made?")) }
             if action == .screenshot { result.append(.init(label: "Share with AI", value: "The preview below is the exact image that will be shared. It includes visible webpage information; other panes and desktop apps are excluded.")) }
             if let destination { result.append(.init(label: "Open", value: destination)) }
             if let target {
