@@ -12,7 +12,9 @@ Video is off by default. [The live sidebar host](../../Sources/Browse/SidebarLiv
 
 Muted, non-looping video can qualify when the page publishes a named, playing Media Session. This handles watch pages that start muted without treating decorative muted autoplay as a player or giving muted video exclusive audio focus.
 
-While video is in the sidebar, circular glass playback controls sit at its center: play/pause between ten-second seek buttons. They appear on hover and remain visible while paused or using VoiceOver. The video options menu sits beside the dismiss button in the title row and shares its chrome style.
+While video is in the sidebar, glass playback controls sit between the overlaid pane title and timeline. Each direction uses a track action when available, otherwise a ten-second seek. Controls appear on hover and remain visible while paused or using VoiceOver.
+
+A skip keeps the WebView in the sidebar while a replacement video is loading in the same pane, allowing up to eight seconds without an identified video. A new player is presented in the already-borrowed WebView without remounting the pane.
 
 [MediaSessionBridge.swift](../../Sources/Browse/MediaSessionBridge.swift) installs one document-start script per content controller in the page world, including subframes. It forwards native Media Session action registrations unchanged while retaining callbacks for generic play, pause, previous, and next controls. Audio/video elements, including dynamically inserted players, open shadow roots, and off-DOM players started through the native play method, provide fallback play and pause. The play wrapper preserves the original return value and exceptions. Detached players remain resumable while paused and are discarded when ended, failed, or emptied; removing a previously attached player still retires it. Muted autoplay alone does not create a player. Sites declaring a playing Media Session can expose controls without a visible media element. Unsupported buttons remain disabled; this does not use site-specific selectors or simulated system keys.
 

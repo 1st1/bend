@@ -366,10 +366,30 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
             getComputedStyle(v).objectPosition==='50% 50%'; })()
         """) as? Bool == true)
     if embedded { #expect(try await web.evaluateJavaScript("!!document.querySelector('iframe:popover-open')") as? Bool == true) }
+    _ = try await evaluate("""
+        navigator.mediaSession.setActionHandler('nexttrack', () => {
+            const next = document.createElement('video');
+            Object.defineProperty(next, 'duration', {value: 20});
+            next.srcObject = v.srcObject; next.muted = v.muted;
+            v.pause(); v.replaceWith(next); next.play();
+        })
+        """)
+    try await mediaWait { page.media.sessions.first?.actions.contains("nexttrack") == true }
+    let previous = try #require(page.media.sessions.first)
+    #expect(await page.media.send("nexttrack", to: previous))
+    try await mediaWait { page.media.sessions.contains { $0.videoID != nil && $0.videoID != previous.videoID && $0.playing } }
+    sidebar.update(try #require(page.media.sessions.first))
+    var playingInline = false
+    for _ in 0..<100 {
+        playingInline = try await evaluate("const next=document.querySelector('video:popover-open'); return !!next && next !== v && !next.paused") as? Bool == true
+        if playingInline { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(playingInline && web.superview === sidebar)
     sidebar.stop()
     if embedded { #expect(try await web.evaluateJavaScript("!document.querySelector('iframe').hasAttribute('popover')") as? Bool == true) }
     #expect(web.superview === home && web.obscuredContentInsets.top == 36)
-    #expect(try await evaluate("return !v.hasAttribute('popover') && !v.paused && getComputedStyle(banner).visibility==='visible'") as? Bool == true)
+    #expect(try await evaluate("const next=document.querySelector('video'); return !next.hasAttribute('popover') && !next.paused && getComputedStyle(banner).visibility==='visible'") as? Bool == true)
     page.media.reset()
 }
 

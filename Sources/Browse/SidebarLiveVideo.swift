@@ -10,7 +10,7 @@ struct SidebarLiveVideo: NSViewRepresentable {
     func makeNSView(context: Context) -> SidebarLiveVideoHost {
         SidebarLiveVideoHost(page: page, state: state, onReturn: onReturn)
     }
-    func updateNSView(_ host: SidebarLiveVideoHost, context: Context) {}
+    func updateNSView(_ host: SidebarLiveVideoHost, context: Context) { host.update(state) }
     static func dismantleNSView(_ host: SidebarLiveVideoHost, coordinator: ()) { host.stop() }
 }
 
@@ -21,7 +21,7 @@ final class SidebarLiveVideoHost: NSView {
     private weak var page: PageController?
     private weak var home: WebSurfaceHost?
     private weak var web: FocusWebView?
-    private let state: MediaSessionState
+    private var state: MediaSessionState
     private let onReturn: () -> Void
     private var token: String?
     private var sourceFrame: WKFrameInfo?
@@ -53,20 +53,39 @@ final class SidebarLiveVideoHost: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil else { stop(); return }
-        guard token == nil, let page else { return }
+        if token == nil { present() }
+    }
+
+    func update(_ next: MediaSessionState) {
+        guard next.id != state.id || next.videoID != state.videoID || next.playerID != state.playerID else { return }
+        state = next
+        guard window != nil else { return }
+        request?.cancel()
+        if let web, let token { Self.release(web, frame: sourceFrame, token: token) }
+        present()
+    }
+
+    private func present() {
+        guard let page else { return }
+        let state = self.state
         let web = page.webView, token = UUID().uuidString
         let frame = page.media.sidebarFrame(for: state)
         sourceFrame = frame
         self.web = web; self.token = token
         request = Task { @MainActor [weak self] in
             guard let self else { return }
-            guard let home = web.superview as? WebSurfaceHost, home.window === window,
+            let borrowed = web.superview === self
+            guard let home = borrowed ? self.home : web.superview as? WebSurfaceHost, home.window === window,
                   await page.media.presentSidebarVideo(state, token: token),
-                  self.token == token, page.webView === web, web.superview === home, window != nil, home.window === window else {
+                  self.token == token, page.webView === web, web.superview === (borrowed ? self : home),
+                  window != nil, home.window === window else {
                 Self.release(web, frame: frame, token: token)
+                guard self.token == token else { return }
                 status.stringValue = "Video unavailable in sidebar"
+                if borrowed { returnToPane() }
                 return
             }
+            if borrowed { return }
             self.home = home
             let notice = NSHostingView(rootView: SidebarVideoPlaceholder { [weak self] in self?.returnToPane() })
             notice.sizingOptions = []

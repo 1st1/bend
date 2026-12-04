@@ -527,7 +527,14 @@ private final class FindSearchField: NSSearchField {
 }
 
 @available(macOS 26.0, *)
-private final class PaneHeaderGlass: NSView {
+struct PaneHeaderBackdrop: NSViewRepresentable {
+    let appearance: GlassAppearance
+    func makeNSView(context: Context) -> PaneHeaderGlass { PaneHeaderGlass() }
+    func updateNSView(_ view: PaneHeaderGlass, context: Context) { view.apply(appearance) }
+}
+
+@available(macOS 26.0, *)
+final class PaneHeaderGlass: NSView {
     private let glass = NSGlassEffectView()
     private let solid = SolidHeaderBackground()
     let chromeContent = NSView()
