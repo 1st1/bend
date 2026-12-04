@@ -11,9 +11,11 @@ struct SidebarMediaPlayer: View {
     @MediaViewState private var sourceMenu = MediaSourceMenu()
     @MediaViewState private var previewID: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     var body: some View {
         if let source = coordinator.selected {
+            let inline = source.state.videoID.map { previewID == source.id + ":" + $0 } == true
             VStack(spacing: 0) {
                 HStack(spacing: 4) {
                     Button {
@@ -31,28 +33,17 @@ struct SidebarMediaPlayer: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).help(source.state.title + " — Show playing pane")
-                    if let videoID = source.state.videoID {
-                        let key = source.id + ":" + videoID
-                        Menu {
-                            Button(previewID == key ? "Return Video to Tab" : "Move Video to Sidebar") {
-                                previewID = previewID == key ? nil : key
-                            }
-                            Button("Pop Out Video") {
-                                Task {
-                                    await coordinator.send("bendPopOut", to: source)
-                                    if coordinator.commandError == nil && previewID == key { previewID = nil }
-                                }
-                            }.disabled(!source.state.actions.contains("bendPopOut"))
-                        } label: { Image(systemName: "video") }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                        .help("Video options").accessibilityLabel("Video options")
+                    if inline { sourcePicker(source) }
+                    HStack(spacing: 4) {
+                        videoMenu(source)
+                        Button { coordinator.dismiss() } label: { Image(systemName: "xmark") }
+                            .help("Dismiss player")
                     }
-                    Button { coordinator.dismiss() } label: { Image(systemName: "xmark") }
-                        .buttonStyle(ChromeButtonStyle()).help("Dismiss player")
-                        .opacity(hovered ? 1 : 0)
-                        .allowsHitTesting(hovered)
-                        .accessibilityHidden(!hovered)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: hovered)
+                    .buttonStyle(ChromeButtonStyle())
+                    .opacity(hovered || voiceOver ? 1 : 0)
+                    .allowsHitTesting(hovered || voiceOver)
+                    .accessibilityHidden(!hovered && !voiceOver)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: hovered)
                 }
                 .padding(.horizontal, store.sidebarWidth < 140 ? 6 : 12)
                 .frame(height: Chrome.paneHeaderHeight)
@@ -60,33 +51,32 @@ struct SidebarMediaPlayer: View {
                    let page = store.existingController(for: source.paneID) {
                     Color.black.aspectRatio(16.0 / 9, contentMode: .fit)
                         .overlay { SidebarLiveVideo(page: page, state: source.state) { previewID = nil } }
+                        .overlay {
+                            let visible = hovered || !source.state.playing || voiceOver
+                            videoControls(source)
+                                .opacity(visible ? 1 : 0)
+                                .allowsHitTesting(visible)
+                                .accessibilityHidden(!visible)
+                                .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: visible)
+                        }
                         .id(previewID)
                 }
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(source.state.artist.isEmpty ? source.state.site : "\(source.state.artist) · \(source.state.site)")
-                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                    if !inline {
+                        Text(source.state.artist.isEmpty ? source.state.site : "\(source.state.artist) · \(source.state.site)")
+                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
                     SidebarMediaProgress(source: source, timeline: source.state.timeline, coordinator: coordinator)
                         .id(source.id + ":" + source.state.playerID)
-                    HStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        control("backward.end.fill", action: "previoustrack", help: "Previous track", source: source)
-                        control(source.state.playing ? "pause.fill" : "play.fill",
-                                action: source.state.playing ? "pause" : "play",
-                                help: source.state.playing ? "Pause" : "Play", source: source)
-                        control("forward.end.fill", action: "nexttrack", help: "Next track", source: source)
-                        Spacer(minLength: 0)
-                    }.frame(maxWidth: .infinity)
-                    .overlay(alignment: .leading) {
-                        if store.sidebarWidth >= 200 { sourcePicker(source) }
-                    }
-                    if store.sidebarWidth < 200 { sourcePicker(source) }
+                    if !inline { audioControls(source) }
                     if let error = coordinator.commandError {
                         Text(error).font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
                     }
                 }
-                .padding(store.sidebarWidth < 140 ? 6 : 10)
+                .padding(.horizontal, store.sidebarWidth < 140 ? 6 : 10)
+                .padding(.vertical, inline ? 5 : (store.sidebarWidth < 140 ? 6 : 10))
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             }
@@ -104,6 +94,69 @@ struct SidebarMediaPlayer: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Now playing")
         }
+    }
+
+    @ViewBuilder private func videoMenu(_ source: SidebarMediaSource) -> some View {
+        if let videoID = source.state.videoID {
+            let key = source.id + ":" + videoID
+            Menu {
+                Button(previewID == key ? "Return Video to Tab" : "Move Video to Sidebar") {
+                    previewID = previewID == key ? nil : key
+                }
+                Button("Pop Out Video") {
+                    Task {
+                        await coordinator.send("bendPopOut", to: source)
+                        if coordinator.commandError == nil && previewID == key { previewID = nil }
+                    }
+                }.disabled(!source.state.actions.contains("bendPopOut"))
+            } label: { Image(systemName: "video") }
+            .menuStyle(.button).menuIndicator(.hidden).fixedSize()
+            .help("Video options").accessibilityLabel("Video options")
+        }
+    }
+
+    @ViewBuilder private func audioControls(_ source: SidebarMediaSource) -> some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            control("backward.end.fill", action: "previoustrack", help: "Previous track", source: source)
+            control(source.state.playing ? "pause.fill" : "play.fill", action: source.state.playing ? "pause" : "play",
+                    help: source.state.playing ? "Pause" : "Play", source: source)
+            control("forward.end.fill", action: "nexttrack", help: "Next track", source: source)
+            Spacer(minLength: 0)
+        }.frame(maxWidth: .infinity)
+        .overlay(alignment: .leading) { if store.sidebarWidth >= 200 { sourcePicker(source) } }
+        if store.sidebarWidth < 200 { sourcePicker(source) }
+    }
+
+    private func videoControls(_ source: SidebarMediaSource) -> some View {
+        let toggle = source.state.playing ? "pause" : "play"
+        return HStack(spacing: 8) {
+            videoSkip(-10, source: source)
+            glassButton(toggle + ".fill", size: 46, label: source.state.playing ? "Pause" : "Play") {
+                Task { await coordinator.send(toggle, to: source) }
+            }.disabled(!source.state.actions.contains(toggle))
+            videoSkip(10, source: source)
+        }
+    }
+
+    private func videoSkip(_ seconds: Double, source: SidebarMediaSource) -> some View {
+        glassButton(seconds < 0 ? "gobackward.10" : "goforward.10", size: 34,
+                    label: seconds < 0 ? "Back 10 seconds" : "Forward 10 seconds") {
+            guard let timeline = source.state.timeline else { return }
+            let target = min(timeline.duration, max(0, timeline.position() + seconds))
+            Task { await coordinator.send("seekto", to: source, value: target) }
+        }.disabled(source.state.timeline == nil || !source.state.actions.contains("seekto"))
+    }
+
+    private func glassButton(_ icon: String, size: CGFloat, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: size * 0.46, weight: .semibold))
+                .frame(width: size, height: size).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .glassEffect(.clear.tint(.black.opacity(0.20)).interactive(), in: Circle())
+        .help(label).accessibilityLabel(label)
     }
 
     @ViewBuilder private func sourcePicker(_ selected: SidebarMediaSource) -> some View {
