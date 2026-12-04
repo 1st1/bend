@@ -13,6 +13,7 @@ struct ChatSidebar: View {
     var close: () -> Void
     var settingsAction: () -> Void
     @ViewState private var inputFocused = false
+    @ViewState private var focusRequest = 0
     @ViewState private var scrollFollow = ChatScrollFollow()
     @ViewState private var composerHeight: CGFloat = 110
 
@@ -31,9 +32,11 @@ struct ChatSidebar: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
             }.clipped()
             ChatHeader(onLeft: onLeft, panelWidth: panelWidth, chat: chat, canStartNew: !chat.running && !chat.bubbles.isEmpty,
-                       newChat: { chat.clear() }, close: close)
+                       settings: settings, focusInput: focusInput, newChat: { chat.clear(); focusInput() }, close: close)
         }
         .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { focusInput() })
         .environment(\.openURL, OpenURLAction { url in
             Task { await chat.openLink(url) }
             return .handled
@@ -46,6 +49,11 @@ struct ChatSidebar: View {
         }
         .onChange(of: settings.modelID) { _, model in if chat.modelID.isEmpty { chat.modelID = model } }
 
+    }
+
+    private func focusInput() {
+        inputFocused = true
+        focusRequest &+= 1
     }
 
     @ViewBuilder private var thinkingSummary: some View {
@@ -168,10 +176,10 @@ struct ChatSidebar: View {
     }
     private var composer: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ChatComposerInput(text: $chat.input, focused: $inputFocused, canSend: canSend,
+            ChatComposerInput(text: $chat.input, focused: $inputFocused, focusRequest: focusRequest, canSend: canSend,
                               prompts: chat.bubbles.filter(\.isUser).map(\.text), inputKeys: settings.inputKeys) { chat.send() }
             if chat.modelID == LocalAIProvider.modelID {
-                Text("On-device · Browser tools · Actions require approval")
+                Text("On-device · Browser tools")
                     .font(.caption2).foregroundStyle(.secondary)
             }
             HStack {
@@ -215,21 +223,28 @@ struct ChatSidebar: View {
 // The fixed header stays above native transcript views during scrolling.
 struct ChatHeader: View {
     static func height(onLeft: Bool, panelWidth: CGFloat) -> CGFloat {
-        2 * Chrome.headerCenterY
+        2 * Chrome.headerCenterY + (onLeft && panelWidth < 260 ? 30 : 0)
     }
     var onLeft = false
     var panelWidth: CGFloat = BrowserStore.defaultChatWidth
-    private var compact: Bool { panelWidth < 340 }
+    private var compact: Bool { panelWidth < (onLeft && chat != nil ? 430 : 340) }
     private var buttonWidth: CGFloat { compact ? 28 : 100 }
+    private let buttonGap: CGFloat = 6
     var chat: TabChat? = nil
     var canStartNew: Bool
+    var settings: AISettings = .shared
+    var focusInput: () -> Void = {}
     var newChat: () -> Void
     var close: () -> Void
 
     var body: some View {
-        HStack(spacing: Chrome.sidebarControlSpacing) {
+        HStack(spacing: buttonGap) {
             Spacer(minLength: 0)
-            ChatHeaderButton(symbol: "square.and.pencil", label: "Clear chat", visibleTitle: compact ? nil : "Clear chat", controlWidth: buttonWidth, enabled: canStartNew, trailingInset: buttonWidth + 16, onLeft: onLeft, panelWidth: panelWidth, chat: chat, action: newChat)
+            if let chat, let store = chat.store {
+                WebMCPHeaderControl(chat: chat, store: store, settings: settings, onLeft: onLeft,
+                    panelWidth: panelWidth, trailingInset: Chrome.sidebarHorizontalInset + 2 * (buttonWidth + buttonGap), focusInput: focusInput)
+            }
+            ChatHeaderButton(symbol: "square.and.pencil", label: "Clear chat", visibleTitle: compact ? nil : "Clear chat", controlWidth: buttonWidth, enabled: canStartNew, trailingInset: Chrome.sidebarHorizontalInset + buttonWidth + buttonGap, onLeft: onLeft, panelWidth: panelWidth, chat: chat, action: newChat)
                 .frame(width: buttonWidth, height: 28)
             ChatHeaderButton(symbol: "xmark", label: "Close chat", visibleTitle: compact ? nil : "Close chat", controlWidth: buttonWidth, onLeft: onLeft, panelWidth: panelWidth, chat: chat, action: close)
                 .frame(width: buttonWidth, height: 28)

@@ -3,6 +3,24 @@ import SwiftUI
 import Testing
 @testable import Browse
 
+@Test @MainActor func webMCPBadgeFitsButtonCurve() throws {
+    let button = ChatHeaderNativeButton()
+    button.title = "WebMCP"
+    for (count, checked) in [(0, false), (2, true), (120, true)] {
+        button.badgeCount = count
+        button.badgeChecked = checked
+        button.setFrameSize(NSSize(width: ChatToolCountPill.buttonWidth(count: count, checked: checked), height: 28))
+        button.refreshAppearance()
+        button.layoutSubtreeIfNeeded()
+        let stack = try #require(button.subviews.compactMap { $0 as? NSStackView }.first)
+        let pill = try #require(stack.arrangedSubviews.compactMap { $0 as? ChatToolCountPill }.first)
+        let rect = pill.convert(pill.bounds, to: button)
+        #expect(rect.minY == 3)
+        #expect(button.bounds.maxY - rect.maxY == rect.minY)
+        #expect(button.bounds.maxX - rect.maxX == rect.minY)
+    }
+}
+
 // @lat: [[lat.md/tests/ai-tests#Chat header controls]]
 @Test(arguments: [false, true], [CGFloat(200), 339, 340, 360, 600]) @MainActor func chatHeaderControls(onLeft: Bool, panelWidth: CGFloat) async throws {
     _ = NSApplication.shared

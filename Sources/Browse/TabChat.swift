@@ -129,7 +129,6 @@ struct ChatBubble: Identifiable, Codable {
             let model = Model(baseModel.id, provider: PaneContextProvider(base: baseModel.provider) {
                 await paneTools.renderPrompt(template)
             })
-            let agent = try Agent(tools: paneTools.tools(), maxSteps: 12, maxConcurrentTools: 1)
             input = ""; error = nil; running = true; localRun = isLocal; status = "Thinking…"
             thinkingText = ""; thinkingSummary = ""; thinkingSummaryBeforeBubbleID = nil
             bubbles.append(ChatBubble(isUser: true, text: prompt))
@@ -142,12 +141,16 @@ struct ChatBubble: Identifiable, Codable {
             var tuning = modelTuning[model.id] ?? .init()
             if let effort = tuning.effort, !controls.efforts.contains(effort) { tuning.effort = nil }
             tuning.fast = tuning.fast && controls.fast
-            let run = agent.run(model, messages: [.system(template)] + messages,
-                                options: .init(gatewayWebSearch: !isLocal && settings.webSearchEnabled, includeReasoning: !isLocal, tuning: tuning))
-            self.run = run
+            let options = ModelOptions(gatewayWebSearch: !isLocal && settings.webSearchEnabled, includeReasoning: !isLocal, tuning: tuning)
             task = Task { [weak self] in
-                defer { run.cancel() }
                 do {
+                    let tools = await paneTools.toolsForPrompt()
+                    try Task.checkCancellation()
+                    guard self?.generation == token else { return }
+                    let agent = try Agent(tools: tools, maxSteps: 12, maxConcurrentTools: 1)
+                    let run = agent.run(model, messages: [.system(template)] + messages, options: options)
+                    self?.run = run
+                    defer { run.cancel() }
                     for try await event in run {
                         try Task.checkCancellation()
                         guard let self, self.generation == token else { return }
@@ -533,6 +536,10 @@ final class PaneChatTools {
         var url: String?
         var selector: String?
         var text: String?
+    }
+    func toolsForPrompt() async -> [Tool] {
+        let pageTools = await WebMCP.tools(store: store, tabID: tabID, settings: settings, local: compactReads)
+        return tools() + pageTools
     }
     func tools() -> [Tool] {
         guard store?.isPrivate == false else { return [] }

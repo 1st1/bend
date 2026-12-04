@@ -5,6 +5,7 @@ import SwiftUI
 struct ChatComposerInput: NSViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
+    var focusRequest = 0
     var canSend: Bool
     var prompts: [String] = []
     var inputKeys: [String: Bool] = [:]

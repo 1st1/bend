@@ -22,6 +22,14 @@ Settings → AI exposes the full [[Sources/Browse/AISettings.swift#AISettings#de
 
 Authentication supports OpenAI account sign-in and separate OpenAI, Anthropic, and Gateway API keys. Direct keys are validated against the provider’s model catalog before saving into separate profile-scoped Keychain services; Gateway keys use its credits endpoint. Switching connections cancels active runs and resets the model catalog. Direct OpenAI uses Responses with bearer authentication; direct Anthropic uses Messages with its API-key header and paginated model discovery. API usage is billed separately from chat subscriptions. Vercel OAuth plumbing remains internal and is not offered by the connection picker. Messages and requested page content go directly to the selected provider, or through Gateway when selected. Connection failures remain visible and retryable. Authentication and model discovery do not generate billable completions. Test connection sends a small, bounded inference request to the preferred model, with no panes, conversation history, tools, or search. It shows a sanitized success or failure, times out after 30 seconds, and clears/cancels when the connection or preferred model changes.
 
+## Page-declared tools
+
+[WebMCP](../../Sources/Browse/WebMCP.swift) lets chat discover and invoke tools in the main HTTP(S) document of a pane. Discovery reads live names, descriptions and input schemas; calls pass JSON arguments and return the page’s result.
+
+The adapter reads the webmcp.dev widget registry exposed as `window.webMCP` or `mcp`. On secure pages it also accepts imperative model-context registrations when WebKit lacks that API. Each send includes tools from enabled panes directly in the model registry, with their input schemas and unique `webmcp_` names. Each callback stays bound to its originating document and checks live access before execution and before returning results.
+
+The chat header shows the WebMCP button only when the focused page exposes tools, including tools registered after load. Its dropdown previews their descriptions locally, and its count pill shows a checkmark when enabled. Access starts off. Enable WebMCP authorizes direct calls for the current document without further confirmation; Always enable remembers the exact origin in profile preferences. Disable removes both grants for the displayed page.
+
 ## Pane tools
 
 [The pane tools](../../Sources/Browse/TabChat.swift) expose pane creation, bounded main-frame reading, navigation, clicking, and filling through a fixed tab identity and live pane membership checks.
@@ -61,6 +69,8 @@ Approval authorizes the website's resulting behavior, including script handlers;
 [[Sources/Browse/ChatComposerInput.swift#ChatComposerInput]] provides a native multiline editor with configurable Return-key actions in Settings → AI. Enter and Command-Enter send by default; Option-Enter and Shift-Enter insert a newline.
 
 When cloud AI is disconnected, a red “Configure an AI provider” pill opens the matching section in AI settings from the model picker’s position.
+
+Clicking the chat panel requests composer focus while allowing the clicked control to perform its action.
 
 The editor grows from two to seven lines and then scrolls internally. It preserves native selection, editing, and input-method composition. [[Sources/Browse/ChatInputKey.swift#ChatInputKey]] maps the four exact combinations to independent persisted Send message or New line preferences. Sending is consumed when disabled; input-method composition cannot send, and native composition keeps ordinary Return handling. Unconfigured modifier combinations retain native handling. [[Sources/Browse/ChatSidebar.swift#ChatSidebar]] shares the Send button's availability with the editor and keeps Stop available during a run, including while an action awaits approval.
 

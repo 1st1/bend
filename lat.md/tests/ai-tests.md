@@ -152,6 +152,10 @@ Opening or reusing chat history gives its sidebar tab the AI Chat History title.
 
 [[Tests/BrowseTests/AISecurityTests.swift#aiActionApprovalBoundaries]] verifies denied navigation, clicking, and filling have no side effects, and unobserved attribute probes fail identically before DOM lookup. Changed elements, permissions, navigation revisions, and pane membership invalidate approval.
 
+## Page tool discovery and invocation
+
+A WebKit fixture registers model-context and widget tools. A mock chat model receives them in its first request and calls a typed tool without approval; a grant revoked between registration and invocation prevents the call.
+
 ## Inline action confirmation
 
 [[Tests/BrowseTests/AISecurityTests.swift#aiInlineActionConfirmation]] verifies actions wait for explicit approval, Skip and cancellation leave the page unchanged, and duplicate or stale request IDs cannot release another action.
