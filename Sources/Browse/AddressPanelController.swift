@@ -12,10 +12,6 @@ private final class AddressEntryPanel: NSPanel {
     }
 }
 
-private final class AddressResultsTable: NSTableView {
-    override var acceptsFirstResponder: Bool { false }
-}
-
 private struct AddressResult {
     let title: String
     let detail: String
@@ -41,7 +37,7 @@ final class AddressPanelController: NSObject, NSWindowDelegate, NSTextFieldDeleg
     private let errorLabel = NSTextField(labelWithString: "")
     private var commandProvider: (() -> [PopupCommand])?
     private var targetPane: UUID?
-    private let resultsTable = AddressResultsTable()
+    private let resultsTable = PopupResultsTable()
     private let resultsScroll = NSScrollView()
     private let resultsHeight: NSLayoutConstraint
     private let resultsTop: NSLayoutConstraint
@@ -153,7 +149,13 @@ final class AddressPanelController: NSObject, NSWindowDelegate, NSTextFieldDeleg
         resultsTable.dataSource = self
         resultsTable.delegate = self
         resultsTable.target = self
+        panel.acceptsMouseMovedEvents = true
         resultsTable.action = #selector(chooseResult)
+        resultsTable.onHoverRow = { [weak self] row in
+            guard let self, results.indices.contains(row), results[row].command?.isEnabled != false else { return }
+            selectedResult = row
+            resultsTable.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
         resultsTable.setAccessibilityLabel("History and address suggestions")
         resultsScroll.documentView = resultsTable
         resultsScroll.drawsBackground = false
@@ -418,7 +420,7 @@ final class AddressPanelController: NSObject, NSWindowDelegate, NSTextFieldDeleg
     }
 
     @objc private func chooseResult() {
-        guard results.indices.contains(resultsTable.clickedRow) else { return }
+        guard results.indices.contains(resultsTable.clickedRow), results[resultsTable.clickedRow].command?.isEnabled != false else { return }
         selectedResult = resultsTable.clickedRow
         submit()
     }
@@ -429,6 +431,10 @@ final class AddressPanelController: NSObject, NSWindowDelegate, NSTextFieldDeleg
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { results.count }
+
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        results.indices.contains(row) && results[row].command?.isEnabled != false
+    }
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         PopupResultRow()

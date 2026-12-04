@@ -335,7 +335,7 @@ private struct GatewayFixtureTransport: HTTPTransport {
     let tabID = store.selectedTab.id
     let tools = PaneChatTools(store: store, tabID: tabID)
     let paneID = store.selectedTab.focusedPane
-    let rendered = tools.renderPrompt("Before ${panes} After")
+    let rendered = await tools.renderPrompt("Before ${panes} After")
     #expect(rendered.hasPrefix("Before Current tab panes"))
     #expect(rendered.hasSuffix(" After"))
     #expect(rendered.contains(paneID.uuidString))

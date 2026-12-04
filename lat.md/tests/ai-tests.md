@@ -234,7 +234,7 @@ Injected data providers keep tests from reading the user's location or displayin
 
 ## Selection and screenshot approval
 
-[[Tests/BrowseTests/AIPageContextTests.swift#aiPageContextApproval]] checks real WebKit selection and viewport images, editable-text exclusion, denial, selected-text acquisition after approval, identical screenshot preview/result bytes, live revocation, stale navigation, and screenshot exclusion for Local AI.
+[[Tests/BrowseTests/AIPageContextTests.swift#aiPageContextApproval]] checks prompt-free read-only text, CSS and mixed editor selections, and sensitive-field exclusion. It verifies snapshot approval, denial, revocation, stale navigation, and screenshot exclusion for Local AI.
 
 ## Chat input key preferences
 

@@ -13,7 +13,7 @@ class PRResultTests(unittest.TestCase):
                    "base": {"ref": "main"}, "head": {"sha": "head", "repo": {"full_name": "org/repo"}}}
         self.jobs = [{"name": f"macOS 26 build and tests (shard {i})", "conclusion": "success",
                       "steps": [{"name": f"Run Swift tests at {revision}", "conclusion": "success"}]}
-                     for i in (0, 1)]
+                     for i in range(4)]
         self.responses = {
             "commits/merged/pulls": [self.pr],
             "actions/workflows/changelog.yml/runs?event=pull_request&status=success&head_sha=head":
@@ -29,16 +29,18 @@ class PRResultTests(unittest.TestCase):
         self.assertEqual(self.lookup(), "run-url")
         self.assertIsNone(self.lookup("different-tree"))
 
-    def test_requires_both_successful_shards_on_same_revision(self):
-        for change in ("missing", "skipped", "older workflow", "other revision"):
+    def test_requires_all_four_successful_shards_on_same_revision(self):
+        for change in ("missing", "two shards", "skipped", "older workflow", "other revision"):
             with self.subTest(change=change):
                 jobs = copy.deepcopy(self.jobs)
                 if change == "missing":
                     jobs.pop()
+                elif change == "two shards":
+                    jobs = jobs[:2]
                 elif change == "skipped":
                     jobs[0]["steps"][0]["conclusion"] = "skipped"
                 else:
-                    jobs[0]["steps"][0]["name"] = ("Run Swift tests" if change == "older workflow"
+                    jobs[-1]["steps"][0]["name"] = ("Run Swift tests" if change == "older workflow"
                                                    else "Run Swift tests at " + "b" * 40)
                 self.responses["actions/runs/2/jobs?filter=latest&per_page=100"]["jobs"] = jobs
                 self.assertIsNone(self.lookup())
