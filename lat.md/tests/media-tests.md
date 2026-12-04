@@ -22,8 +22,6 @@ HTML fallback fixtures also verify duration and seeking for attached and detache
 
 [MediaPlayerTests.swift](../../Tests/BrowseTests/MediaPlayerTests.swift) verifies the card height and progress-bar frame stay unchanged as timing appears, disappears between tracks, and returns with a new duration. Missing timing disables seeking.
 
-Live bottom-rim clipping changes from zero through fractional to maximum values preserve the card height and progress-bar frame.
-
 ## Media slider interaction
 
 [MediaPlayerTests.swift](../../Tests/BrowseTests/MediaPlayerTests.swift) verifies the styled native slider commits keyboard and accessibility changes immediately in five-second steps. The optional sidebar snapshots verify the track appearance at narrow and regular widths.

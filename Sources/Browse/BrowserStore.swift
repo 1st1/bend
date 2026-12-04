@@ -438,7 +438,7 @@ final class BrowserStore: ObservableObject {
         set { if let sharedStore { sharedStore.paneHeaderGlass = newValue; return }; session.paneHeaderGlass = newValue.normalized(defaultDarkening: 0.5); saveSoon() }
     }
 
-    static let defaultAIBubbleTransparency = 0.94
+    static let defaultAIBubbleTransparency = 0.50
     var aiBubbleTransparency: Double {
         get {
             if let sharedStore { return sharedStore.aiBubbleTransparency }
@@ -466,38 +466,6 @@ final class BrowserStore: ObservableObject {
             updated.chatComposerGlass = nil
             updated.mediaPlayerGlass = nil
             session = updated
-            saveSoon()
-        }
-    }
-
-    static let defaultHeaderTopRimClipping: Double = 0.5
-    static let defaultHeaderBottomRimClipping: Double = 1.1
-    static let headerRimClippingRange: ClosedRange<Double> = 0...16
-
-    var paneHeaderTopRimClipping: Double {
-        get {
-            if let sharedStore { return sharedStore.paneHeaderTopRimClipping }
-            let value = session.paneHeaderTopRimClipping ?? Self.defaultHeaderTopRimClipping
-            return value.isFinite ? min(Self.headerRimClippingRange.upperBound, max(0, value)) : Self.defaultHeaderTopRimClipping
-        }
-        set {
-            if let sharedStore { sharedStore.paneHeaderTopRimClipping = newValue; return }
-            guard newValue.isFinite else { return }
-            session.paneHeaderTopRimClipping = min(Self.headerRimClippingRange.upperBound, max(0, newValue))
-            saveSoon()
-        }
-    }
-
-    var paneHeaderBottomRimClipping: Double {
-        get {
-            if let sharedStore { return sharedStore.paneHeaderBottomRimClipping }
-            let value = session.paneHeaderBottomRimClipping ?? Self.defaultHeaderBottomRimClipping
-            return value.isFinite ? min(Self.headerRimClippingRange.upperBound, max(0, value)) : Self.defaultHeaderBottomRimClipping
-        }
-        set {
-            if let sharedStore { sharedStore.paneHeaderBottomRimClipping = newValue; return }
-            guard newValue.isFinite else { return }
-            session.paneHeaderBottomRimClipping = min(Self.headerRimClippingRange.upperBound, max(0, newValue))
             saveSoon()
         }
     }
@@ -1704,6 +1672,8 @@ class FocusWebView: WKWebView {
     override init(frame: NSRect, configuration: WKWebViewConfiguration) {
         // WebKit defaults this off, including for video players' fullscreen controls.
         configuration.preferences.isElementFullscreenEnabled = true
+        // macOS WebKit has a separate, default-off PiP preference with no public setter.
+        WebKitPrivacy.set(.pictureInPicture, on: configuration.preferences, enabled: true)
         LinkHoverObserver.install(in: configuration.userContentController)
         MediaSessionBridge.install(in: configuration.userContentController)
         super.init(frame: frame, configuration: configuration)

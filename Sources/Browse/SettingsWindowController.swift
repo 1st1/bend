@@ -627,9 +627,7 @@ private struct AppearanceSettingsView: View {
             }
             if #available(macOS 26.0, *) {
                 GlassSettingsSection(title: "Browser window", appearance: $store.windowGlass, defaults: .windowDefault)
-                GlassSettingsSection(title: "Pane headers", appearance: $store.paneHeaderGlass, defaults: .headerDefault, allowsSolid: true,
-                                     topRimClipping: $store.paneHeaderTopRimClipping,
-                                     bottomRimClipping: $store.paneHeaderBottomRimClipping)
+                GlassSettingsSection(title: "Pane headers", appearance: $store.paneHeaderGlass, defaults: .headerDefault, allowsSolid: true)
                 GlassSettingsSection(title: "Media player & AI chat input", appearance: $store.floatingPanelGlass, defaults: .floatingPanelDefault)
             }
             Section("AI chat bubbles") {
@@ -656,8 +654,6 @@ private struct GlassSettingsSection: View {
     @Binding var appearance: GlassAppearance
     let defaults: GlassAppearance
     var allowsSolid = false
-    var topRimClipping: Binding<Double>?
-    var bottomRimClipping: Binding<Double>?
 
     var body: some View {
         Section {
@@ -695,36 +691,13 @@ private struct GlassSettingsSection: View {
                         Text("Darkening")
                     }.labelsHidden()
                 }
-                if let topRimClipping { rimClippingSlider("Top rim clipping", value: topRimClipping) }
-                if let bottomRimClipping { rimClippingSlider("Bottom rim clipping", value: bottomRimClipping) }
-                if topRimClipping != nil || bottomRimClipping != nil {
-                    Text("Higher values hide more of each glass rim. Zero restores it. Applies to pane headers.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
             Button("Reset to Defaults") {
                 appearance = defaults
-                topRimClipping?.wrappedValue = BrowserStore.defaultHeaderTopRimClipping
-                bottomRimClipping?.wrappedValue = BrowserStore.defaultHeaderBottomRimClipping
             }
-            .disabled(appearance == defaults && (topRimClipping?.wrappedValue ?? BrowserStore.defaultHeaderTopRimClipping)
-                      == BrowserStore.defaultHeaderTopRimClipping
-                      && (bottomRimClipping?.wrappedValue ?? BrowserStore.defaultHeaderBottomRimClipping)
-                      == BrowserStore.defaultHeaderBottomRimClipping)
+            .disabled(appearance == defaults)
         } header: {
             Text(title)
-        }
-    }
-
-    private func rimClippingSlider(_ title: String, value: Binding<Double>) -> some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text("\(value.wrappedValue, specifier: "%.1f") pt")
-                    .monospacedDigit().foregroundStyle(.secondary)
-            }
-            Slider(value: value, in: BrowserStore.headerRimClippingRange) { Text(title) }.labelsHidden()
         }
     }
 

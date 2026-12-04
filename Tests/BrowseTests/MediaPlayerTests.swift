@@ -159,12 +159,6 @@ private let mediaSessionFixture = #"""
     }
     let initial = try await geometry()
     #expect(!initial.enabled)
-    for clipping in [0.0, 1.1, 16.0] {
-        store.paneHeaderBottomRimClipping = clipping
-        let current = try await geometry()
-        #expect(abs(current.height - initial.height) < 0.5)
-        #expect(current.bar == initial.bar)
-    }
     for positionState in ["{duration:240, position:30}", "", "{duration:360, position:0}"] {
         _ = try await controller.webView.evaluateJavaScript("""
             navigator.mediaSession.setActionHandler('seekto', () => {});
@@ -309,6 +303,74 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     #expect(second.media.sessions.isEmpty)
     #expect(!(await second.media.send("play", to: old)))
     #expect(shared.userScripts.filter { $0.source == MediaSessionBridge.script }.count == 1)
+}
+
+@Test(arguments: [false, true]) @MainActor func inlineMediaVideoPlayback(embedded: Bool) async throws {
+    _ = NSApplication.shared
+    let config = WKWebViewConfiguration()
+    config.websiteDataStore = .nonPersistent()
+    config.mediaTypesRequiringUserActionForPlayback = []
+    let web = FocusWebView(frame: NSRect(x: 0, y: 0, width: 500, height: 350), configuration: config)
+    let page = PageController(address: "bend://start", webView: web)
+    let window = NSWindow(contentRect: web.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = web
+    window.orderFront(nil)
+    defer { page.media.detach(); web.stopLoading(); window.close() }
+    let html = """
+        <body><video playsinline></video><script>
+        const c = document.createElement('canvas'), ctx = c.getContext('2d'), v = document.querySelector('video');
+        c.width = 640; c.height = 360;
+        window.paint = color => { ctx.fillStyle = color; ctx.fillRect(0, 0, 640, 360); };
+        paint('red'); v.srcObject = c.captureStream(30);
+        Object.defineProperty(v, 'duration', {value: 15});
+        if (\(embedded)) { v.muted=true; navigator.mediaSession.metadata=new MediaMetadata({title:"Muted feature"}); navigator.mediaSession.playbackState="playing"; }
+        v.play(); window.redraw = setInterval(() => paint(ctx.fillStyle), 50);
+        </script>
+        """
+    let document = embedded ? "<iframe></iframe><script>document.querySelector('iframe').srcdoc=" +
+        String(decoding: try JSONEncoder().encode(html), as: UTF8.self) + ";</script>" : html
+    web.loadHTMLString(document, baseURL: URL(string: "https://video.example"))
+    try await mediaWait { page.media.sessions.first?.videoID != nil }
+    let source = try #require(page.media.sessions.first)
+    let frame = try #require(page.media.sidebarFrame(for: source))
+    #expect(frame.isMainFrame != embedded && source.audible != embedded)
+    func evaluate(_ script: String) async throws -> Any? {
+        try await web.callAsyncJavaScript(script, arguments: [:], in: frame, contentWorld: .page)
+    }
+    let container = NSView(frame: web.frame)
+    let home = WebSurfaceHost(frame: container.bounds)
+    window.contentView = container
+    container.addSubview(home)
+    home.update(webView: web, topContentInset: 36)
+    let sidebar = SidebarLiveVideoHost(page: page, state: source, onReturn: {})
+    sidebar.frame = NSRect(x: 0, y: 0, width: 200, height: 112.5)
+    container.addSubview(sidebar)
+    try await mediaWait { web.superview === sidebar }
+    #expect(try await evaluate("return v.matches(':popover-open') && !v.paused") as? Bool == true)
+    #expect(container.hitTest(NSPoint(x: 50, y: 50)) === sidebar)
+    _ = try await evaluate("window.banner=document.createElement('header'); banner.textContent='Watch page'; document.body.append(banner); v.hidePopover()")
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(try await evaluate("return v.matches(':popover-open') && getComputedStyle(v).visibility==='visible' && getComputedStyle(banner).visibility==='hidden' && getComputedStyle(v).pointerEvents==='none'") as? Bool == true)
+    // Responsive players may move the video into a header-offset container as the sidebar resizes.
+    _ = try await evaluate("""
+        const wrapper = document.createElement('div'); wrapper.style.cssText='transform:translateY(56px);overflow:hidden';
+        document.body.append(wrapper); wrapper.append(v); v.style.objectPosition='center bottom'; void 0
+        """)
+    sidebar.setFrameSize(NSSize(width: 224, height: 126))
+    sidebar.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(try await evaluate("""
+        return (() => { const r=v.getBoundingClientRect(); return v.matches(':popover-open') &&
+            Math.abs(r.x)<1 && Math.abs(r.y)<1 && Math.abs(r.width-224)<1 && Math.abs(r.height-126)<1 &&
+            getComputedStyle(v).objectPosition==='50% 50%'; })()
+        """) as? Bool == true)
+    if embedded { #expect(try await web.evaluateJavaScript("!!document.querySelector('iframe:popover-open')") as? Bool == true) }
+    sidebar.stop()
+    if embedded { #expect(try await web.evaluateJavaScript("!document.querySelector('iframe').hasAttribute('popover')") as? Bool == true) }
+    #expect(web.superview === home && web.obscuredContentInsets.top == 36)
+    #expect(try await evaluate("return !v.hasAttribute('popover') && !v.paused && getComputedStyle(banner).visibility==='visible'") as? Bool == true)
+    page.media.reset()
 }
 
 // @lat: [[lat.md/tests/media-tests#HTML media fallback controls]]

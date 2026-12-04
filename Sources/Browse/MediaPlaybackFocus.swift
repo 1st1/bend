@@ -12,7 +12,7 @@ final class MediaPlaybackFocus {
         guard controller.playbackFocus !== self else { return }
         controller.playbackFocus = self
         entries[ObjectIdentifier(controller)] = Entry(controller: controller)
-        if controller.sessions.contains(where: \.playing) { claim(controller) }
+        if controller.sessions.contains(where: { $0.playing && $0.audible }) { claim(controller) }
     }
 
     func claim(_ controller: PageMediaController) {

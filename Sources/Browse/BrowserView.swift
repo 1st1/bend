@@ -7,6 +7,8 @@ import BrowseCore
 private typealias ViewState<Value> = SwiftUI.State<Value>
 
 enum Chrome {
+    static let headerTopRimClipping: CGFloat = 0.3
+    static let headerBottomRimClipping: CGFloat = 0.8
     static let sidebarTabFontSize: CGFloat = 12
     static let faviconCornerRadius: CGFloat = 2
     static let sidebarTabHeight: CGFloat = 34
@@ -681,11 +683,10 @@ struct BrowserPane: View {
     private var paneContent: some View {
         if #available(macOS 26.0, *), !controller.isStartPage, controller.error == nil {
             WebSurface(webView: controller.webView, topContentInset: headerHeight,
-                       headerAppearance: store.paneHeaderGlass, topRimClipping: store.paneHeaderTopRimClipping,
-                       bottomRimClipping: store.paneHeaderBottomRimClipping,
+                       headerAppearance: store.paneHeaderGlass,
                        activeHeaderTint: activeHeaderTint, isDragCanvas: isDragCanvas)
                 .overlay { wakePreview }
-                .background(PaneChromeBackground(cornerRadius: 12, topRimClipping: store.paneHeaderTopRimClipping))
+                .background(PaneChromeBackground(cornerRadius: 12, topRimClipping: Chrome.headerTopRimClipping))
                 .overlay(alignment: .top) {
                     header
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
@@ -694,8 +695,8 @@ struct BrowserPane: View {
             VStack(spacing: 0) {
                 header
                     .background(PaneChromeBackground(cornerRadius: 11, roundsBottomCorners: false,
-                                                    topRimClipping: store.paneHeaderTopRimClipping,
-                                                    bottomRimClipping: store.paneHeaderBottomRimClipping,
+                                                    topRimClipping: Chrome.headerTopRimClipping,
+                                                    bottomRimClipping: Chrome.headerBottomRimClipping,
                                                     appearance: store.paneHeaderGlass))
                 pageContent
                     .overlay { wakePreview }
@@ -1021,22 +1022,20 @@ private struct WebSurface: NSViewRepresentable {
     let webView: WKWebView
     var topContentInset: CGFloat = 0
     var headerAppearance: GlassAppearance?
-    var topRimClipping: CGFloat = BrowserStore.defaultHeaderTopRimClipping
-    var bottomRimClipping: CGFloat = BrowserStore.defaultHeaderBottomRimClipping
     var activeHeaderTint: NSColor?
     var isDragCanvas = false
 
     func makeNSView(context: Context) -> WebSurfaceHost {
         let host = WebSurfaceHost()
         host.update(webView: webView, topContentInset: topContentInset, headerAppearance: headerAppearance,
-                    topRimClipping: topRimClipping, bottomRimClipping: bottomRimClipping, activeHeaderTint: activeHeaderTint,
+                    activeHeaderTint: activeHeaderTint,
                     isDragCanvas: isDragCanvas)
         return host
     }
 
     func updateNSView(_ nsView: WebSurfaceHost, context: Context) {
         nsView.update(webView: webView, topContentInset: topContentInset, headerAppearance: headerAppearance,
-                      topRimClipping: topRimClipping, bottomRimClipping: bottomRimClipping, activeHeaderTint: activeHeaderTint,
+                      activeHeaderTint: activeHeaderTint,
                       isDragCanvas: isDragCanvas)
     }
 }

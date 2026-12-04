@@ -258,8 +258,6 @@ public struct BrowserSession: Codable, Sendable {
     // Legacy separate panel settings are read when the shared preference is absent.
     public var mediaPlayerGlass: GlassAppearance?
     public var chatComposerGlass: GlassAppearance?
-    public var paneHeaderTopRimClipping: Double?
-    public var paneHeaderBottomRimClipping: Double?
     public var paneHighlight: PaneHighlight?
     public var downloadDirectory: String?
     public var favorites: [SidebarFavorite]?

@@ -52,9 +52,13 @@ import BrowseCore
     // Legacy sessions omit the optional preference keys.
     let legacy = BrowserSession()
     var legacyJSON = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any])
+    legacyJSON["paneHeaderTopRimClipping"] = 16
+    legacyJSON["paneHeaderBottomRimClipping"] = "obsolete"
     legacyJSON["paneBorders"] = ["separator": ["enabled": true, "color": ["red": 1, "green": 0, "blue": 0], "opacity": 1, "width": 4]]
     try JSONSerialization.data(withJSONObject: legacyJSON).write(to: file)
     let store = BrowserStore(sessionFile: file, persistentExtensions: false)
+    let encoded = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(store.session)) as? [String: Any])
+    #expect(encoded["paneHeaderTopRimClipping"] == nil && encoded["paneHeaderBottomRimClipping"] == nil)
     #expect(store.selectedTab.id == legacy.selectedTab)
     #expect(store.commandClickDestination == .newPane)
     #expect(store.inactivePaneDimAmount == 0.08)
@@ -62,7 +66,6 @@ import BrowseCore
     #expect(store.paneHeaderGlass == .headerDefault)
     #expect(store.floatingPanelGlass == .floatingPanelDefault)
     #expect(store.aiBubbleTransparency == BrowserStore.defaultAIBubbleTransparency)
-    #expect(store.paneHeaderTopRimClipping == BrowserStore.defaultHeaderTopRimClipping)
     #expect(store.paneHighlight == PaneHighlight())
     #expect(store.paneHighlight.style == .none)
     store.aiBubbleTransparency = 0.73
@@ -71,10 +74,6 @@ import BrowseCore
     store.windowGlass = GlassAppearance(clear: true, tint: .init(red: 0.2, green: 0.4, blue: 0.8), darkening: 0.15)
     store.paneHeaderGlass = GlassAppearance(tint: .init(red: 0.8, green: 0.3, blue: 0.1), darkening: 0.65,
                                            solidColor: .init(red: 0.2, green: 0.3, blue: 0.4))
-    #expect(store.paneHeaderTopRimClipping == 0.5)
-    #expect(store.paneHeaderBottomRimClipping == 1.1)
-    store.paneHeaderTopRimClipping = 2.5
-    store.paneHeaderBottomRimClipping = 1.25
     var highlight = PaneHighlight()
     highlight.style = .titleTint
     highlight.outlineColor = .init(red: 0.7, green: 0.3, blue: 0.1)
@@ -101,8 +100,6 @@ import BrowseCore
     #expect(restored.windowGlass == store.windowGlass)
     #expect(restored.paneHeaderGlass == store.paneHeaderGlass)
     #expect(restored.floatingPanelGlass == store.floatingPanelGlass)
-    #expect(restored.paneHeaderTopRimClipping == 2.5)
-    #expect(restored.paneHeaderBottomRimClipping == 1.25)
     let secondary = BrowserStore(sessionFile: directory.appendingPathComponent("secondary.json"),
                                  persistentExtensions: false, sharedStore: store)
     #expect(secondary.aiBubbleTransparency == 0.73)
@@ -120,30 +117,6 @@ import BrowseCore
     #expect(store.floatingPanelGlass.darkening == 1)
     secondary.floatingPanelGlass = GlassAppearance(tint: .init(red: .nan, green: 0, blue: 0), darkening: .infinity)
     #expect(store.floatingPanelGlass == .floatingPanelDefault)
-    #expect(secondary.paneHeaderTopRimClipping == 2.5)
-    secondary.paneHeaderTopRimClipping = 4
-    #expect(store.paneHeaderTopRimClipping == 4)
-    store.paneHeaderTopRimClipping = -1
-    #expect(store.paneHeaderTopRimClipping == 0)
-    store.paneHeaderTopRimClipping = 100
-    #expect(store.paneHeaderTopRimClipping == 16)
-    store.paneHeaderTopRimClipping = .nan
-    #expect(store.paneHeaderTopRimClipping == 16)
-    store.session.paneHeaderTopRimClipping = .infinity
-    #expect(store.paneHeaderTopRimClipping == BrowserStore.defaultHeaderTopRimClipping)
-    store.paneHeaderTopRimClipping = BrowserStore.defaultHeaderTopRimClipping
-    #expect(secondary.paneHeaderBottomRimClipping == 1.25)
-    secondary.paneHeaderBottomRimClipping = 4
-    #expect(store.paneHeaderBottomRimClipping == 4)
-    store.paneHeaderBottomRimClipping = -1
-    #expect(store.paneHeaderBottomRimClipping == 0)
-    store.paneHeaderBottomRimClipping = 100
-    #expect(store.paneHeaderBottomRimClipping == 16)
-    store.paneHeaderBottomRimClipping = .nan
-    #expect(store.paneHeaderBottomRimClipping == 16)
-    store.session.paneHeaderBottomRimClipping = .infinity
-    #expect(store.paneHeaderBottomRimClipping == BrowserStore.defaultHeaderBottomRimClipping)
-    store.paneHeaderBottomRimClipping = BrowserStore.defaultHeaderBottomRimClipping
     #expect(restored.paneHighlight == highlight)
     highlight.style = .none
     store.paneHighlight = highlight

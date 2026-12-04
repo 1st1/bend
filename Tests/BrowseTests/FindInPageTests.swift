@@ -195,15 +195,8 @@ import WebKit
             #expect(pages[0].webView.obscuredContentInsets.top == clip.frame.height)
             #expect(context.window.firstResponder === editorBeforeAppearanceChange)
         }
-        for (top, bottom) in [(0.0, 0.0), (0.5, 1.25), (2.5, 8.0), (16.0, 16.0)] {
-            hosts[0].update(webView: pages[0].webView, topContentInset: 36,
-                            headerAppearance: .headerDefault, topRimClipping: top, bottomRimClipping: bottom)
-            #expect(abs(glass.frame.maxY - clip.bounds.maxY - top) < 0.01)
-            #expect(abs(glass.frame.minY - clip.bounds.minY + bottom) < 0.01)
-            #expect(bar.convert(bar.bounds, to: hosts[0]) == originalBarFrame)
-            #expect(pages[0].webView.obscuredContentInsets.top == clip.frame.height)
-            #expect(context.window.firstResponder === editorBeforeAppearanceChange)
-        }
+        #expect(abs(glass.frame.maxY - clip.bounds.maxY - 0.3) < 0.01)
+        #expect(abs(glass.frame.minY - clip.bounds.minY + 0.8) < 0.01)
     }
     try await clickFindButton(1)
     try await waitForSelection("first")

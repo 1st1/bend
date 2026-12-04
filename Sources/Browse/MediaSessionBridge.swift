@@ -11,6 +11,19 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
         const handlers = new Map(), players = new Set(), played = new WeakSet(), detached = new WeakSet();
         const ids = new WeakMap();
         let nextID = 0, current = null, previous = '', queued = false, sessionPlayed = false;
+        let sidebarVideo = null;
+        const releaseSidebar = token => {
+            if (!sidebarVideo || sidebarVideo.token !== token) return;
+            const {video, root, sheet, scrollSheet, restorePresentation} = sidebarVideo;
+            sidebarVideo = null;
+            video.removeEventListener('toggle', restorePresentation);
+            if (video.matches(':popover-open')) video.hidePopover();
+            video.removeAttribute('popover');
+            video.removeAttribute('data-bend-sidebar-video');
+            root.adoptedStyleSheets = root.adoptedStyleSheets.filter(s => s !== sheet);
+            document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== scrollSheet);
+        };
+        addEventListener('pagehide', () => releaseSidebar(sidebarVideo?.token));
         let declaredPlaybackState = 'none';
         let positionState = null;
         const buffering = new WeakSet();
@@ -74,6 +87,12 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
             players.add(media); ids.set(media, String(++nextID));
             playbackClocks.set(media, newClock());
             if (!media.isConnected) detached.add(media);
+            // Some players fill MediaMetadata in place after playback starts.
+            const checkMutedSession = () => {
+                if (media instanceof HTMLVideoElement && !media.paused && !media.loop && !played.has(media) &&
+                    session?.playbackState === 'playing' && session.metadata?.title) schedule();
+            };
+            media.addEventListener('timeupdate', checkMutedSession);
             for (const name of ['play','playing','pause','ended','emptied','error','loadedmetadata','volumechange',
                 'durationchange','ratechange','seeking','seeked','waiting','loadstart']) {
                 media.addEventListener(name, () => {
@@ -111,9 +130,14 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
                     || (played.has(media) && media.networkState === HTMLMediaElement.NETWORK_EMPTY)) players.delete(media);
             }
             const audible = media => !media.muted && media.volume > 0;
+            // A site's named, playing Media Session distinguishes a muted feature video
+            // from decorative autoplay. Metadata can arrive after the original play event.
+            const participates = media => audible(media) || (media instanceof HTMLVideoElement && !media.loop &&
+                session?.playbackState === 'playing' && !!session.metadata?.title);
+            for (const media of players) if (!media.paused && !media.ended && participates(media)) played.add(media);
             const available = [...players].filter(media => qualifies(media.duration, playbackClocks.get(media),
-                !media.paused && !media.ended && audible(media) && !media.seeking && !buffering.has(media) && media.readyState >= 3));
-            const playing = available.filter(media => !media.paused && !media.ended && audible(media));
+                !media.paused && !media.ended && participates(media) && !media.seeking && !buffering.has(media) && media.readyState >= 3));
+            const playing = available.filter(media => !media.paused && !media.ended && participates(media));
             if (!playing.includes(current) && playing.length) current = playing[playing.length - 1];
             if (!available.includes(current) || current?.ended) current = available.find(media => played.has(media) && !media.ended) || null;
             const declared = declaredPlaybackState;
@@ -127,6 +151,9 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
                 && (!!current || (!hasMedia && sessionQualifies));
             const active = hasSession || !!(current && played.has(current) && !current.ended);
             const actions = [...handlers.keys()];
+            const videoID = current instanceof HTMLVideoElement && current.videoWidth > 0 ? ids.get(current) : null;
+            if (videoID && !current.disablePictureInPicture && current.webkitSupportsPresentationMode?.('picture-in-picture'))
+                actions.push('bendPopOut');
             if (current) {
                 for (const action of ['play', 'pause']) if (!actions.includes(action)) actions.push(action);
                 if (Number.isFinite(current.duration) && current.duration > 0 && current.seekable.length
@@ -145,7 +172,7 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
             if (isPlaying && (!wasPlaying || lastPlayerID !== playerID)) playbackRevision++;
             wasPlaying = isPlaying; lastPlayerID = playerID;
             return {
-                active, playerID, playbackRevision, playing: isPlaying,
+                active, playerID, videoID, playbackRevision, playing: isPlaying, audible: !current || audible(current),
                 durationFiltered: !active && (hasMedia || (sessionPlayed && declared !== 'none')),
                 qualificationDelay: Number.isFinite(nextQualification) ? nextQualification : null,
                 ...trackLabels(metadata), actions, timeline
@@ -153,6 +180,9 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
         };
         const publish = (force = false) => {
             queued = false;
+            // YouTube may detach and reinsert the same playing element when
+            // its viewport narrows. WebKit drops its top-layer position then.
+            sidebarVideo?.restorePresentation();
             const state = snapshot(), serialized = JSON.stringify(state);
             if (force || serialized !== previous) { previous = serialized; post({kind:'state', ...state}); }
         };
@@ -202,7 +232,70 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
                 }
             }
         }
+        const isolateSidebarElement = (video, token) => {
+            if (!video.isConnected || !video.showPopover || video.hasAttribute('popover') || sidebarVideo) return false;
+            const root = video.getRootNode(), sheet = new CSSStyleSheet(), scrollSheet = new CSSStyleSheet();
+            const restorePresentation = () => {
+                if (sidebarVideo?.token !== token || !video.isConnected || video.matches(':popover-open')) return;
+                video.setAttribute('popover', 'manual');
+                try { video.showPopover(); } catch { /* Retry after the next player/layout change. */ }
+            };
+            sidebarVideo = {token, video, root, sheet, scrollSheet, restorePresentation};
+            try {
+                video.setAttribute('data-bend-sidebar-video', token);
+                video.setAttribute('popover', 'manual');
+                const target = '[data-bend-sidebar-video="' + CSS.escape(token) + '"]';
+                sheet.replaceSync(`*:not(html):not(body):has(${target}) {display:contents!important}
+                ${target} {
+                    position:fixed!important; inset:0!important; margin:auto!important;
+                    box-sizing:border-box!important; width:100%!important; height:100%!important; min-width:0!important; min-height:0!important;
+                    max-width:none!important; max-height:none!important; transform:none!important;
+                    translate:none!important; rotate:none!important; scale:none!important;
+                    object-position:center center!important; aspect-ratio:auto!important;
+                    visibility:visible!important; display:block!important; pointer-events:none!important;
+                    padding:0!important; border:0!important; background:black!important; object-fit:contain!important
+                } ${target}::backdrop {background:black!important; visibility:visible!important; pointer-events:none!important}
+                  ${target}::-webkit-media-controls {display:none!important}`);
+                // Keep the page laid out (and playing), but never paint its masthead,
+                // controls or recommendations behind the video as the WebView resizes.
+                scrollSheet.replaceSync(`html, body { background:black!important; overflow:hidden!important; scrollbar-width:none!important;
+                        margin:0!important; padding:0!important; transform:none!important; contain:none!important }
+                    :root *:not([data-bend-sidebar-video]) {visibility:hidden!important; pointer-events:none!important}`);
+                root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, scrollSheet];
+                video.showPopover();
+                if (!video.matches(':popover-open')) throw Error();
+                video.addEventListener('toggle', restorePresentation);
+                return true;
+            } catch { releaseSidebar(token); return false; }
+        };
+        addEventListener('message', event => {
+            if (event.source === window.parent && sidebarVideo && event.data?.bendSidebarReady === sidebarVideo.token)
+                event.ports[0]?.postMessage(true);
+        });
         Object.defineProperty(window, '__bendMedia', {value: {
+            presentSidebar(expected, playerID, videoID, token) {
+                const video = current;
+                if (documentID !== expected || lastPlayerID !== playerID ||
+                    !videoID || ids.get(video) !== videoID || !(video instanceof HTMLVideoElement) ||
+                    !video.isConnected || !video.showPopover || video.hasAttribute('popover')) return false;
+                return isolateSidebarElement(video, token);
+            },
+            async presentSidebarFrame(index, token) {
+                const child = window.frames[index];
+                const frame = Array.from(document.querySelectorAll('iframe')).find(el => el.contentWindow === child);
+                if (!frame || !child) return false;
+                // Verify this is still the exact child that native code prepared. A page can reorder its iframes.
+                const channel = new MessageChannel();
+                const ready = await new Promise(resolve => {
+                    const timer = setTimeout(() => resolve(false), 1000);
+                    channel.port1.onmessage = e => { clearTimeout(timer); resolve(e.data === true); };
+                    child.postMessage({bendSidebarReady:token}, '*', [channel.port2]);
+                });
+                channel.port1.close();
+                return ready && frame.contentWindow === child && isolateSidebarElement(frame, token);
+            },
+            releaseSidebar(token) { releaseSidebar(token); },
             pauseForFocusLoss(expected, playerID, revision, nativePaused = false) {
                 const state = snapshot();
                 if (expected !== documentID || state.playerID !== playerID || state.playbackRevision !== revision) return 'stale';
@@ -227,11 +320,14 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
                 if (expected !== documentID) return false;
                 publish(); return true;
             },
-            async command(expected, playerID, action, value) {
+            async command(expected, playerID, action, value, videoID) {
                 if (expected !== documentID) return false;
                 const state = snapshot();
                 if (!state.active || state.playerID !== playerID || !state.actions.includes(action)) return false;
-                if (action === 'seekto') {
+                if (action === 'bendPopOut') {
+                    if (!videoID || videoID !== state.videoID) return false;
+                    current.webkitSetPresentationMode('picture-in-picture');
+                } else if (action === 'seekto') {
                     if (!Number.isFinite(value) || !state.timeline || value < 0 || value > state.timeline.duration) return false;
                     if (handlers.has(action)) await handlers.get(action)({action, seekTime: value, fastSeek: false});
                     else if (current) {

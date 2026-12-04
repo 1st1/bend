@@ -7,7 +7,7 @@ enum WebKitPrivacy {
     // Keep private WebKit SPI isolated and capability-checked. These preferences
     // belong to Bend's objects and never change Safari's settings.
     enum Control {
-        case tracking, applePay, measurement, advanced
+        case tracking, applePay, measurement, advanced, pictureInPicture
 
         var key: String {
             switch self {
@@ -15,6 +15,7 @@ enum WebKitPrivacy {
             case .applePay: "_applePayCapabilityDisclosureAllowed"
             case .measurement: "_privateClickMeasurementEnabled"
             case .advanced: "_networkConnectionIntegrityEnabled"
+            case .pictureInPicture: "_allowsPictureInPictureMediaPlayback"
             }
         }
         var setter: String {
@@ -23,6 +24,7 @@ enum WebKitPrivacy {
             case .applePay: "_setApplePayCapabilityDisclosureAllowed:"
             case .measurement: "_setPrivateClickMeasurementEnabled:"
             case .advanced: "_setNetworkConnectionIntegrityEnabled:"
+            case .pictureInPicture: "_setAllowsPictureInPictureMediaPlayback:"
             }
         }
     }

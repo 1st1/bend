@@ -9,13 +9,17 @@ struct SidebarMediaPlayer: View {
     var floating = false
     @MediaViewState<Bool> private var hovered = false
     @MediaViewState private var sourceMenu = MediaSourceMenu()
+    @MediaViewState private var previewID: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let source = coordinator.selected {
             VStack(spacing: 0) {
                 HStack(spacing: 4) {
-                    Button { store.revealPage(source.paneID) } label: {
+                    Button {
+                        previewID = nil
+                        store.revealPage(source.paneID)
+                    } label: {
                         HStack(spacing: 7) {
                             if let page = store.existingController(for: source.paneID) {
                                 SidebarMediaIcon(page: page)
@@ -27,6 +31,22 @@ struct SidebarMediaPlayer: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).help(source.state.title + " — Show playing pane")
+                    if let videoID = source.state.videoID {
+                        let key = source.id + ":" + videoID
+                        Menu {
+                            Button(previewID == key ? "Return Video to Tab" : "Move Video to Sidebar") {
+                                previewID = previewID == key ? nil : key
+                            }
+                            Button("Pop Out Video") {
+                                Task {
+                                    await coordinator.send("bendPopOut", to: source)
+                                    if coordinator.commandError == nil && previewID == key { previewID = nil }
+                                }
+                            }.disabled(!source.state.actions.contains("bendPopOut"))
+                        } label: { Image(systemName: "video") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .help("Video options").accessibilityLabel("Video options")
+                    }
                     Button { coordinator.dismiss() } label: { Image(systemName: "xmark") }
                         .buttonStyle(ChromeButtonStyle()).help("Dismiss player")
                         .opacity(hovered ? 1 : 0)
@@ -36,6 +56,12 @@ struct SidebarMediaPlayer: View {
                 }
                 .padding(.horizontal, store.sidebarWidth < 140 ? 6 : 12)
                 .frame(height: Chrome.paneHeaderHeight)
+                if let videoID = source.state.videoID, previewID == source.id + ":" + videoID,
+                   let page = store.existingController(for: source.paneID) {
+                    Color.black.aspectRatio(16.0 / 9, contentMode: .fit)
+                        .overlay { SidebarLiveVideo(page: page, state: source.state) { previewID = nil } }
+                        .id(previewID)
+                }
                 VStack(alignment: .leading, spacing: 7) {
                     Text(source.state.artist.isEmpty ? source.state.site : "\(source.state.artist) · \(source.state.site)")
                         .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
@@ -68,7 +94,8 @@ struct SidebarMediaPlayer: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
-            .onDisappear { hovered = false }
+            .onChange(of: source.id + ":" + (source.state.videoID ?? "")) { _, _ in previewID = nil }
+            .onDisappear { hovered = false; previewID = nil }
             .background(WindowDragArea(excluded: true))
             // The docked canvas supplies the inner gap; floating cards inset both edges.
             .padding(store.sidebarSide == .left ? .leading : .trailing, PaneGeometry.gap)

@@ -32,6 +32,8 @@ struct MediaSessionState: Equatable, Identifiable {
     let playbackRevision: Int
     let actions: Set<String>
     let timeline: MediaTimeline?
+    var videoID: String? = nil
+    var audible = true
 }
 
 @MainActor
@@ -45,7 +47,7 @@ final class PageMediaController: ObservableObject {
     private var inactiveTasks: [String: Task<Void, Never>] = [:]
     private var qualificationTasks: [String: Task<Void, Never>] = [:]
     private var generation = 0
-    private static let actions: Set<String> = ["play", "pause", "previoustrack", "nexttrack", "seekto"]
+    private static let actions: Set<String> = ["play", "pause", "previoustrack", "nexttrack", "seekto", "bendPopOut"]
 
     func attach(to web: FocusWebView) {
         webView?.mediaController = nil
@@ -128,14 +130,16 @@ final class PageMediaController: ObservableObject {
         let state = MediaSessionState(id: id, playerID: playerID,
             title: title.isEmpty ? site : title, artist: Self.clean(body["artist"]), site: site,
             playing: playing, playbackRevision: playbackRevision, actions: Set(rawActions).intersection(Self.actions),
-            timeline: MediaTimeline(body["timeline"], playing: playing))
+            timeline: MediaTimeline(body["timeline"], playing: playing),
+            videoID: (body["videoID"] as? String).flatMap { !$0.isEmpty && $0.count <= 64 ? $0 : nil },
+            audible: body["audible"] as? Bool ?? true)
         inactiveTasks.removeValue(forKey: id)?.cancel()
         frames[id] = message.frameInfo
         let previous = sessions.first { $0.id == id }
         if let index = sessions.firstIndex(where: { $0.id == id }) {
             if sessions[index] != state { sessions[index] = state }
         } else { sessions.append(state) }
-        if state.playing && (previous?.playing != true || previous?.playbackRevision != state.playbackRevision) {
+        if state.playing && state.audible && (previous?.playing != true || previous?.audible != true || previous?.playbackRevision != state.playbackRevision) {
             playbackFocus?.claim(self)
         }
         startRefreshing()
@@ -220,10 +224,31 @@ final class PageMediaController: ObservableObject {
         }
         let epoch = generation
         let result = await evaluate(
-            "return await window.__bendMedia?.command(documentID, playerID, action, value) ?? false",
-            arguments: ["documentID": state.id, "playerID": state.playerID, "action": action, "value": value],
+            "return await window.__bendMedia?.command(documentID, playerID, action, value, videoID) ?? false",
+            arguments: ["documentID": state.id, "playerID": state.playerID, "action": action, "value": value, "videoID": state.videoID ?? ""],
             frame: frame, web: webView, timeout: .seconds(5))
         return generation == epoch && result
+    }
+
+    func sidebarFrame(for state: MediaSessionState) -> WKFrameInfo? { frames[state.id] }
+
+    func presentSidebarVideo(_ state: MediaSessionState, token: String) async -> Bool {
+        guard let frame = frames[state.id], let video = state.videoID, let webView else { return false }
+        let epoch = generation
+        let shown = await evaluate("return window.__bendMedia?.presentSidebar(documentID, playerID, videoID, token) ?? false",
+            arguments: ["documentID": state.id, "playerID": state.playerID, "videoID": video, "token": token],
+            frame: frame, web: webView, timeout: .seconds(3))
+        guard shown, generation == epoch, !Task.isCancelled else { return false }
+        if frame.isMainFrame { return true }
+        // Cross-origin frames may inspect window identity, never parent DOM or media URLs.
+        guard let index = try? await webView.callAsyncJavaScript("""
+            if (parent !== top) return -1;
+            for (let i=0; i<parent.length; i++) if (parent.frames[i] === window) return i;
+            return -1;
+            """, arguments: [:], in: frame, contentWorld: .page) as? Int, index >= 0 else { return false }
+        let routed = try? await webView.callAsyncJavaScript("return await window.__bendMedia?.presentSidebarFrame(index, token)",
+            arguments: ["index": index, "token": token], in: nil, contentWorld: .page) as? Bool
+        return routed == true && generation == epoch && !Task.isCancelled
     }
 
     private func evaluate(_ script: String, arguments: [String: Any], frame: WKFrameInfo,

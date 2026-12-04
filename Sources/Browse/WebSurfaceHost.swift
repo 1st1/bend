@@ -319,8 +319,6 @@ final class WebSurfaceHost: NSView, NSSearchFieldDelegate {
     required init?(coder: NSCoder) { return nil }
 
     func update(webView: WKWebView, topContentInset: CGFloat, headerAppearance: GlassAppearance? = nil,
-                topRimClipping: CGFloat = BrowserStore.defaultHeaderTopRimClipping,
-                bottomRimClipping: CGFloat = BrowserStore.defaultHeaderBottomRimClipping,
                 activeHeaderTint: NSColor? = nil, isDragCanvas: Bool = false) {
         if let layer = activeHeaderTintView.layer, layer.backgroundColor != activeHeaderTint?.cgColor {
             let previous = layer.presentation()?.backgroundColor ?? layer.backgroundColor ?? NSColor.clear.cgColor
@@ -361,7 +359,7 @@ final class WebSurfaceHost: NSView, NSSearchFieldDelegate {
                 glass.chromeContent.addSubview(activeHeaderTintView)
                 addSubview(glass)
             }
-            glass.apply(headerAppearance, topRimClipping: topRimClipping, bottomRimClipping: bottomRimClipping)
+            glass.apply(headerAppearance)
         }
         addSubview(linkPreview, positioned: .above, relativeTo: nil)
         self.topContentInset = max(0, topContentInset)
@@ -534,8 +532,6 @@ private final class PaneHeaderGlass: NSView {
     private let solid = SolidHeaderBackground()
     let chromeContent = NSView()
     private let scrim = HeaderScrim()
-    private var topRimClipping: CGFloat = BrowserStore.defaultHeaderTopRimClipping
-    private var bottomRimClipping: CGFloat = BrowserStore.defaultHeaderBottomRimClipping
 
     init() {
         super.init(frame: .zero)
@@ -556,7 +552,7 @@ private final class PaneHeaderGlass: NSView {
 
     required init?(coder: NSCoder) { return nil }
 
-    func apply(_ appearance: GlassAppearance, topRimClipping: CGFloat, bottomRimClipping: CGFloat) {
+    func apply(_ appearance: GlassAppearance) {
         glass.isHidden = appearance.style == .solid
         solid.isHidden = appearance.style != .solid
         solid.color = appearance.solidColor
@@ -564,17 +560,12 @@ private final class PaneHeaderGlass: NSView {
         glass.style = appearance.clear ? .clear : .regular
         glass.tintColor = appearance.tint?.nsColor
         scrim.layer?.backgroundColor = NSColor.black.withAlphaComponent(appearance.darkening).cgColor
-        if self.topRimClipping != topRimClipping || self.bottomRimClipping != bottomRimClipping {
-            self.topRimClipping = topRimClipping
-            self.bottomRimClipping = bottomRimClipping
-            needsLayout = true
-        }
     }
 
     override func layout() {
         super.layout()
-        let bleed = bottomRimClipping
-        glass.frame = NSRect(x: 0, y: -bleed, width: bounds.width, height: bounds.height + bleed + topRimClipping)
+        let bleed = Chrome.headerBottomRimClipping
+        glass.frame = NSRect(x: 0, y: -bleed, width: bounds.width, height: bounds.height + bleed + Chrome.headerTopRimClipping)
         glass.layoutSubtreeIfNeeded()
         solid.frame = bounds
         chromeContent.frame = bounds
