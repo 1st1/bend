@@ -1754,6 +1754,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     let media = PageMediaController()
     @Published private(set) var webView: FocusWebView
     private(set) var aiNavigationRevision = UUID()
+    @Published var webMCPEnabledRevision: UUID?
     var configure: (WKWebViewConfiguration) -> Void
     private var extensionOrigin: URL?
     @Published var address: String
@@ -1993,6 +1994,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         applyWebsiteSecurity(websiteSettings?.values ?? WebsiteSettings())
         if trackSleep { PaneSleepProbe.install(in: webView.configuration.userContentController) }
         OptionClickObserver.install(in: webView.configuration.userContentController)
+        if !isPrivate { WebMCP.install(in: webView.configuration.userContentController) }
         webView.onOptionLink = { [weak self] address, mainFrame in
             self?.onOptionLink?(address, mainFrame)
         }

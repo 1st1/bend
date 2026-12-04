@@ -92,6 +92,71 @@ import WebKit
     await #expect(throws: Error.self) { try await tools.execute("navigate_pane", input: .init(pane: id, url: "https://attacker.invalid")) }
 }
 
+private struct WebMCPChatProvider: Provider {
+    let beforeCall: @MainActor @Sendable () -> Void
+    let expectRevoked: Bool
+    func stream(_ request: ModelRequest) -> AI.Stream<ModelResponse> {
+        AI.Stream { emit in
+            if let result = request.messages.last?.toolResults.first {
+                #expect(result.isError == expectRevoked)
+                if !expectRevoked { #expect(result.value == .object(["total": .integer(6)])) }
+                emit(.textDelta("Done"))
+                return ModelResponse(message: .assistant("Done"))
+            }
+            let tool = try #require(request.tools.first { $0.name == "webmcp_sum" })
+            #expect(tool.parameters["properties"]?["numbers"]?["type"] == .string("array"))
+            #expect(request.tools.contains { $0.name == "webmcp_title" })
+            #expect(!request.tools.contains { ["list_page_tools", "call_page_tool"].contains($0.name) })
+            await beforeCall()
+            let call = ToolCall(id: "sum", name: tool.name, arguments: #"{"numbers":[1,2,3]}"#)
+            emit(.toolCall(call))
+            return ModelResponse(message: .assistant("", toolCalls: [call]), finishReason: "tool_calls")
+        }
+    }
+}
+
+// @lat: [[lat.md/tests/ai-tests#Page tool discovery and invocation]]
+@Test @MainActor func webMCPDiscoveryAndInvocation() async throws {
+    let fixture = SecurityFixture(); defer { fixture.clean() }
+    try await fixture.load("""
+        <script>
+        window.webMCP = {availableTools:new Map()};
+        webMCP.availableTools.set('sum', {description:'Add numbers',inputSchema:{type:'object',properties:{numbers:{type:'array',items:{type:'number'}}}},
+            execute:async ({numbers}) => ({total:numbers.reduce((a,b) => a+b,0)})});
+        document.modelContext.registerTool({name:'title', description:'Read title', execute:() => document.title});
+        </script><title>Fixture</title>
+        """)
+    let domain = "WebMCP-\(UUID())"
+    let defaults = UserDefaults(suiteName: domain)!
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let settings = AISettings(defaults: defaults)
+    let tools = PaneChatTools(store: fixture.store, tabID: fixture.tab.id, settings: settings)
+    #expect(!(await tools.toolsForPrompt()).contains { $0.definition.name.hasPrefix("webmcp_") })
+    for revoke in [false, true] {
+        fixture.controller.webMCPEnabledRevision = fixture.controller.aiNavigationRevision
+        let chat = TabChat(store: fixture.store, tabID: fixture.tab.id, settings: settings)
+        let provider = WebMCPChatProvider(beforeCall: {
+            if revoke { fixture.controller.webMCPEnabledRevision = nil }
+        }, expectRevoked: revoke)
+        chat.input = "Add one, two, and three."
+        chat.send(model: Model(LocalAIProvider.modelID, provider: provider))
+        for _ in 0..<200 where chat.running && chat.actionApproval.pending == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(!chat.running && chat.error == nil && chat.actionApproval.pending == nil)
+        #expect(chat.history.last?.text == "Done")
+        chat.stop()
+    }
+    fixture.controller.webMCPEnabledRevision = fixture.controller.aiNavigationRevision
+    fixture.controller.webView(fixture.controller.webView, didStartProvisionalNavigation: nil)
+    #expect(!fixture.controller.webMCPEnabled(in: settings))
+    let origin = try #require(fixture.controller.permissionOrigin)
+    settings.rememberWebMCP(origin, enabled: true)
+    #expect(fixture.controller.webMCPEnabled(in: AISettings(defaults: defaults)))
+    settings.rememberWebMCP(origin, enabled: false)
+    #expect(!fixture.controller.webMCPEnabled(in: AISettings(defaults: defaults)))
+}
+
 // @lat: [[lat.md/tests/ai-tests#Inline action confirmation]]
 @Test @MainActor func aiInlineActionConfirmation() async throws {
     let fixture = SecurityFixture(); defer { fixture.clean() }

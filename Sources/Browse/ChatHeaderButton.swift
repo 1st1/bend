@@ -6,9 +6,12 @@ struct ChatHeaderButton: NSViewRepresentable {
     let symbol: String
     let label: String
     var visibleTitle: String? = nil
+    var badgeCount: Int?
+    var badgeChecked = false
     var controlWidth: CGFloat = 28
     var enabled = true
     var trailingInset: CGFloat = 10
+    var verticalOffset: CGFloat = 0
     var onLeft = false
     var panelWidth: CGFloat = BrowserStore.defaultChatWidth
     var chat: TabChat? = nil
@@ -26,14 +29,13 @@ struct ChatHeaderButton: NSViewRepresentable {
         anchor.onLeft = onLeft
         anchor.panelWidth = panelWidth
         anchor.trailingInset = trailingInset
+        anchor.verticalOffset = verticalOffset
         anchor.controlWidth = controlWidth
         let button = anchor.button
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
+        button.symbol = symbol
         button.title = visibleTitle ?? ""
-        button.font = .systemFont(ofSize: 12)
-        button.imagePosition = visibleTitle == nil ? .imageOnly : .imageLeading
-        button.imageHugsTitle = true
+        button.badgeCount = badgeCount
+        button.badgeChecked = badgeChecked
         button.toolTip = label
         button.setAccessibilityLabel(label)
         button.isEnabled = enabled
@@ -46,12 +48,40 @@ struct ChatHeaderButton: NSViewRepresentable {
 }
 
 final class ChatHeaderNativeButton: NSButton {
+    var symbol = ""
+    var badgeCount: Int?
+    var badgeChecked = false
     var callback: (() -> Void)?
     var presentationActive = true
     override func hitTest(_ point: NSPoint) -> NSView? {
-        presentationActive ? super.hitTest(point) : nil
+        presentationActive && super.hitTest(point) != nil ? self : nil
     }
     private var hovered = false
+    private let glyph = NSImageView()
+    private let caption = NSTextField(labelWithString: "")
+    private let badge = ChatToolCountPill()
+    private lazy var content: NSStackView = {
+        let stack = NSStackView(views: [glyph, caption, badge])
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 5
+        caption.font = .systemFont(ofSize: 12)
+        glyph.imageScaling = .scaleProportionallyDown
+        glyph.widthAnchor.constraint(equalToConstant: 14).isActive = true
+        glyph.heightAnchor.constraint(equalToConstant: 14).isActive = true
+        stack.setAccessibilityElement(false)
+        glyph.setAccessibilityElement(false)
+        caption.setAccessibilityElement(false)
+        badge.setAccessibilityElement(false)
+        addSubview(stack)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let horizontal = badgeCount == nil ? stack.centerXAnchor.constraint(equalTo: centerXAnchor)
+            : stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -ChatToolCountPill.outerInset)
+        NSLayoutConstraint.activate([horizontal, stack.centerYAnchor.constraint(equalTo: centerYAnchor)])
+        return stack
+    }()
+    // The stack draws the label; the button still handles actions and accessibility.
+    override func draw(_ dirtyRect: NSRect) {}
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { if isEnabled && presentationActive { highlight(true) } }
@@ -72,10 +102,48 @@ final class ChatHeaderNativeButton: NSButton {
     override func mouseEntered(with event: NSEvent) { hovered = true; refreshAppearance() }
     override func mouseExited(with event: NSEvent) { hovered = false; refreshAppearance() }
     func refreshAppearance() {
-        contentTintColor = !isEnabled ? .tertiaryLabelColor : hovered ? .labelColor : .secondaryLabelColor
+        _ = content
+        let color: NSColor = !isEnabled ? .tertiaryLabelColor : hovered ? .labelColor : .secondaryLabelColor
+        glyph.image = symbol.isEmpty ? nil : NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+        glyph.contentTintColor = color
+        glyph.isHidden = symbol.isEmpty
+        caption.stringValue = title
+        caption.textColor = color
+        caption.isHidden = title.isEmpty
+        badge.text = "\(badgeCount ?? 0)" + (badgeChecked ? " ✓" : "")
+        badge.isHidden = badgeCount == nil
         wantsLayer = true
         layer?.cornerRadius = 14
         layer?.backgroundColor = (hovered && isEnabled ? NSColor.labelColor.withAlphaComponent(0.06) : .clear).cgColor
+    }
+}
+
+final class ChatToolCountPill: NSView {
+    // Concentric capsule ends inside the 28-point toolbar button.
+    static let outerInset: CGFloat = 3
+    private static let height = 28 - 2 * outerInset
+    static func buttonWidth(count: Int, checked: Bool) -> CGFloat {
+        let title = ("WebMCP" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)])
+        return 12 + ceil(title.width) + 5 + pillWidth("\(count)" + (checked ? " ✓" : "")) + outerInset
+    }
+    var text = "" { didSet { if text != oldValue { invalidateIntrinsicContentSize(); needsDisplay = true } } }
+    private static let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold),
+            .foregroundColor: NSColor.labelColor
+    ]
+    private static func pillWidth(_ text: String) -> CGFloat {
+        max(height, ceil((text as NSString).size(withAttributes: attributes).width) + 10)
+    }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: Self.pillWidth(text), height: Self.height)
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.labelColor.withAlphaComponent(0.154).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.midY, yRadius: bounds.midY).fill()
+        let size = (text as NSString).size(withAttributes: Self.attributes)
+        (text as NSString).draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2),
+                  withAttributes: Self.attributes)
     }
 }
 
@@ -84,6 +152,7 @@ final class ChatHeaderNativeButton: NSButton {
 final class ChatHeaderButtonAnchor: NSView {
     let button: ChatHeaderNativeButton
     var trailingInset: CGFloat = 10
+    var verticalOffset: CGFloat = 0
     var onLeft = false
     var panelWidth: CGFloat = BrowserStore.defaultChatWidth
     var controlWidth: CGFloat = 28
@@ -167,7 +236,7 @@ final class ChatHeaderButtonAnchor: NSView {
         // Pin to the configured chat edge, independent of transition transforms.
         let rightEdge = onLeft ? frameView.bounds.minX + panelWidth : frameView.bounds.maxX
         button.frame = NSRect(x: rightEdge - trailingInset - controlWidth,
-                              y: frameView.bounds.maxY - Chrome.headerCenterY - 14,
+                               y: frameView.bounds.maxY - Chrome.headerCenterY - 14 - verticalOffset,
                               width: controlWidth, height: 28)
         button.isHidden = isHiddenOrHasHiddenAncestor
         if newlyAttached { reveal(animated: true) }
