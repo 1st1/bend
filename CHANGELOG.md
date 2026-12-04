@@ -5,6 +5,13 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.11.2
+### Added
+- Insert prompt variables in AI Settings, including an optional safe text selection from the active pane.
+### Changed
+- AI chat can read ordinary selected page text without a prompt. Form and editor selections require approval, and password, payment, and authentication-token fields are excluded.
+- Hover to select a result in the tab switcher, command palette, or address bar, then click to activate it.
+
 ## v0.11.1
 ### Added
 - Close all other tabs, or all tabs above or below a sidebar tab, from its context menu.
