@@ -75,6 +75,30 @@ final class PopupGlassShell: NSView {
     required init?(coder: NSCoder) { return nil }
 }
 
+/// Track pointer movement without taking keyboard focus from the popup's editor or parent window.
+class PopupResultsTable: NSTableView {
+    var onHoverRow: ((Int) -> Void)?
+    private var hoverArea: NSTrackingArea?
+
+    override var acceptsFirstResponder: Bool { false }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInActiveApp, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let index = row(at: point)
+        if visibleRect.contains(point), index >= 0, index != selectedRow { onHoverRow?(index) }
+        super.mouseMoved(with: event)
+    }
+}
+
 /// A popup row with an icon, title, and detail line, plus optional remove and shortcut accessories.
 final class PopupResultCell: NSTableCellView {
     let icon = NSImageView()

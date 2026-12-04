@@ -116,6 +116,14 @@ import Testing
     let screen = try #require(context.window.screen ?? NSScreen.main)
     #expect(expandedHeight <= screen.visibleFrame.height / 2)
     #expect(table.numberOfRows == commands.count && input.stringValue.isEmpty)
+    let hovered = try #require(commands.indices.first { $0 != table.selectedRow && commands[$0].isEnabled })
+    table.scrollRowToVisible(hovered)
+    let rect = table.rect(ofRow: hovered)
+    let point = table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+    let move = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+        timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+    table.mouseMoved(with: move)
+    #expect(table.selectedRow == hovered && input.stringValue.isEmpty && panel.isVisible)
     input.stringValue = "sidebar"
     context.addressPanel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: input))
     #expect(table.numberOfRows == 1)

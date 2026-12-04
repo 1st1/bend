@@ -184,6 +184,11 @@ import BrowseCore
     let rect = switcher.table.rect(ofRow: 3)
     let location = switcher.table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
     let switcherWindow = try #require(switcher.table.window)
+    let move = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: .control,
+        timestamp: 0, windowNumber: switcherWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+    switcher.table.mouseMoved(with: move)
+    #expect(switcher.highlightedRow == 3 && store.tabCycle?.target == a)
+    #expect(store.selectedTab.id != a && switcher.isVisible)
     let click = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: .control,
         timestamp: 0, windowNumber: switcherWindow.windowNumber, context: nil,
         eventNumber: 0, clickCount: 1, pressure: 1))

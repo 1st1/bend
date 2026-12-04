@@ -9,9 +9,8 @@ private final class TabSwitcherWindow: NSPanel {
 
 /// Chooses rows on mouse-down, regardless of modifiers: Control stays held during a switch,
 /// and a Control-click must not become a context-menu gesture.
-final class TabSwitcherTable: NSTableView {
+final class TabSwitcherTable: PopupResultsTable {
     var onChoose: ((Int) -> Void)?
-    override var acceptsFirstResponder: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func menu(for event: NSEvent) -> NSMenu? { nil }
     override func mouseDown(with event: NSEvent) {
@@ -48,6 +47,7 @@ final class TabSwitcherPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
         self.parentWindow = parentWindow
         super.init()
         panel.isReleasedWhenClosed = false
+        panel.acceptsMouseMovedEvents = true
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = true
         panel.collectionBehavior = [.fullScreenAuxiliary]
@@ -70,6 +70,7 @@ final class TabSwitcherPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
         table.delegate = self
         table.setAccessibilityLabel("Recent tabs")
         table.onChoose = { [weak self] row in self?.choose(row) }
+        table.onHoverRow = { [weak self] row in self?.store.highlightTabInCycle(at: row) }
         scroll.documentView = table
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
