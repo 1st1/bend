@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.metadata.outputs.reuse_native == 'true' && '[1]' || '[0,1]') }}
+        shard: ${{ fromJSON(needs.metadata.outputs.reuse_native == 'true' && '[1]' || '[0,1,2,3]') }}
     runs-on: macos-26
     # The reporting shard also needs time to upload artifacts after all benchmarks.
     timeout-minutes: ${{ matrix.shard == 1 && 50 || 45 }}
@@ -102,7 +102,7 @@ jobs:
         env:
           LIBDISPATCH_COOPERATIVE_POOL_STRICT: '1'
           BEND_TEST_SHARD_INDEX: ${{ matrix.shard }}
-          BEND_TEST_SHARD_COUNT: '2'
+          BEND_TEST_SHARD_COUNT: ${{ strategy.job-total }}
         run: |
           ./scripts/test.sh 2>&1 | tee ci-logs/tests.log
       - name: Measure tab UI scaling

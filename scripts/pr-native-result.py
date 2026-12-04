@@ -20,7 +20,8 @@ def tested_run(api, repo, commit, tree):
                 continue
             jobs = api(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100")["jobs"]
             revisions = []
-            for shard in (0, 1):
+            required_shards = range(4)
+            for shard in required_shards:
                 name = f"macOS 26 build and tests (shard {shard})"
                 shard_revisions = []
                 for job in jobs:
@@ -32,7 +33,7 @@ def tested_run(api, repo, commit, tree):
                             shard_revisions.append(match[1])
                 if len(shard_revisions) == 1:
                     revisions.extend(shard_revisions)
-            if len(revisions) == 2 and revisions[0] == revisions[1]:
+            if len(revisions) == len(required_shards) and len(set(revisions)) == 1:
                 if api(f"git/commits/{revisions[0]}")["tree"]["sha"] == tree:
                     return run["html_url"]
     return None
