@@ -5,6 +5,17 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.12.0
+### Added
+- Move a playing video, including supported embedded players, into the sidebar without restarting playback, or pop it out using Picture in Picture.
+- Use tools provided by WebMCP-enabled websites directly in tab chat. Preview available tools and enable access for the current page or remember it for the site.
+### Changed
+- AI chat bubbles now default to 50% transparency.
+- Pane headers use fixed rim clipping of 0.3 pt at the top and 0.8 pt at the bottom; the sliders have been removed.
+### Fixed
+- Expose compatible site-enabled WebMCP tools to Local AI on macOS 26.
+- Center two-line results vertically in the command palette, address bar, and tab switcher.
+
 ## v0.11.2
 ### Added
 - Insert prompt variables in AI Settings, including an optional safe text selection from the active pane.
