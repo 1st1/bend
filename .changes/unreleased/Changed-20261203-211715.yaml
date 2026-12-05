@@ -1,3 +1,0 @@
-kind: Changed
-body: Pane headers use fixed rim clipping of 0.3 pt at the top and 0.8 pt at the bottom; the sliders have been removed.
-time: 2026-12-03T21:17:15.459333-08:00

@@ -164,7 +164,11 @@ struct LocalDeferredTool: FoundationModels.Tool {
         name = definition.name
         description = definition.description
         if name.hasPrefix("webmcp_") {
-            parameters = try definition.parameters.decode(GenerationSchema.self)
+            guard case .object(var schema) = Self.localSchema(definition.parameters) else {
+                throw AIError.configuration("Expected an object schema for \(name).")
+            }
+            if schema["title"] == nil { schema["title"] = .string(name) }
+            parameters = try AI.JSONValue.object(schema).decode(GenerationSchema.self)
             return
         }
         guard case .object(let properties) = definition.parameters["properties"],
@@ -176,6 +180,23 @@ struct LocalDeferredTool: FoundationModels.Tool {
             return required.contains(.string(key)) ? .init(name: key, type: String.self) : .init(name: key, type: String?.self)
         }
         parameters = GenerationSchema(type: GeneratedContent.self, description: definition.name, properties: fields)
+    }
+
+    // macOS 26's decoder requires explicit object fields that macOS 27 accepts
+    // as implicit. Constrain local generation to declared properties; keep the
+    // site's actual tool definition (including the cloud provider schema) intact.
+    private static func localSchema(_ value: JSONValue) -> JSONValue {
+        guard case .object(var schema) = value else { return value }
+        if schema["type"] == .string("object") {
+            if schema["additionalProperties"] == nil { schema["additionalProperties"] = .bool(false) }
+            if schema["required"] == nil { schema["required"] = .array([]) }
+            if case .object(let properties) = schema["properties"] {
+                if schema["x-order"] == nil { schema["x-order"] = .array(properties.keys.sorted().map(JSONValue.string)) }
+                schema["properties"] = .object(properties.mapValues(localSchema))
+            }
+        }
+        if let items = schema["items"] { schema["items"] = localSchema(items) }
+        return .object(schema)
     }
     func call(arguments: GeneratedContent) async throws -> String {
         try Task.checkCancellation()
