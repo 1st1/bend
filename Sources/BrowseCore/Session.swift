@@ -374,15 +374,17 @@ public enum AddressResolver {
         }
     }
 
+    static let nativePages = [
+        (address: "bend://start", title: "Start page"),
+        (address: "bend://guide", title: "Tiling guide"),
+        (address: "bend://history", title: "History"),
+        (address: "bend://chats", title: "AI Chat History"),
+        (address: "bend://log", title: "What’s New")
+    ]
+
     public static func nativePageTitle(_ address: String) -> String? {
-        switch canonicalAddress(address) {
-        case "bend://start": return "Start page"
-        case "bend://guide": return "Tiling guide"
-        case "bend://history": return "History"
-        case "bend://chats": return "AI Chat History"
-        case "bend://log": return "What’s New"
-        default: return nil
-        }
+        let canonical = canonicalAddress(address)
+        return nativePages.first { $0.address == canonical }?.title
     }
 
     public enum Input {

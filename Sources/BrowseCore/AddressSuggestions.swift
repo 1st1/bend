@@ -8,6 +8,7 @@ public struct AddressSuggestions {
         public let address: String
         public let history: HistorySuggestion?
         public let score: HistoryMatchScore?
+        public var isNativePage: Bool { history == nil && detail == address && AddressResolver.nativePageTitle(address) != nil }
     }
 
     public let rows: [Row]
@@ -41,6 +42,30 @@ public struct AddressSuggestions {
             }
             rows.insert(action, at: promote ? 1 : 0)
             selected = 0
+        }
+        // Native pages are destinations, not visits. Keep them out of frequent
+        // history and accept keyboard apostrophes for titles like “What’s New”.
+        func lookupKey(_ text: String) -> String {
+            text.lowercased().replacingOccurrences(of: "’", with: "").replacingOccurrences(of: "'", with: "")
+        }
+        let key = lookupKey(query)
+        if key.count >= 2 {
+            var preferred: [Row] = []
+            for page in AddressResolver.nativePages {
+                let title = lookupKey(page.title)
+                let explicit = key.hasPrefix("bend:") && page.address.hasPrefix(key)
+                guard explicit || title.contains(key) || page.address.dropFirst("bend://".count).hasPrefix(key) else { continue }
+                let row = Row(title: page.title, detail: page.address, address: page.address, history: nil, score: nil)
+                if explicit || title == key {
+                    rows.removeAll { $0.history == nil && $0.address == page.address }
+                    preferred.append(row)
+                } else { rows.append(row) }
+            }
+            if !preferred.isEmpty {
+                rows.insert(contentsOf: preferred, at: 0)
+                selected = 0
+                completion = nil
+            }
         }
         self.rows = rows
         self.selected = selected

@@ -125,10 +125,13 @@ SCORE_GUIDE = (
     "• Fuzzy: breaks tier ties. Tighter letter or path matches score higher.",
     "• Usage: breaks fuzzy ties. Recent visits and past choices score higher.",
     "• [action]: Search or Visit; not scored.",
+    "• [built-in]: Bend page; not a history visit.",
 )
 
 
 def score_badge(row):
+    if row.get("nativeURL"):
+        return "[built-in]"
     score = row.get("score")
     if score is None:
         return "[action]"
@@ -225,7 +228,7 @@ def explore(screen, urls, matcher):
             inspiration = random_urls(urls)
         elif key in (curses.KEY_DOWN, curses.KEY_UP):
             selected = min(len(matches) - 1, max(-1, selected + (1 if key == curses.KEY_DOWN else -1)))
-            editor_text = (matches[selected].get("historyURL") or query) if selected >= 0 else query
+            editor_text = (matches[selected].get("historyURL") or matches[selected].get("nativeURL") or query) if selected >= 0 else query
             completion = None
         elif key == "\x07" and query:
             expected = [result["historyURL"] for result in matches if result.get("historyURL")]

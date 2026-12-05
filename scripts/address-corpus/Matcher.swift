@@ -18,12 +18,14 @@ private struct Run: Encodable {
 private struct Result: Encodable {
     let score: HistoryMatchScore?
     let historyURL: String?
+    let nativeURL: String?
     let detail: [Run]
     let title: [Run]
 
     init(_ row: AddressSuggestions.Row, query: String) {
         score = row.score
         historyURL = row.history?.url
+        nativeURL = row.isNativePage ? row.address : nil
         let highlight = historyURL == nil ? "" : query
         detail = Self.runs(row.history?.matchRanges(highlight, titleField: false) ?? [], in: row.detail)
         title = Self.runs(row.history?.matchRanges(highlight, titleField: true) ?? [], in: row.title)
