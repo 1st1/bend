@@ -1,0 +1,245 @@
+import { ArrowUpRight, Mountain, Play, MapPin } from "lucide-react";
+import { atlas, docs, journal, library, type Doc } from "./catalog";
+import { Screen, type Film } from "./Player";
+import { StartPage } from "./StartPage";
+import readingList from "./reading-list.html?raw";
+export function PageContent({
+  doc,
+  go,
+  movie,
+  mediaVisible,
+  borrowed,
+  play,
+  restore,
+  history,
+}: {
+  doc: Doc;
+  go: (url: string) => void;
+  movie: Film;
+  mediaVisible: boolean;
+  borrowed: boolean;
+  play: () => void;
+  restore: () => void;
+  history: string[];
+}) {
+  if (doc.kind === "index")
+    return (
+      <iframe
+        className="sample-webview"
+        title={doc.title}
+        srcDoc={readingList.replace(
+          "</head>",
+          `<style>
+          html { background:#101012; scroll-padding-top:40px; }
+          html::before { content:""; display:block; height:40px; }
+          body { min-height:calc(100vh - 40px); }
+        </style></head>`,
+        )}
+        onLoad={(e) => {
+          // This local publication runs in its own document, like the WKWebView.
+          const page = e.currentTarget.contentDocument;
+          if (page)
+            page.onclick = (event) => {
+              const link = (event.target as Element)?.closest("a");
+              if (link) {
+                event.preventDefault();
+                go(link.href);
+              }
+            };
+        }}
+      />
+    );
+  if (doc.kind === "external")
+    return (
+      <article className="nativepage">
+        <span className="kicker">OUTSIDE THE DEMO</span>
+        <h2>{doc.host}</h2>
+        <p>{doc.summary}</p>
+        <a href={doc.url} target="_blank" rel="noopener noreferrer">
+          Visit website ↗
+        </a>
+      </article>
+    );
+  if (doc.url === "bend://start" || doc.url === "bend://guide")
+    return <StartPage key={doc.url} />;
+  if (doc.kind === "native")
+    return (
+      <article className="nativepage">
+        <span className="kicker">BEND / BUILT-IN</span>
+        <h2>{doc.title}</h2>
+        <p>
+          {
+            {
+              "bend://start":
+                "A fresh pane. Pick a page or open the address bar.",
+              "bend://guide":
+                "Drag a pane title to the edge of another pane to tile the two. Drag the divider to resize them.",
+              "bend://log":
+                "Live sidebar video, site-enabled tools in chat, and a workspace that keeps your train of thought.",
+              "bend://chats":
+                "Conversations belong to individual tabs. Open Chat in the toolbar to continue.",
+              "bend://history": "Pages visited in this demo session.",
+            }[doc.url]
+          }
+        </p>
+        <div className="bookmarks">
+          {(doc.url === "bend://history"
+            ? history
+            : docs.slice(0, 4).map((d) => d.url)
+          ).map((u) => (
+            <button key={u} onClick={() => go(u)}>
+              {docs.find((d) => d.url === u)?.title ?? u}
+              <ArrowUpRight />
+            </button>
+          ))}
+        </div>
+      </article>
+    );
+  if (doc.kind === "film" && borrowed)
+    return (
+      <div className="returned">
+        <span>▣</span>
+        <p>This video is playing in the sidebar.</p>
+        <button onClick={restore}>Return to Tab</button>
+      </div>
+    );
+  return (
+    <article className={"paper " + doc.kind}>
+      <div className="paperbrand">
+        <span>
+          <Mountain size={17} />
+          {doc.kind === "atlas"
+            ? "ATLAS OFFICE"
+            : doc.kind === "film"
+              ? "STUDIO / 06"
+              : "FIELDWORK"}
+        </span>
+        <small>
+          {doc.kind === "atlas" ? "SURVEY DESK" : "INDEPENDENT EDITIONS"}
+        </small>
+      </div>
+      {doc.kind === "journal" ? (
+        <>
+          <div className="editorial">
+            <div className="kicker">
+              FIELD JOURNAL <b> / </b> № 018
+            </div>
+            <h2>
+              Reading
+              <br />
+              <i>the ridgeline.</i>
+            </h2>
+            <div className="byline">
+              North traverse <span>·</span> A field study
+            </div>
+          </div>
+          <figure className="landscape">
+            <img
+              src={import.meta.env.BASE_URL + "ridge.svg"}
+              alt="Layered green mountain ridges in low evening light"
+            />
+            <figcaption>
+              FIG. 01 <span>NORTH TRAVERSE, 18:42</span>
+            </figcaption>
+          </figure>
+          <div className="copy">
+            <h3>A line, seen from below.</h3>
+            <p>
+              {doc.summary} We set out at first light with a notebook, a folded
+              map, and no particular hurry.
+            </p>
+            <button className="paperlink" onClick={() => go(atlas.url)}>
+              Open the ridge survey <ArrowUpRight size={13} />
+            </button>
+          </div>
+        </>
+      ) : doc.kind === "atlas" ? (
+        <>
+          <div className="editorial">
+            <div className="kicker">CARTOGRAPHIC SERIES / 04</div>
+            <h2>
+              North <i>traverse.</i>
+            </h2>
+          </div>
+          <div className="map">
+            <svg
+              viewBox="0 0 500 270"
+              aria-label="Topographic map of the north traverse"
+              role="img"
+            >
+              <g fill="none" stroke="#6d846e" strokeWidth="1">
+                {Array.from({ length: 38 }, (_, i) => (
+                  <path
+                    key={i}
+                    d={`M-40 ${30 + i * 6} C75 ${-85 + i * 5} 95 ${180 + i * 4} 220 ${97 + i * 5} S355 ${-46 + i * 6} 550 ${20 + i * 8}`}
+                  />
+                ))}
+              </g>
+              <path
+                d="M24 212Q120 110 180 135T320 116T466 45"
+                fill="none"
+                stroke="#a44e2e"
+                strokeWidth="3"
+                strokeDasharray="6 4"
+              />
+              <circle cx="320" cy="116" r="5" fill="#a44e2e" />
+            </svg>
+            <span>
+              <MapPin size={12} /> THE SADDLE
+            </span>
+          </div>
+          <div className="stats">
+            <div>
+              <small>DISTANCE</small>8.4 km
+            </div>
+            <div>
+              <small>ASCENT</small>620 m
+            </div>
+          </div>
+          <div className="copy">
+            <p>{doc.summary}</p>
+            <button className="paperlink" onClick={() => go(journal.url)}>
+              Read field notes ↗
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="editorial">
+            <div className="kicker">MOTION ARCHIVE / 01</div>
+            <h2>
+              <i>Ridgeline.</i>
+            </h2>
+          </div>
+          <div className="theater">
+            {mediaVisible ? (
+              <Screen movie={movie} />
+            ) : (
+              <img
+                src={import.meta.env.BASE_URL + "ridge.svg"}
+                alt="Ridgeline film poster"
+              />
+            )}
+            <button
+              aria-label={movie.playing ? "Pause film" : "Play film"}
+              onClick={play}
+            >
+              {movie.playing ? "Ⅱ" : <Play />}
+            </button>
+          </div>
+          <div className="copy">
+            <p>{doc.summary}</p>
+            <p>
+              Play this study, then use the mini-player’s camera menu to move it
+              into the sidebar.
+            </p>
+          </div>
+        </>
+      )}
+      <footer>
+        EDITION 01{" "}
+        <button onClick={() => go(library.url)}>Browse index ↗</button>
+      </footer>
+    </article>
+  );
+}

@@ -6,6 +6,7 @@
 
 A native macOS browser with vertical tabs, tiled panes, and AI chat.
 
+- [Interactive Bend website and visual parity tests](website/README.md)
 - [Build and run](lat.md/architecture/build.md#development-signing)
 - [Architecture and behavior](lat.md/architecture/architecture.md)
 - [AI chat and accounts](lat.md/architecture/ai.md)

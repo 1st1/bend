@@ -3,6 +3,7 @@
 Bend is a native macOS prototype combining SwiftUI browser chrome, AppKit windows, and system WebKit pages in nested tiling layouts.
 
 - [[build|Build and signing]] — Development builds, distribution signing, and isolated application profiles.
+- [[website|Interactive Bend website]] — Browser-based product tour and native visual comparisons.
 - [[updates|Application updates]] — Signed application updates, launch scheduling, and updater presentation.
 - [[windows|Browser windows]] — Native application windows, fullscreen transitions, and window dragging.
 - [[media|Media playback]] — Sidebar media controls, source ownership, and exclusive playback.

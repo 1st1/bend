@@ -1,0 +1,33 @@
+{
+  "chatWidth" : 360,
+  "headerHeight" : 40,
+  "paneGap" : 6,
+  "panes" : [
+    [
+      0,
+      0,
+      447,
+      560
+    ],
+    [
+      453,
+      0,
+      447,
+      277
+    ],
+    [
+      453,
+      283,
+      447,
+      277
+    ]
+  ],
+  "popupRowHeight" : 42,
+  "sidebarWidth" : 250,
+  "tabHeight" : 34,
+  "tabSpacing" : 7,
+  "viewport" : [
+    900,
+    560
+  ]
+}
