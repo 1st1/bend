@@ -132,6 +132,8 @@ final class PopupResultCell: NSTableCellView {
             child.translatesAutoresizingMaskIntoConstraints = false
             addSubview(child)
         }
+        let textBlock = NSLayoutGuide()
+        addLayoutGuide(textBlock)
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -140,7 +142,11 @@ final class PopupResultCell: NSTableCellView {
             title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
             accessory.map { title.trailingAnchor.constraint(equalTo: $0.leadingAnchor, constant: -8) }
                 ?? title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-            title.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+            textBlock.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            textBlock.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+            textBlock.centerYAnchor.constraint(equalTo: centerYAnchor),
+            title.topAnchor.constraint(equalTo: textBlock.topAnchor),
+            detail.bottomAnchor.constraint(equalTo: textBlock.bottomAnchor),
             detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             detail.trailingAnchor.constraint(equalTo: title.trailingAnchor),
             detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2)
