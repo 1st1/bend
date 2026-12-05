@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "playwright test",
+    "test:glass": "playwright test -c playwright.glass.config.mjs",
     "references": "python3 scripts/native-references.py"
   },
   "dependencies": {

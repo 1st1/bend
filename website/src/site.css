@@ -199,7 +199,19 @@ svg {
   inset: 0;
   border-radius: inherit;
   z-index: -1;
-  background: url("/golden-gate.jpg") 58% 100% / cover no-repeat;
+  overflow: hidden;
+  background-position: 58% 100%;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.lens-edge {
+  position: absolute;
+  pointer-events: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .lens-edge {
+    display: none;
+  }
 }
 .demo-access,
 .chapter-nav {

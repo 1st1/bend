@@ -44,6 +44,7 @@ import {
 } from "./Chrome";
 import { PageContent } from "./Pages";
 import { Player, useFilm } from "./Player";
+import { ControlLens, WindowLens } from "./WindowLens";
 export const chapters: {
   id: Chapter;
   title: string;
@@ -423,7 +424,7 @@ export default function Bend() {
         </span>
       </div>
       <div className="stage">
-        <div className="stage-grain" />
+        <WindowLens opaque={opaque} />
         <div
           className={`browser${opaque ? " opaque" : ""}`}
           ref={shell}
@@ -444,6 +445,7 @@ export default function Bend() {
             } as React.CSSProperties
           }
         >
+          <ControlLens />
           {sidebarVisible && (
             <>
               <Sidebar s={s} send={send} small={small} select={showTab}>

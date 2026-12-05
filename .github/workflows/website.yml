@@ -29,10 +29,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run references
-      - run: npx playwright install chromium
+      - run: npx playwright install chromium firefox webkit
       - run: npm test
         env:
           BEND_BROWSER_CHANNEL: chromium
+      - run: npm run test:glass
       - uses: actions/upload-artifact@v4
         if: always()
         with:

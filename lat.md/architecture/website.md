@@ -2,7 +2,13 @@
 
 The [website](../../website/README.md) presents Bend through an editable React workspace. Each tour chapter seeds the same [[website/src/workspace.ts#reducer|state machine]], so subsequent interactions are independent of the tour script.
 
-Tabs own split trees and conversations; panes own navigation stacks. Local publications provide deterministic content for address lookup, tab-scoped sample replies, and video playback. The site approximates the native materials with CSS backdrop blur.
+Tabs own split trees and conversations; panes own navigation stacks. Local publications provide deterministic content for address lookup, tab-scoped sample replies, and video playback.
+
+## Glass rendering
+
+The web window refracts its known wallpaper without capturing page content. [[website/src/WindowLens.tsx#attachRefractedEdges]] paints only perimeter strips on visible geometry changes; tab switches, video frames, and idle time require no optical redraw.
+
+Pane headers use live backdrop blur. Small control rims use a highlight and optional SVG displacement. Opaque chrome and reduced transparency skip the wallpaper sampler. [Cross-engine tests](../../website/compat/glass.spec.mjs) check rendering, sizing and fallbacks.
 
 ## Native visual references
 

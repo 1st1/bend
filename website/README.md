@@ -6,6 +6,14 @@ Run `npm ci && npm run dev` here (Node 22.12+). `npm run build` produces a stati
 
 The five chapters seed the same live workspace. A tab owns a recursive split tree, a focused pane, and a conversation. Pane leaves carry their own navigation stacks. Drag a pane title to another edge or into the sidebar; drag a tab or favorite to reorder it. The address bar knows the local editions and native destinations. External addresses open a clearly marked handoff page. Chat replies are local examples grounded in the current tab’s sample pages. The player uses a real bundled film. Shortcuts act while the workspace has focus; the buttons beneath it also work when a browser reserves a shortcut.
 
+## Glass rendering
+
+The window’s curved lip refracts the local wallpaper. Four transparent Canvas 2D strips sample a 512-pixel-wide copy of the photo and bend it along the window outline. They render when the visible geometry changes, at one sample per CSS pixel regardless of display density. There’s no animation loop, WebGL context, or screen capture. Page content scrolls under the live CSS backdrop blur.
+
+Selected tab and favorite rims and the hovered pane title have a directional highlight. Engines that support SVG backdrop displacement can also use the small baked capsule normal map. Solid/translucent fills remain usable without backdrop blur or canvas readback. **Opaque chrome** and reduced transparency skip the optical renderer.
+
+`npx playwright install chromium firefox webkit` followed by `npm run test:glass` exercises real edge pixels, resizing, unchanged-window redraw counts, reduced transparency, and denied canvas readback in all three engines.
+
 ## Checking fidelity
 
 On a Mac with Chrome installed, `npm test` runs Playwright against checked-in Swift-rendered references at 2×. Or run `npx playwright install chromium` and `BEND_BROWSER_CHANNEL=chromium npm test`. The visual checks target macOS system typography. The Swift test renders actual sidebar tab, favorites grid, and popup result views on the same neutral backing as the web fixtures. The comparisons require matching dimensions, low mean RGB error, and matching foreground pixels within one CSS pixel. Another test compares the web layout to native nested-pane frames and chrome dimensions. Interaction tests cover dragging, chat, switching, playback, and a narrow viewport.

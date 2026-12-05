@@ -80,7 +80,11 @@ for (const scene of scenes)
       await page.getByLabel("Filter commands").fill("Split");
     }
     const photo = ["wallpaper", "opaque", "packaged"].includes(scene);
-    if (scene === "reading" || scene === "recent" || ["wallpaper", "packaged"].includes(scene)) {
+    if (
+      scene === "reading" ||
+      scene === "recent" ||
+      ["wallpaper", "packaged"].includes(scene)
+    ) {
       await select("Reading list");
       await expect(
         page.frameLocator(".sample-webview").getByRole("heading"),
@@ -106,22 +110,40 @@ for (const scene of scenes)
       content: `.stage{position:fixed;inset:0 auto auto 0;padding:0;z-index:100;width:1000px;height:620px;border-radius:0}`,
     });
     await page.mouse.move(0, 0);
-    if (photo)
+    if (photo) {
+      // Render the production wallpaper and its lens, at the native desktop
+      // size, rather than substituting a flat backdrop on the stage itself.
       await page.addStyleTag({
-        content: `
-      .stage{background:url('/golden-gate.jpg') center / 1120px 746.6667px no-repeat}
-    `,
+        content: `.stage{width:1120px;height:740px;padding:60px}.stage-grain{display:block}`,
       });
+      if (scene !== "opaque")
+        await expect
+          .poll(() =>
+            page
+              .locator(".lens-edge")
+              .first()
+              .evaluate((el) => el.width),
+          )
+          .toBe(1000);
+    }
     let expected;
-    if(scene === "packaged") {
+    if (scene === "packaged") {
       // Unmodified 2048×1536 Retina desktop from the running Bend Debug.app.
       // WindowServer reported (8,90,1000,620) in top-left point coordinates.
-      const screen=PNG.sync.read(fs.readFileSync(new URL('./captures/packaged-desktop.png',import.meta.url)));
-      const window=new PNG({width:2000,height:1240});PNG.bitblt(screen,window,16,180,2000,1240,0,0);
-      expected=PNG.sync.write(window);
-      await page.locator('.tab-select').filter({hasText:'New tab'}).hover();
-      await expect(page.locator('.tabrow:hover .tab-close')).toBeVisible();
-    }else expected=fs.readFileSync(new URL(`./native/window-${scene}.png`,import.meta.url));
+      const screen = PNG.sync.read(
+        fs.readFileSync(
+          new URL("./captures/packaged-desktop.png", import.meta.url),
+        ),
+      );
+      const window = new PNG({ width: 2000, height: 1240 });
+      PNG.bitblt(screen, window, 16, 180, 2000, 1240, 0, 0);
+      expected = PNG.sync.write(window);
+      await page.locator(".tab-select").filter({ hasText: "New tab" }).hover();
+      await expect(page.locator(".tabrow:hover .tab-close")).toBeVisible();
+    } else
+      expected = fs.readFileSync(
+        new URL(`./native/window-${scene}.png`, import.meta.url),
+      );
     const actual = await win.screenshot({ animations: "disabled" });
     const n = PNG.sync.read(expected),
       w = PNG.sync.read(actual);
@@ -160,7 +182,7 @@ for (const scene of scenes)
       body: box(256, 48, 738, 565),
     };
     if (photo) {
-      if(scene === "packaged") regions.hoveredTab = box(10,120,236,34);
+      if (scene === "packaged") regions.hoveredTab = box(10, 120, 236, 34);
       regions.tabs = box(10, 119, 236, 117);
       regions.selectedTab = box(10, scene === "opaque" ? 120 : 161, 236, 34);
     }
