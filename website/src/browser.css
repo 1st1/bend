@@ -18,8 +18,8 @@
   --pane-radius: 12px;
   --header-height: 40px;
   accent-color: var(--accent);
-  -webkit-backdrop-filter: blur(7px) saturate(2.5) brightness(0.85);
-  backdrop-filter: blur(7px) saturate(2.5) brightness(0.85);
+  -webkit-backdrop-filter: blur(12px) saturate(2.8);
+  backdrop-filter: blur(12px) saturate(2.8);
 }
 .browser button,
 .reference-scene button {
@@ -705,7 +705,7 @@
 }
 /* WindowServer references: docked workspace and native new-tab sheet. */
 .browser {
-  border-radius: 30px;
+  border-radius: 20px;
   corner-shape: superellipse(1.12);
 }
 .sidebar {
@@ -796,7 +796,7 @@
   margin: 0;
 }
 .builtin .site-address {
-  color: #696969;
+  color: #848488;
 }
 .start-page {
   min-height: 100%;
@@ -873,7 +873,7 @@
 }
 .composer {
   padding: 10px;
-  background: #101010;
+  background: rgba(21, 22, 23, 0.5);
   border: none;
   border-radius: 12px;
 }
@@ -1011,35 +1011,73 @@
 .browser {
   background:
     linear-gradient(118deg, #ffffff02, transparent 30%, #00000003),
-    rgba(24, 24, 24, 0.815);
+    rgba(46, 46, 48, 0.82);
+}
+.browser[data-key="false"] .lights i {
+  background: linear-gradient(#ffffff24, #ffffff31);
   box-shadow:
-    0 18px 45px #10182450,
-    0 1px 3px #0006,
-    inset 0 0.5px 0 #ffffff08,
-    inset 0.7px 0 #fff1,
-    inset -0.7px -1px #0004;
+    inset 0 0.8px #ffffff45,
+    inset 0 -0.65px #ffffff30;
 }
-.browser:not(:hover):not(:focus-within) .lights i {
-  background: #ffffff27;
-}
-/* The native selected row darkens the material underneath. Ordinary hover
-   is only the 6% highlight fill, never a second selected glass capsule. */
+/* Golden Gate lifts the selected glass above its backing; hover stays flatter. */
 .tabrow.selected {
-  background: rgba(16, 16, 18, 0.43);
+  background: rgba(255, 255, 255, 0.078);
+  box-shadow: 0 0 0 0.5px #0006;
+}
+.window-seat {
+  position: relative;
+  border-radius: 20px;
+  box-shadow:
+    0 12px 30px #130e0b59,
+    0 2px 7px #100c0a44;
+}
+.window-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  pointer-events: none;
+  z-index: 12;
+}
+.browser[data-key="true"]:not(.opaque) .tabrow.selected {
+  background: #ffffff20;
+  box-shadow:
+    inset 0 0 0 0.5px #ffffff4b,
+    inset 0 1.4px 2px #fff1,
+    inset 0 -1px 2px #fff1,
+    0 1px 2px #18110c25;
+}
+.browser[data-key="true"] .lights i {
+  box-shadow:
+    inset 0 -0.8px 1px #ffffff68,
+    inset 0 1px 2px #70200034;
+}
+.browser .tree-leaf {
+  border-radius: var(--pane-radius);
+  box-shadow: 0 2px 6px #130e0b33;
+}
+.browser[data-key="true"]:not(.opaque) .pane-head {
+  border-radius: 11px 11px 0 0;
+  background:
+    linear-gradient(to bottom, #ffffff12, transparent 4px),
+    rgba(84, 82, 82, 0.78);
+  box-shadow: inset 0 0.5px #ffffff38;
 }
 .tabrow:not(.selected):hover {
   background: rgba(255, 255, 255, 0.06);
 }
 .pane {
-  background: rgba(14, 14, 15, 0.92);
+  background: rgba(12, 12, 13, 0.49);
 }
 .shortcut-sheet dl > div {
   height: 16px;
   align-items: center;
 }
 .site-address {
-  padding: 4px 7px;
+  padding: 4px 8px;
   font-size: 12px;
+  font-weight: 500;
 }
 .sample-webview {
   display: block;
@@ -1054,7 +1092,7 @@
 }
 .palette {
   border-radius: 18px;
-  background: rgba(30, 30, 31, 0.97);
+  background: rgba(50, 53, 57, 0.94);
 }
 .palette .result-row {
   border-radius: 12px;
@@ -1127,7 +1165,7 @@
   z-index: 1;
   background:
     linear-gradient(100deg, #ffffff04, transparent 28%, #ffffff02),
-    rgba(12, 12, 14, 0.6);
+    rgba(35, 36, 40, 0.6);
   -webkit-backdrop-filter: blur(15px) saturate(1.35);
   backdrop-filter: blur(15px) saturate(1.35);
   box-shadow:
@@ -1174,7 +1212,7 @@
 }
 .composer {
   position: relative;
-  height: 117px;
+  height: 95px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1218,7 +1256,7 @@
 .player:not(.inline) {
   height: 134px;
   flex: none;
-  background: #101112;
+  background: rgba(21, 22, 23, 0.5);
   box-shadow: none;
 }
 .player:not(.inline) > small {
@@ -1241,6 +1279,7 @@
   width: 100%;
   grid-column: 1/-1;
   grid-row: 1;
+  transform: translateY(2px);
   height: 8px;
   margin: 0;
   appearance: none;
@@ -1249,7 +1288,7 @@
 .player:not(.inline) input::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: #363636;
+  background: #414145;
 }
 .player:not(.inline) input::-webkit-slider-thumb {
   appearance: none;
@@ -1316,7 +1355,7 @@
   justify-content: flex-end;
   align-items: center;
   gap: 12px;
-  color: #696969;
+  color: #848488;
   padding: 0 14px;
   font-size: 11px;
 }
@@ -1387,8 +1426,8 @@
 /* Clip the composited subtree, not just its painted background: WKWebView's
    equivalent on the web is an iframe, which can have its own compositor layer. */
 .browser {
-  --curve-extent: 30px;
-  --curve-handle: 19.5px;
+  --curve-extent: 20px;
+  --curve-handle: 14.1px;
 }
 .pane {
   --curve-extent: 12px;
@@ -1435,20 +1474,29 @@
   box-shadow: none;
 }
 .browser.opaque .tabrow.selected {
-  background: #171717;
+  background: #141414;
+  box-shadow: inset 0 0 0 0.5px #0006;
 }
-/* Active NSWindow has a hairline around the continuous outer silhouette.
-   Give it its own non-interactive layer, without insetting or squaring the clip. */
-.browser:not(.opaque):focus-within::after {
-  content: "";
+.window-optics {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  border-radius: var(--curve-extent);
-  corner-shape: superellipse(1.36);
-  border: 1px solid rgba(255, 230, 208, 0.32);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.04);
+  z-index: -1;
+  visibility: hidden;
+}
+.window-optics[data-renderer="webgl"] {
+  visibility: visible;
+}
+.browser:has(> .window-optics[data-renderer="webgl"])
+  :is(.tabrow.selected, .favorite-grid .chosen)::before {
+  content: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .window-optics[data-renderer] {
+    visibility: hidden;
+  }
 }
 /* The bevel catches light at grazing angles. The mask keeps both the light
    and optional optical displacement off labels and the flat centre. */
@@ -1521,4 +1569,20 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+}
+
+.browser.opaque .pane {
+  background: #0a0a0a;
+}
+
+.player:not(.inline) .transport svg {
+  fill: currentColor;
+  stroke-width: 1.5;
+}
+.player:not(.inline) .transport button:not(:nth-child(2)) {
+  color: #777;
+}
+
+.browser.opaque .builtin .page-body {
+  background: linear-gradient(#141414, #0a0a0a 34px);
 }

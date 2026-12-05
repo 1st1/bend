@@ -28,7 +28,14 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npm run references
+      - name: Check native rendering and layout without replacing Golden Gate baselines
+        run: |
+          if [[ "$(sw_vers -productVersion)" == 27.* ]]; then
+            npm run references
+          else
+            BEND_WEBSITE_REFERENCES="$RUNNER_TEMP/native-smoke" ../scripts/test.sh --filter websiteNativeReferences
+            diff -u tests/native/geometry.json "$RUNNER_TEMP/native-smoke/geometry.json"
+          fi
       - run: npx playwright install chromium firefox webkit
       - run: npm test
         env:

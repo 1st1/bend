@@ -91,26 +91,55 @@ import BrowseCore
     backing.isReleasedWhenClosed = false
     backing.orderFront(nil)
     window.setFrame(frame, display: true)
+    let previousApp = NSWorkspace.shared.frontmostApplication
     NSApp.setActivationPolicy(.regular)
+    let keepAlive = Timer(timeInterval: 60, repeats: true) { _ in }
+    RunLoop.main.add(keepAlive, forMode: .common)
+    defer { keepAlive.invalidate() }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
-    defer { window.orderOut(nil); backing.close() }
+    defer {
+        window.orderOut(nil); backing.close()
+        if NSApp.isActive { previousApp?.activate(options: []) }
+    }
 
     func capture(_ name: String) async throws {
         window.displayIfNeeded()
-        try await Task.sleep(for: .milliseconds(750))
+        // Swift Testing drives the main actor but not NSApplication.run().
+        // WindowServer delivers key/activation changes through the event queue.
+        let key = window.childWindows?.last(where: { $0.isVisible && $0.canBecomeKey }) ?? window
+        func requireKey() throws {
+            try #require(NSApp.isActive && NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid(),
+                         "Bend must be the foreground application for \(name)")
+            try #require(key.isKeyWindow, "Expected the Bend window or its current popup to be key for \(name)")
+        }
+        key.makeKeyAndOrderFront(nil)
+        for _ in 0..<32 {
+            while let event = NSApp.nextEvent(matching: .appKitDefined, until: .distantPast, inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try requireKey()
         let contents = try await SCShareableContent.currentProcess
         let target = try #require(contents.windows.first { $0.windowID == window.windowNumber })
         let config = SCStreamConfiguration()
-        config.width = Int(frame.width) * 2; config.height = Int(frame.height) * 2
-        config.showsCursor = false; config.ignoreShadowsSingleWindow = true
+        let margin: CGFloat = name == "wallpaper" ? 8 : 0
+        config.width = Int(frame.width + margin * 2) * 2; config.height = Int(frame.height + margin * 2) * 2
+        config.showsCursor = false
         config.includeChildWindows = true
         let display = try #require(contents.displays.first { $0.frame.contains(target.frame) })
         let ids = [backing.windowNumber, window.windowNumber] + (window.childWindows ?? []).map(\.windowNumber)
         let filter = SCContentFilter(display: display, including: contents.windows.filter { ids.contains(Int($0.windowID)) })
-        config.sourceRect = target.frame.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+        config.sourceRect = target.frame.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY).insetBy(dx: -margin, dy: -margin)
         let cg = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        let image = NSBitmapImageRep(cgImage: cg)
+        try requireKey()
+        if margin > 0 {
+            let shadow = NSBitmapImageRep(cgImage: cg)
+            try #require(shadow.representation(using: .png, properties: [:])).write(to: output.appendingPathComponent("active-frame.png"))
+        }
+        let image = NSBitmapImageRep(cgImage: try #require(cg.cropping(to: CGRect(x: margin*2, y: margin*2,
+            width: frame.width*2, height: frame.height*2))))
         try #require(image.representation(using: .png, properties: [:])).write(to: output.appendingPathComponent("window-\(name).png"))
     }
     try await capture("start")

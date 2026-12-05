@@ -204,15 +204,6 @@ svg {
   background-size: cover;
   background-repeat: no-repeat;
 }
-.lens-edge {
-  position: absolute;
-  pointer-events: none;
-}
-@media (prefers-reduced-transparency: reduce) {
-  .lens-edge {
-    display: none;
-  }
-}
 .demo-access,
 .chapter-nav {
   flex-wrap: wrap;

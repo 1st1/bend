@@ -16,8 +16,14 @@ export default class Gallery {
     if (!rows.length) return;
     rows.sort(
       (a, b) =>
-        Number(b.endsWith("-packaged")) - Number(a.endsWith("-packaged")) ||
+        Number(b.endsWith("-wallpaper")) - Number(a.endsWith("-wallpaper")) ||
         a.localeCompare(b),
+    );
+    const target = JSON.parse(
+      fs.readFileSync(
+        new URL("../tests/native/platform.json", import.meta.url),
+        "utf8",
+      ),
     );
     const original = new URL(
       "../tests/captures/packaged-desktop.png",
@@ -26,7 +32,7 @@ export default class Gallery {
     fs.copyFileSync(original, path.join(dir, "packaged-desktop.png"));
     fs.writeFileSync(
       path.join(dir, "comparison.html"),
-      `<!doctype html><html lang="en"><meta charset="utf-8"><title>Bend · visual comparison</title><style>body{background:#18191a;color:#eee;font:15px system-ui;margin:24px}article{display:flex;gap:12px}figure{margin:0;flex:1;min-width:0}img{display:block;width:100%;height:auto}figcaption{margin:6px 0 16px;color:#aaa}</style><h1>Bend window comparison</h1><p><a style="color:#88bfff" href="packaged-desktop.png">Open the original packaged Bend desktop screenshot (2×)</a></p><p>Captured at the same window size. Click an image for the original pixels. The difference image amplifies RGB error fourfold.</p>${rows
+      `<!doctype html><html lang="en"><meta charset="utf-8"><title>Bend · visual comparison</title><style>body{background:#18191a;color:#eee;font:15px system-ui;margin:24px}article{display:flex;gap:12px}figure{margin:0;flex:1;min-width:0}img{display:block;width:100%;height:auto}figcaption{margin:6px 0 16px;color:#aaa}</style><h1>Bend window comparison</h1><p><a style="color:#88bfff" href="packaged-desktop.png">Historical reference: packaged Bend on macOS 26.6.2 (2×)</a></p><p>Native target: macOS ${target.macOS} (${target.build}), captured on the host Mac at the same window size. Click an image for the original pixels. The difference image amplifies RGB error fourfold.</p>${rows
         .map(
           (d) =>
             `<h2 id="${d.split("-").at(-1)}">${d.split("-").at(-1)}</h2><article>${[

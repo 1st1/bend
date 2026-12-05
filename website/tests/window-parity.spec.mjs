@@ -15,7 +15,6 @@ const scenes = [
   "reading",
   "wallpaper",
   "opaque",
-  "packaged",
   "player",
 ];
 test("scrolling page colors pass beneath the stationary glass toolbar", async ({
@@ -55,7 +54,9 @@ for (const scene of scenes)
       content: `.stage{background:rgb(82,92,99)}.stage-grain{display:none}.browser{width:1000px;height:620px}`,
     });
     const win = page.locator(".browser");
+    await page.bringToFront();
     await win.scrollIntoViewIfNeeded();
+    await win.focus();
     const select = (title) =>
       page.locator(".tab-select").filter({ hasText: title }).click();
     if (scene === "split") {
@@ -79,12 +80,8 @@ for (const scene of scenes)
         .click();
       await page.getByLabel("Filter commands").fill("Split");
     }
-    const photo = ["wallpaper", "opaque", "packaged"].includes(scene);
-    if (
-      scene === "reading" ||
-      scene === "recent" ||
-      ["wallpaper", "packaged"].includes(scene)
-    ) {
+    const photo = ["wallpaper", "opaque"].includes(scene);
+    if (scene === "reading" || scene === "recent" || scene === "wallpaper") {
       await select("Reading list");
       await expect(
         page.frameLocator(".sample-webview").getByRole("heading"),
@@ -116,34 +113,11 @@ for (const scene of scenes)
       await page.addStyleTag({
         content: `.stage{width:1120px;height:740px;padding:60px}.stage-grain{display:block}`,
       });
-      if (scene !== "opaque")
-        await expect
-          .poll(() =>
-            page
-              .locator(".lens-edge")
-              .first()
-              .evaluate((el) => el.width),
-          )
-          .toBe(1000);
     }
-    let expected;
-    if (scene === "packaged") {
-      // Unmodified 2048×1536 Retina desktop from the running Bend Debug.app.
-      // WindowServer reported (8,90,1000,620) in top-left point coordinates.
-      const screen = PNG.sync.read(
-        fs.readFileSync(
-          new URL("./captures/packaged-desktop.png", import.meta.url),
-        ),
-      );
-      const window = new PNG({ width: 2000, height: 1240 });
-      PNG.bitblt(screen, window, 16, 180, 2000, 1240, 0, 0);
-      expected = PNG.sync.write(window);
-      await page.locator(".tab-select").filter({ hasText: "New tab" }).hover();
-      await expect(page.locator(".tabrow:hover .tab-close")).toBeVisible();
-    } else
-      expected = fs.readFileSync(
-        new URL(`./native/window-${scene}.png`, import.meta.url),
-      );
+    const expected = fs.readFileSync(
+      new URL(`./native/window-${scene}.png`, import.meta.url),
+    );
+    await expect(win).toHaveAttribute("data-key", "true");
     const actual = await win.screenshot({ animations: "disabled" });
     const n = PNG.sync.read(expected),
       w = PNG.sync.read(actual);
@@ -182,7 +156,6 @@ for (const scene of scenes)
       body: box(256, 48, 738, 565),
     };
     if (photo) {
-      if (scene === "packaged") regions.hoveredTab = box(10, 120, 236, 34);
       regions.tabs = box(10, 119, 236, 117);
       regions.selectedTab = box(10, scene === "opaque" ? 120 : 161, 236, 34);
     }

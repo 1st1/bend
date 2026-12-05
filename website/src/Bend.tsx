@@ -44,7 +44,8 @@ import {
 } from "./Chrome";
 import { PageContent } from "./Pages";
 import { Player, useFilm } from "./Player";
-import { ControlLens, WindowLens } from "./WindowLens";
+import { ControlLens, WindowLens, wallpaper } from "./WindowLens";
+import { WindowFrame } from "./WindowFrame";
 export const chapters: {
   id: Chapter;
   title: string;
@@ -67,7 +68,7 @@ export const chapters: {
     id: "chat",
     title: "Ask in context",
     caption: "Tab chat",
-    hint: "Ask the demo assistant about the open panes. Click a source to return to it.",
+    hint: "The demo uses local sample replies about the open panes. Click a source to return to it.",
   },
   {
     id: "media",
@@ -97,6 +98,25 @@ export default function Bend() {
     [draft, setDraft] = useState("");
   const [providerInfo, setProviderInfo] = useState(false);
   const [opaque, setOpaque] = useState(false);
+  const [windowKey, setWindowKey] = useState(() => document.hasFocus());
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() =>
+        setWindowKey(document.hasFocus() && !document.hidden),
+      );
+    };
+    window.addEventListener("focus", update);
+    window.addEventListener("blur", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("focus", update);
+      window.removeEventListener("blur", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
   const shell = useRef<HTMLDivElement>(null),
     held = useRef(false),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
@@ -424,206 +444,221 @@ export default function Bend() {
         </span>
       </div>
       <div className="stage">
-        <WindowLens opaque={opaque} />
         <div
-          className={`browser${opaque ? " opaque" : ""}`}
-          ref={shell}
-          role="region"
-          aria-label="Bend demo window"
-          tabIndex={0}
-          onPointerDown={(e) => {
-            if (
-              !shell.current?.contains(document.activeElement) &&
-              !(e.target as Element).closest("button,input,textarea,a")
-            )
-              shell.current?.focus({ preventScroll: true });
-          }}
-          style={
-            {
-              "--sidebar-width": `${s.sidebarWidth}px`,
-              "--chat-width": `${s.chatWidth}px`,
-            } as React.CSSProperties
-          }
-        >
-          <ControlLens />
-          {sidebarVisible && (
-            <>
-              <Sidebar s={s} send={send} small={small} select={showTab}>
-                {s.player && (
-                  <Player
-                    s={s}
-                    send={send}
-                    movie={movie}
-                    reveal={() => {
-                      if (s.inline) dispatch({ type: "inline" });
-                      dispatch({ type: "openFavorite", url: film.url });
-                    }}
-                  />
-                )}
-              </Sidebar>
-              <ResizeStrip
-                label="Resize sidebar"
-                change={(delta) =>
-                  dispatch({
-                    type: "width",
-                    side: "sidebar",
-                    width: s.sidebarWidth + delta,
-                  })
-                }
-              />
-            </>
-          )}
-          <main className="canvas" aria-label="Browsing panes">
-            {!sidebarVisible && (
-              <div className="reveal-bar">
-                <IconButton
-                  name="Show sidebar"
-                  onClick={() => send({ type: "sidebar" })}
-                >
-                  <PanelLeft />
-                </IconButton>
-                <span>Bend</span>
-              </div>
-            )}
-            <div className="canvas-scroll">
-              <SplitTree
-                tree={zoomed ? p : t.tree}
-                resize={resize}
-                render={(pane) => (
-                  <Pane
-                    pane={pane}
-                    active={pane.id === p.id}
-                    only={leaves(t.tree).length === 1}
-                    zoomed={zoomed}
-                    toggleZoom={() => setZoom(zoomed ? null : pane.id)}
-                    s={s}
-                    send={send}
-                    openAddress={() => open("address")}
-                  >
-                    <PageContent
-                      doc={documentFor(urlOf(pane))}
-                      go={(u) => {
-                        dispatch({ type: "focus", id: pane.id });
-                        dispatch({ type: "navigate", url: u });
-                      }}
+          className="stage-grain"
+          style={{ backgroundImage: `url("${wallpaper}")` }}
+          aria-hidden="true"
+        />
+        <div className="window-seat">
+          <div
+            className={`browser${opaque ? " opaque" : ""}`}
+            data-key={windowKey}
+            ref={shell}
+            role="region"
+            aria-label="Bend demo window"
+            tabIndex={0}
+            onPointerDown={(e) => {
+              if (
+                !shell.current?.contains(document.activeElement) &&
+                !(e.target as Element).closest("button,input,textarea,a")
+              )
+                shell.current?.focus({ preventScroll: true });
+            }}
+            style={
+              {
+                "--sidebar-width": `${s.sidebarWidth}px`,
+                "--chat-width": `${s.chatWidth}px`,
+              } as React.CSSProperties
+            }
+          >
+            <WindowLens opaque={opaque} />
+            <ControlLens />
+            <WindowFrame />
+            {sidebarVisible && (
+              <>
+                <Sidebar s={s} send={send} small={small} select={showTab}>
+                  {s.player && (
+                    <Player
+                      s={s}
+                      send={send}
                       movie={movie}
-                      mediaVisible={
-                        s.player &&
-                        pane.id ===
-                          leaves(t.tree).find((v) => urlOf(v) === film.url)?.id
-                      }
-                      borrowed={s.inline}
-                      play={showMovie}
-                      restore={() => dispatch({ type: "inline" })}
-                      history={s.visited}
+                      reveal={() => {
+                        if (s.inline) dispatch({ type: "inline" });
+                        dispatch({ type: "openFavorite", url: film.url });
+                      }}
                     />
-                  </Pane>
-                )}
-              />
-            </div>
-          </main>
-          {t.chat && (
-            <>
-              <ResizeStrip
-                label="Resize chat"
-                change={(delta) =>
-                  dispatch({
-                    type: "width",
-                    side: "chat",
-                    width: s.chatWidth - delta,
-                  })
-                }
-              />
-              <aside className="chat" aria-label="Tab chat">
-                <header>
-                  <button
-                    disabled={!t.messages.length}
-                    onClick={() => send({ type: "clearChat" })}
+                  )}
+                </Sidebar>
+                <ResizeStrip
+                  label="Resize sidebar"
+                  change={(delta) =>
+                    dispatch({
+                      type: "width",
+                      side: "sidebar",
+                      width: s.sidebarWidth + delta,
+                    })
+                  }
+                />
+              </>
+            )}
+            <main className="canvas" aria-label="Browsing panes">
+              {!sidebarVisible && (
+                <div className="reveal-bar">
+                  <IconButton
+                    name="Show sidebar"
+                    onClick={() => send({ type: "sidebar" })}
                   >
-                    <SquarePen size={13} /> Clear chat
-                  </button>
-                  <button
-                    aria-label="Close chat"
-                    onClick={() => send({ type: "chat" })}
-                  >
-                    <X size={14} /> Close chat
-                  </button>
-                </header>
-                <div className="transcript" ref={lastMessage}>
-                  {t.messages.map((m, i) => (
-                    <div className={"bubble " + m.role} key={i}>
-                      {m.text}
-                      {m.url && (
-                        <button
-                          onClick={() => {
-                            const target = leaves(t.tree).find(
-                              (x) => urlOf(x) === m.url,
-                            );
-                            if (target) send({ type: "focus", id: target.id });
-                            else send({ type: "navigate", url: m.url! });
-                          }}
-                        >
-                          <Globe size={11} />
-                          {documentFor(m.url).title} ↗
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                    <PanelLeft />
+                  </IconButton>
+                  <span>Bend</span>
                 </div>
-                <form
-                  className="composer"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    ask(draft);
-                  }}
-                >
-                  <textarea
-                    aria-label="Chat message"
-                    placeholder="Ask about this tab…"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        ask(draft);
-                      }
-                    }}
-                  />
-                  <small>Local demo · Sample replies</small>
-                  <div>
-                    <button
-                      type="button"
-                      className="provider-info"
-                      aria-expanded={providerInfo}
-                      onClick={() => setProviderInfo(!providerInfo)}
+              )}
+              <div className="canvas-scroll">
+                <SplitTree
+                  tree={zoomed ? p : t.tree}
+                  resize={resize}
+                  render={(pane) => (
+                    <Pane
+                      pane={pane}
+                      active={pane.id === p.id}
+                      only={leaves(t.tree).length === 1}
+                      zoomed={zoomed}
+                      toggleZoom={() => setZoom(zoomed ? null : pane.id)}
+                      s={s}
+                      send={send}
+                      openAddress={() => open("address")}
                     >
-                      Configure an AI provider
+                      <PageContent
+                        doc={documentFor(urlOf(pane))}
+                        go={(u) => {
+                          dispatch({ type: "focus", id: pane.id });
+                          dispatch({ type: "navigate", url: u });
+                        }}
+                        movie={movie}
+                        mediaVisible={
+                          s.player &&
+                          pane.id ===
+                            leaves(t.tree).find((v) => urlOf(v) === film.url)
+                              ?.id
+                        }
+                        borrowed={s.inline}
+                        play={showMovie}
+                        restore={() => dispatch({ type: "inline" })}
+                        history={s.visited}
+                      />
+                    </Pane>
+                  )}
+                />
+              </div>
+            </main>
+            {t.chat && (
+              <>
+                <ResizeStrip
+                  label="Resize chat"
+                  change={(delta) =>
+                    dispatch({
+                      type: "width",
+                      side: "chat",
+                      width: s.chatWidth - delta,
+                    })
+                  }
+                />
+                <aside className="chat" aria-label="Tab chat">
+                  <header>
+                    <button
+                      disabled={!t.messages.length}
+                      onClick={() => send({ type: "clearChat" })}
+                    >
+                      <SquarePen size={13} /> Clear chat
                     </button>
-                    {providerInfo && (
-                      <aside role="status" className="provider-help">
-                        The tour uses local sample replies. In the Mac app, open
-                        Settings → AI to choose your provider.
-                      </aside>
-                    )}
-                    <button aria-label="Send message" disabled={!draft.trim()}>
-                      <ArrowUp size={12} /> Send
+                    <button
+                      aria-label="Close chat"
+                      onClick={() => send({ type: "chat" })}
+                    >
+                      <X size={14} /> Close chat
                     </button>
+                  </header>
+                  <div className="transcript" ref={lastMessage}>
+                    {t.messages.map((m, i) => (
+                      <div className={"bubble " + m.role} key={i}>
+                        {m.text}
+                        {m.url && (
+                          <button
+                            onClick={() => {
+                              const target = leaves(t.tree).find(
+                                (x) => urlOf(x) === m.url,
+                              );
+                              if (target)
+                                send({ type: "focus", id: target.id });
+                              else send({ type: "navigate", url: m.url! });
+                            }}
+                          >
+                            <Globe size={11} />
+                            {documentFor(m.url).title} ↗
+                          </button>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                </form>
-              </aside>
-            </>
-          )}
-          {mode && (
-            <Palette
-              type={mode}
-              query={q}
-              setQuery={setQ}
-              index={index}
-              setIndex={setRow}
-              items={items}
-              close={close}
-            />
-          )}
+                  <form
+                    className="composer"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      ask(draft);
+                    }}
+                  >
+                    <textarea
+                      aria-label="Chat message"
+                      aria-description="Local demo with sample replies"
+                      placeholder="Ask about this tab…"
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          ask(draft);
+                        }
+                      }}
+                    />
+
+                    <div>
+                      <button
+                        type="button"
+                        className="provider-info"
+                        aria-expanded={providerInfo}
+                        onClick={() => setProviderInfo(!providerInfo)}
+                      >
+                        Configure an AI provider
+                      </button>
+                      {providerInfo && (
+                        <aside role="status" className="provider-help">
+                          The tour uses local sample replies. In the Mac app,
+                          open Settings → AI to choose your provider.
+                        </aside>
+                      )}
+                      <button
+                        aria-label="Send message"
+                        disabled={!draft.trim()}
+                      >
+                        <ArrowUp size={12} /> Send
+                      </button>
+                    </div>
+                  </form>
+                </aside>
+              </>
+            )}
+            {mode && (
+              <Palette
+                type={mode}
+                query={q}
+                setQuery={setQ}
+                index={index}
+                setIndex={setRow}
+                items={items}
+                close={close}
+              />
+            )}
+          </div>
         </div>
       </div>
       <div className="demo-access" aria-label="Demo shortcuts">
