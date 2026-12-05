@@ -48,8 +48,23 @@ class BrowseWindow: NSWindow {
     /// AppKit offers key equivalents to the window's views first, and focused
     /// web content claims them for the page, so Control-Tab is taken here.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if handleRecentTabKey(event) { return true }
+        if handlePinnedCloseKey(event) || handleRecentTabKey(event) { return true }
         return super.performKeyEquivalent(with: event)
+    }
+
+    // Disabled menu items don't dispatch their shortcuts. Acknowledge only
+    // the protected target here; leave normal closes to the responder chain.
+    func handlePinnedCloseKey(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, let store = browserStore, store.selectedTab.isPinned,
+              let key = event.characters(byApplyingModifiers: []) else { return false }
+        let binding = CommandBinding(key, event.modifierFlags)
+        let tab = store.selectedTab
+        if binding == CommandBinding("w", .command), store.isPanePinned(tab.focusedPane) {
+            store.blockedPinClose.send((tab.id, tab.focusedPane))
+        } else if binding == shortcuts?.binding(for: "close") {
+            store.blockedPinClose.send((tab.id, nil))
+        } else { return false }
+        return true
     }
 
     override func sendEvent(_ event: NSEvent) {

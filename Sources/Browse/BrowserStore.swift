@@ -14,6 +14,7 @@ final class BrowserStore: ObservableObject {
     // persistence here; extension synchronization requires the completed layout.
     @Published var openChats: Set<UUID> = [] { didSet { if !windowStopped { scheduleSessionSave() } } }
     let tabReorderPreview = TabReorderPreview()
+    let blockedPinClose = PassthroughSubject<(tab: UUID, pane: UUID?), Never>()
     let tabPreviews: TabPreviewCache
     let previewHover = TabPreviewHoverSession()
     weak var previewHost: MountedTabHost?
@@ -1116,7 +1117,8 @@ final class BrowserStore: ObservableObject {
     }
 
     func closeTab(_ id: UUID) {
-        guard session.workspaces.flatMap(\.tabs).first(where: { $0.id == id })?.isPinned == false else { return }
+        guard let tab = session.workspaces.flatMap(\.tabs).first(where: { $0.id == id }) else { return }
+        guard !tab.isPinned else { blockedPinClose.send((id, nil)); return }
         zoomedPanes[id] = nil
         if pendingAddressEntry?.tabID == id { pendingAddressEntry = nil }
         for wi in session.workspaces.indices {

@@ -277,7 +277,7 @@ struct SidebarTabRow: View {
                 }
             }
             if selected || hovered || tab.isPinned || isDragPreview {
-                PinCloseButton(pinned: tab.isPinned, tab: true,
+                PinCloseButton(pinned: tab.isPinned, tab: true, store: store, tabID: tab.id,
                                setPinned: { store.setTabPinned(tab.id, pinned: $0) },
                                close: { store.closeTab(tab.id) })
                     .opacity(hidesContent ? 0 : 1)
@@ -805,7 +805,8 @@ struct BrowserPane: View {
                         .help("Return to Pinned URL: \(address)")
                         .background(WindowDragArea(excluded: true, identifier: "pinnedReturnControl"))
                     }
-                    PinCloseButton(pinned: pinned, setPinned: { store.setPanePinned(pageID, pinned: $0) },
+                    PinCloseButton(pinned: pinned, store: store, tabID: tab.id, paneID: pageID,
+                                   setPinned: { store.setPanePinned(pageID, pinned: $0) },
                                    close: { store.closePane(pageID) })
                         .opacity(pinned || focused || paneHovered ? 1 : 0)
                         .allowsHitTesting(pinned || focused || paneHovered)
