@@ -1,7 +1,7 @@
 import "./app.css";
 import { ResizeStrip } from "../macos/ResizeStrip";
 import { useWindowFocus } from "../macos/useWindowFocus";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   ArrowUp,
   SquarePen,
@@ -24,6 +24,7 @@ import { atlas, docs, documentFor, film } from "./catalog";
 import {
   activeTab,
   favoriteTarget,
+  sidebarTabs,
   focused,
   initial,
   leaves,
@@ -87,7 +88,8 @@ export default function Bend({
 }) {
   const replay = useRef<TabDragSurface | null>(null);
   const [chapter, setChapter] = useState<Chapter>("workspace");
-  const [s, dispatch] = useReducer(reducer, "workspace", initial);
+  const [s, reduce] = useReducer(reducer, "workspace", initial);
+  const dispatch = useCallback((action:Action)=>reduce({...action,at:Date.now()/1000}),[]);
   const [mode, setMode] = useState<Mode>(null),
     [q, setQ] = useState(""),
     [index, setIndex] = useState<number | null>(null),
@@ -214,8 +216,7 @@ export default function Bend({
     close();
   };
   const recentTabs = recent(s);
-  const tabRows = s.tabs.filter(tab => !leaves(tab.tree).some(pane => Object.values(s.favoritePanes).includes(pane.id)));
-  const tabBindings = tabActions(t, tabRows, s, send);
+  const tabBindings = tabActions(t, sidebarTabs(s), s, send);
   const commandRuns: Record<string, (() => void) | undefined> = Object.fromEntries(tabBindings.map(item => [item.id,item.run]));
   Object.assign(commandRuns, {
     chat: () => { if (!t.chat) send({type:"chat"}); },
@@ -245,11 +246,11 @@ export default function Bend({
   commands.push({id:"recent",title:"Recent Tabs",detail:"Switch in most-recently-used order",icon:<Layers/>,run:()=>open("recent")},
     {id:"film",title:"Open Screening Room",detail:"Play the demo film in the mini-player",icon:<ArrowUpRight/>,run:run({type:"openFavorite",url:film.url})});
   if (leaves(t.tree).length > 1) commands.push({id:"detach",title:"Move Pane to New Tab",detail:"Separate the focused pane",icon:<ExternalLink/>,run:run({type:"detach",id:p.id})});
-  const address = mode === "address" ? addressModel(q,
-    Array.from(new Set([...s.visited,...docs.map(d=>d.url)]), u => documentFor(u)), allowAutofill) : null;
+  const address = useMemo(()=>mode === "address" ? addressModel(q,s.history,allowAutofill,Date.now()/1000,docs) : null,
+    [mode,q,s.history,allowAutofill]);
   const addressItems: Item[] = (address?.rows ?? []).map((row,i)=>({
     id:row.kind === "action" ? "entered" : `${row.kind}:${i}:${row.url}`, title:row.title, detail:row.detail,
-    icon:row.kind === "history" ? <Globe/> : <Search/>, run:run({type:"navigate",url:row.url}),
+    icon:row.kind === "history" ? <Globe/> : <Search/>, run:run({type:"navigate",url:row.url,chosenQuery:row.kind==="history" ? q : undefined}),
   }));
   const items: Item[] =
     mode === "recent"
@@ -442,7 +443,7 @@ export default function Bend({
                   borrowed={s.inline}
                   play={showMovie}
                   restore={() => dispatch({ type: "inline" })}
-                  history={s.visited}
+                  history={s.history}
                 />
               </Pane>
             )}

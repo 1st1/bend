@@ -1,6 +1,8 @@
 import * as policy from "./generated/address-policy";
 import native from "./generated/actions.json";
-import { addressScore } from "./searchMatch";
+import { addressScore, foldText } from "./searchMatch";
+import { historyRecords, type History } from "./history";
+import { adaptiveScores, compareRank, usageScore } from "./generated/history-policy";
 
 type Intent = {visit:boolean; direct:boolean; url:string};
 export type AddressRecord = {url:string; title:string};
@@ -52,9 +54,9 @@ export function classify(query:string): Intent|null {
   return parsed;
 }
 
-// The demo holds an ordered list of local visits, not a native history database.
-function hitsFor(records:AddressRecord[],query:string) {
-  const key=query.toLowerCase(), words=key.split(/\s+/u).filter(Boolean);
+export function rankedHits(history:History,query:string,now:number,seeds:AddressRecord[]=[]) {
+  const key=foldText(query).trim(), words=key.split(/\s+/u).filter(Boolean);
+  const records=historyRecords(history,seeds), boosts=adaptiveScores(history.choices,key,now);
   const hostQuery=display(key), prefixes=hostQuery.split('.');
   const domain=prefixes.length>=2 && /^\p{L}/u.test(prefixes.at(-1)!) &&
     prefixes.every(l=>/^[\p{L}\p{N}-]+$/u.test(l) && !l.startsWith('-') && !l.endsWith('-'));
@@ -70,7 +72,8 @@ function hitsFor(records:AddressRecord[],query:string) {
         domainFuzzy=true;
       }
     }
-    const literal=words.every(w=>(item.title+' '+full).toLowerCase().includes(w));
+    const haystack=foldText(item.title+' '+full);
+    const literal=words.every(w=>haystack.includes(w));
     const path=key.replace(/^https?:\/\//,'').split('/').filter(Boolean);
     const groups=address.split('/');
     // Path abbreviations are ordered: "github/jit" can match github.com/.../jit.
@@ -83,8 +86,9 @@ function hitsFor(records:AddressRecord[],query:string) {
     if(fuzzy===null) return [];
     const prefix=[address,alias,full].some(s=>s.startsWith(key));
     const tier=!key?0:isPathMatch?5:prefix?2:literal?1:0;
-    return [{...item,detail,kind:'history' as const,isFuzzyMatch:domainFuzzy || !literal,isPathMatch,tier,fuzzy}];
-  }).sort((a,b)=>b.tier-a.tier || b.fuzzy-a.fuzzy).slice(0,policy.historyLimit);
+    return [{...item,detail,kind:'history' as const,isFuzzyMatch:domainFuzzy || !literal,isPathMatch,tier,fuzzy,
+      usage:usageScore(item.dates,boosts.get(item.url) ?? 0,now),lastVisited:item.dates[0] ?? -Infinity}];
+  }).sort(compareRank).slice(0,policy.historyLimit);
 }
 function completionFor(query:string,url:string) {
   if(!policy.canComplete(query)) return null;
@@ -93,8 +97,8 @@ function completionFor(query:string,url:string) {
   const text=candidates.find(s=>s.length>query.length && s.toLowerCase().startsWith(query.toLowerCase()));
   return text ? query+text.slice(query.length) : null;
 }
-export function addressModel(typed:string, records:AddressRecord[], allowAutofill:boolean) {
-  const query=typed.trim(), intent=classify(query), hits=hitsFor(records,query);
+export function addressModel(typed:string, history:History, allowAutofill:boolean, now:number, seeds:AddressRecord[]=[]) {
+  const query=typed.trim(), intent=classify(query), hits=rankedHits(history,query,now,seeds);
   let rows:AddressRow[]=[...hits], selected:number=policy.initialSelection, completion:string|null=null;
   if(intent) {
     let promote=false;

@@ -4,6 +4,7 @@ import {
 } from "./generated/pane-ops";
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
 import native from "./generated/actions.json";
+import { clearSiteHistory, emptyHistory, recordChoice, recordVisit, type History } from "./history";
 export type Axis = "horizontal" | "vertical";
 export type Leaf = {
   id: string;
@@ -34,7 +35,7 @@ export type Workspace = {
   serial: number;
   inline: boolean;
   player: boolean;
-  visited: string[];
+  history: History;
 };
 export type Chapter = "workspace" | "panes" | "chat" | "media" | "keys";
 
@@ -75,6 +76,10 @@ export const focused = (t: Tab) =>
   leaves(t.tree).find((p) => p.id === t.focus)!;
 export const activeTab = (s: Workspace) =>
   s.tabs.find((t) => t.id === s.active)!;
+export function sidebarTabs(s:Workspace) {
+  const represented=new Set(s.favorites.map(url=>s.favoritePanes[url]));
+  return s.tabs.filter(t=>!leaves(t.tree).some(p=>represented.has(p.id)));
+}
 export function favoriteTarget(s: Workspace, url: string) {
   let fallback;
   for (const tab of s.tabs)
@@ -136,7 +141,7 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
     serial: 0,
     player: false,
     inline: false,
-    visited: [journal.url, library.url, film.url],
+    history: emptyHistory(),
   };
   if (chapter === "panes" || chapter === "chat")
     s = reducer(s, { type: "split", axis: "horizontal", url: atlas.url });
@@ -157,7 +162,8 @@ export type Action =
       type: "select" | "closeTab" | "focus" | "closePane" | "pin" | "pinPane";
       id: string;
     }
-  | { type: "new" | "navigate" | "openFavorite" | "clearSite"; url: string }
+  | { type: "new" | "openFavorite" | "clearSite"; url: string }
+  | { type:"navigate"; url:string; chosenQuery?:string }
   | { type: "favorite"; url: string; pane?: string; add?: boolean }
   | { type: "duplicate"; id: string }
   | { type: "separate"; ids: string[] }
@@ -191,7 +197,23 @@ export type Action =
       edge: "left" | "right" | "top" | "bottom";
     }
   | { type: "detach"; id: string; anchor?: string; after?: boolean };
-export function reducer(s: Workspace, a: Action): Workspace {
+export function reducer(s: Workspace, a: Action & {at?:number}): Workspace {
+  const next=reduceWorkspace(s,a);
+  // The view supplies the clock at dispatch, so replay and React's double invocation
+  // are deterministic. Selection, drag moves and chapter initialization aren't visits.
+  if(a.at===undefined || next===s) return next;
+  const page=focused(activeTab(next));
+  if(a.type==="navigate" || a.type==="split" || a.type==="new" ||
+     (a.type==="openFavorite" && next.tabs.length>s.tabs.length) ||
+     ((a.type==="back" || a.type==="forward") && page.cursor!==focused(activeTab(s)).cursor)) {
+    const url=urlOf(page);
+    const history=a.type==="navigate" && a.chosenQuery
+      ? recordChoice(s.history,url,a.chosenQuery,a.at) : s.history;
+    return {...next,history:recordVisit(history,url,paneTitle(url),a.at)};
+  }
+  return next;
+}
+function reduceWorkspace(s: Workspace, a: Action): Workspace {
   const t = activeTab(s),
     p = focused(t);
   const edit = (tab: Tab) => ({
@@ -261,14 +283,7 @@ export function reducer(s: Workspace, a: Action): Workspace {
       );
     }
     case "clearSite": {
-      const host = new URL(a.url).hostname;
-      return {
-        ...s,
-        visited: s.visited.filter((u) => {
-          const h = new URL(u).hostname;
-          return h !== host && !h.endsWith("." + host);
-        }),
-      };
+      return {...s,history:clearSiteHistory(s.history,a.url)};
     }
     case "pin": {
       const v = s.tabs.find((t) => t.id === a.id);
@@ -304,10 +319,7 @@ export function reducer(s: Workspace, a: Action): Workspace {
           cursor: p.cursor + 1,
         })),
       });
-      return {
-        ...next,
-        visited: [a.url, ...s.visited.filter((u) => u !== a.url)],
-      };
+      return next;
     }
     case "back":
     case "forward":

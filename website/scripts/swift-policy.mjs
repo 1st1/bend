@@ -114,3 +114,40 @@ ${variantCases.join('\n')}
   }
 }
 `);
+
+// Lower History.swift's score arithmetic and ordered comparisons, not a parallel
+// table of weights. All times at this boundary are seconds since the Unix epoch.
+const scoreExpr = s => expression(s).replace(/\b(max|min|pow)\(/g,'Math.$1(')
+  .replace(/now\.timeIntervalSince\(([^)]+)\)/g,'(now - $1)');
+const fields = take(history,/return Array\(ranked.sorted \{([\s\S]+?)\}.prefix/).trim().split(/\n\s*/).map(line=>{
+  const match=/^(?:if (\$0\.(?:score|suggestion)\.(\w+)) != (\$1\.(?:score|suggestion)\.\2) \{ return \1 ([<>]) \3 \}|return \$0\.(?:score|suggestion)\.(\w+) ([<>]) \$1\.(?:score|suggestion)\.\5)$/.exec(line);
+  assert(match,`Unsupported history ordering: ${line}`);
+  return [match[2]??match[5],match[4]??match[6]];
+});
+const mergeWindow=test(history,/if let first = visits.first, first.url == url,\s*([^\n]+?) \{/)
+  .replaceAll('date.timeIntervalSince(first.date)','elapsed').replace(', ',' && ');
+output('history-policy',`
+export type Choice = {url:string;query:string;weight:number;date:number};
+export type Rank = {url:string;tier:number;fuzzy:number;usage:number;lastVisited:number};
+export const visitLimit = ${take(history,/maximumVisits = ([\d_]+)/)};
+export const choiceLimit = ${take(history,/if choices.count > ([\d_]+)/)};
+export const combineVisit = (elapsed:number) => ${mergeWindow};
+export const nextWeight = (weight:number) => ${take(history,/choices\[index\].weight = (.+)/).replace('choices[index].weight','weight')};
+export const firstWeight = ${take(history,/choices.append\(HistoryChoice\([^\n]+weight: ([\d.]+)/)};
+export function adaptiveScores(choices:Choice[], query:string, now:number) {
+  const scores = new Map<string,number>();
+  if (query) for (const choice of choices) if (${test(history,/for choice in choices where ([^\n]+?) \{/)}) {
+    const score = ${scoreExpr(take(history,/for choice in choices where[^\n]+\n\s*let score = ([\s\S]+?)\s*adaptiveScores\[/))};
+    scores.set(choice.url,${scoreExpr(take(history,/adaptiveScores\[choice.url\] = (.+)/)).replace('adaptiveScores[choice.url]','scores.get(choice.url)')});
+  }
+  return scores;
+}
+export function usageScore(dates:number[],adaptive:number,now:number) {
+  const frecency = dates.reduce((sum,date)=>${scoreExpr(take(history,/let frecency = record.dates.reduce\(0.0\) \{ (.+?) \}/)).replace('$0','sum').replace('$1','date')},0);
+  return ${scoreExpr(take(history,/HistoryMatchScore\(tier: best.tier, fuzzy: best.fuzzy, usage: (.+)\)\)/))};
+}
+export function compareRank(a:Rank,b:Rank) {
+${fields.map(([k,op])=>`  if(a.${k} !== b.${k}) return a.${k} ${op} b.${k} ? -1 : 1;`).join('\n')}
+  return 0;
+}
+`);

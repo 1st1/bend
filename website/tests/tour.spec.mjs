@@ -734,6 +734,26 @@ test("chat replaces clipped panes with a reachable native recovery action", asyn
   ).toBeVisible();
 });
 
+test("repeated visits rank a host first until a history choice promotes its competitor", async ({page}) => {
+  const a="https://rank-a.example/", b="https://rank-b.example/";
+  for(const url of [a,b]) await page.route(url,route=>route.fulfill({contentType:"text/html",body:"Ranking fixture"}));
+  await page.goto("/");
+  const address=page.getByRole("button",{name:"Address",exact:true}), input=page.getByLabel("Address or search");
+  for(const [i,url] of [a,a,a,b].entries()) {
+    await page.clock.setFixedTime(new Date(1800000000000+i*60000));
+    await address.click(); await input.fill(url); await input.press("Enter");
+    await expect(input).not.toBeVisible();
+  }
+  await address.click(); await input.fill("rank");
+  await expect(page.getByRole("option",{selected:true})).toContainText("rank-a.example");
+  await page.getByRole("option").filter({hasText:"rank-b.example"}).click();
+  await address.click(); await input.fill("rank");
+  await expect(page.getByRole("option",{selected:true})).toContainText("rank-b.example");
+  // A longer, unlearned query still prefers A's three actual visits.
+  await input.fill("rank-");
+  await expect(page.getByRole("option",{selected:true})).toContainText("rank-a.example");
+});
+
 test("address Enter follows native selection and respects deletion of an inline completion", async ({page}) => {
   await page.goto("/");
   await page.getByRole("button",{name:"Address",exact:true}).click();

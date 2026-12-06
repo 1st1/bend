@@ -62,6 +62,8 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [[website/src/bend/address.ts#addressModel]] assembles history, direct-action and native-page rows using [generated address rules](../../website/src/bend/generated/address-policy.ts). [[website/src/bend/address.ts#classify]] applies the native delegated-domain and loopback rules to browser-parsed URLs. History uses the demo’s visits rather than the app’s persistent ranking data.
 
+[[website/src/bend/history.ts#recordVisit]] and [[website/src/bend/history.ts#recordChoice]] store timestamped session activity; sample documents have no invented visits. [[website/src/bend/address.ts#rankedHits]] combines browser-side match tiers with Swift-derived usage scores and tie breaks. The fixed-clock comparison checks which destination wins after revisits, selections and aging.
+
 [The address comparison](../../website/scripts/check-address.mjs) exercises the same queries and visits in both implementations, including default Enter and deletion-suppressed completion. [The policy generator](../../website/scripts/swift-policy.mjs) also reads sidebar drag constants, bulk-close membership and favorite capacity from native declarations.
 
 ## Native visual references

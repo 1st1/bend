@@ -2,6 +2,7 @@ import { ArrowUpRight, Mountain, Play, MapPin } from "lucide-react";
 import { atlas, docs, film, journal, library, type Doc } from "./catalog";
 import { Screen, type Film } from "./Player";
 import { StartPage } from "./StartPage";
+import { visitedURLs, type History } from "./history";
 import readingList from "./reading-list.html?raw";
 import chromeCSS from "./generated/chrome.css?raw";
 export function PageContent({
@@ -22,7 +23,7 @@ export function PageContent({
   borrowed: boolean;
   play: () => void;
   restore: () => void;
-  history: string[];
+  history: History;
   preview?: boolean;
 }) {
   if (doc.kind === "index")
@@ -108,7 +109,7 @@ export function PageContent({
         </p>
         <div className="bookmarks">
           {(doc.url === "bend://history"
-            ? history
+            ? visitedURLs(history)
             : docs.slice(0, 4).map((d) => d.url)
           ).map((u) => (
             <button key={u} onClick={() => go(u)}>

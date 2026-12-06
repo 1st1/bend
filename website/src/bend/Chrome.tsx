@@ -35,6 +35,7 @@ import { documentFor } from "./catalog";
 import {
   focused,
   favoriteTarget,
+  sidebarTabs,
   reorder,
   leaves,
   tabTitle,
@@ -691,13 +692,7 @@ export function Sidebar({
     url,
     target: favoriteTarget(s, url),
   }));
-  const rows = s.tabs.filter(
-    (t) =>
-      !targets.some(
-        ({ url, target }) =>
-          target?.tab.id === t.id && s.favoritePanes[url] === target.pane.id,
-      ),
-  );
+  const rows = sidebarTabs(s);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(
     null,
   );
@@ -887,7 +882,7 @@ export function Sidebar({
                     borrowed={false}
                     play={() => {}}
                     restore={() => {}}
-                    history={s.visited}
+                    history={s.history}
                   />
                   <small>{paneTitle(urlOf(p))}</small>
                 </div>

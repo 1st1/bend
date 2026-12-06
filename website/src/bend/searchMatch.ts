@@ -5,6 +5,7 @@ const words = (s: string) => s.trim().split(/\s+/u).filter(Boolean);
 export const fits = (query:string, text:string) => words(query).every(w=>text.toLowerCase().includes(w.toLowerCase()));
 const segmenter = new Intl.Segmenter("en", {granularity:"grapheme"});
 const normalize = (s:string) => s.normalize("NFD").toLowerCase().replace(/\p{M}/gu, "").replace(/ß/g,"ss").replace(/ς/g,"σ").normalize("NFC");
+export { normalize as foldText };
 const units = (s:string) => Array.from(segmenter.segment(s), p=>p.segment);
 function candidate(text:string) {
   const target:string[] = [], bonuses:number[] = [], spans:{start:number;end:number}[] = [];
