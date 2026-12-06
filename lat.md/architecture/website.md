@@ -74,6 +74,8 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [The mutation check](../../website/scripts/check-swiftui.mjs) renders a changed Swift view without editing React. [The native geometry comparison](../../website/scripts/compare-swiftui.mjs) measures the collapsed and expanded row and button frames in both a SwiftUI host and Chromium.
 
+[[website/src/bend/generated/BrowserChrome.tsx#BrowserShell]] arranges the sidebar, canvas and chat slots in native stack order. [[website/src/bend/generated/BrowserChrome.tsx#PaneTools]] reflects pane toolbar controls, conditions and action sequences. The surrounding window supplies the workspace state and retains panels during exit animation.
+
 ## Native visual references
 
 [WebsiteReferenceTests.swift](../../Tests/BrowseTests/WebsiteReferenceTests.swift) captures the real browser window and its popup children on a controlled backing, renders isolated controls, and exports pane geometry. The shipping app has no capture hooks or web-specific layout modes.

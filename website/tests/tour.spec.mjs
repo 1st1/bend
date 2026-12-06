@@ -719,6 +719,26 @@ test("pinning a tab pins every pane; each header can unpin its own pane", async 
   await expect(row.getByRole("button", { name: "Unpin tab" })).toHaveCount(0);
 });
 
+test("reflected pane toolbar returns a navigated pinned pane to its own address", async ({page}) => {
+  await page.goto("/");
+  const pane = page.locator(".canvas .pane");
+  const row = page.locator("[data-tab-id=field]");
+  await row.click({button:"right"});
+  await page.getByRole("menuitem", {name:"Pin tab",exact:true}).click();
+  const title = await pane.locator(".pane-name").getAttribute("aria-label");
+  const restore = pane.getByRole("button", {name:"Return to Pinned URL"});
+  await expect(restore).toHaveCount(0);
+  await page.getByRole("button",{name:"Address",exact:true}).click();
+  await page.getByLabel("Address or search").fill("What's New");
+  await page.keyboard.press("Enter");
+  await expect(pane.locator(".nativepage h2")).toHaveText("What’s New");
+  await expect(pane.getByRole("button",{name:/^Reload/})).toBeDisabled();
+  await restore.click();
+  await expect(pane.locator(".pane-name")).toHaveAttribute("aria-label",title);
+  await expect(restore).toHaveCount(0);
+  await expect(pane.getByRole("button",{name:/^Back/})).toBeEnabled();
+});
+
 test("the workspace suppresses browser menus, including inside its publication", async ({
   page,
 }) => {

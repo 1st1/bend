@@ -30,6 +30,10 @@ This first target supports the constructs used by `StartPage`: stacks, scroll an
 
 `npm run swiftui:check` checks drift and renders a scratch Swift edit to prove new children and spacing reach React. `npm run swiftui:compare` is an optional macOS check with Playwright Chromium installed: it compares row and button rectangles at three sizes/states against an offscreen `NSHostingView` with geometry observers. This measures layout, not pixel or animation parity.
 
+The same generation and drift commands cover [the live browser shell and pane toolbar](src/bend/generated/BrowserChrome.tsx). [Their compiler](scripts/swift-browser.mjs) projects slot order from `BrowserView.body` and controls from `BrowserPane.header`: labels, symbols, inclusion and disabled rules, and action sequences. A scratch mutation moves the native sidebar and changes the Forward button's label and enabled rule, then verifies the rendered HTML.
+
+The playground binds the shell to a left sidebar. Slot contents, the draggable title, permission and pin/close controls, responsive layout, glass and iframe lifecycle still use their browser implementations. A DOM page has no WebKit load controller; the toolbar uses its idle reload state. Native presentation modifiers on the projected tool groups are handled by existing chrome CSS, not translated by this compiler.
+
 ## Where to make a change
 
 **Menus and search:** `npm run chrome:generate` also exports the native tab menu, command palette, website permission choices and built-in addresses into `src/bend/generated/actions.json`. Change those definitions in Swift. Bind an action ID to a browser operation when the playground supports it; native-only commands remain visible and disabled. The playground adds a few navigation and showcase actions.

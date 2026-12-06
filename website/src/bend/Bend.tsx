@@ -1,4 +1,5 @@
 import "./app.css";
+import { BrowserShell } from "./generated/BrowserChrome";
 import { ResizeStrip } from "../macos/ResizeStrip";
 import { useWindowFocus } from "../macos/useWindowFocus";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -323,44 +324,11 @@ export default function Bend({
     dispatch({ type: "play" });
     movie.toggle();
   };
-  const surface = (
-    <MacWindow
-      shell={shell}
-      canDrag={(target) =>
-        !!target.closest(".sidebar,.pane-head") &&
-        !(
-          target.matches(".tablist") &&
-          target.scrollHeight > target.clientHeight
-        ) &&
-        !target.closest("button,.pane-tools,.lights,.player,[data-tab-slot]")
-      }
-      className={`bend-surface browser${opaque ? " opaque" : ""}`}
-      data-key={windowKey}
-      data-tab={t.id}
-      aria-label="Bend demo window"
-      style={
-        {
-          "--sidebar-width": `${s.sidebarWidth}px`,
-          "--chat-width": `${s.chatWidth}px`,
-        } as React.CSSProperties
-      }
-    >
-      {!sidebarVisible && !small && (
-        <div
-          className="sidebar-edge"
-          aria-hidden
-          onPointerLeave={dismissPeek}
-          onPointerEnter={(e) => {
-            if (e.pointerType === "mouse" && windowKey) {
-              cancelDismiss();
-              setPeek(true);
-            }
-          }}
-        />
-      )}
+  const sidebar = (visible: boolean) => (
+    <>
       <SlidingPanel
         side="sidebar"
-        mode={sidebarVisible ? "dock" : peek ? "float" : null}
+        mode={visible ? "dock" : peek ? "float" : null}
         context={chapter}
       >
         {(panelMode) => (
@@ -393,7 +361,7 @@ export default function Bend({
           </Sidebar>
         )}
       </SlidingPanel>
-      {sidebarVisible && (
+      {visible && (
         <ResizeStrip
           label="Resize sidebar"
           change={(delta) =>
@@ -405,56 +373,62 @@ export default function Bend({
           }
         />
       )}
-      <main className="canvas" aria-label="Browsing panes">
-        <PaneMotion
-          identity={`${chapter}/${t.id}/${zoomed}`}
-          topology={layoutShape(t.tree)}
-        >
-          <SplitTree
-            tree={zoomed ? p : t.tree}
-            resize={resize}
-            render={(pane) => (
-              <Pane
-                option={option}
-                hostsControls={
-                  !sidebarVisible &&
-                  (zoomed || pane.id === leaves(t.tree)[0].id)
+    </>
+  );
+  const canvas = (
+    <main className="canvas" aria-label="Browsing panes">
+      <PaneMotion
+        identity={`${chapter}/${t.id}/${zoomed}`}
+        topology={layoutShape(t.tree)}
+      >
+        <SplitTree
+          tree={zoomed ? p : t.tree}
+          resize={resize}
+          render={(pane) => (
+            <Pane
+              option={option}
+              hostsControls={
+                !sidebarVisible &&
+                (zoomed || pane.id === leaves(t.tree)[0].id)
+              }
+              pane={pane}
+              active={pane.id === p.id}
+              pageCount={leaves(t.tree).length}
+              zoomed={zoomed}
+              toggleZoom={() => setZoom(zoomed ? null : pane.id)}
+              send={send}
+              openAddress={() => open("address")}
+            >
+              <PageContent
+                doc={documentFor(urlOf(pane))}
+                go={(u) => {
+                  dispatch({ type: "focus", id: pane.id });
+                  dispatch({ type: "navigate", url: u });
+                }}
+                movie={movie}
+                mediaVisible={
+                  s.player &&
+                  pane.id ===
+                    leaves(t.tree).find((v) => urlOf(v) === film.url)?.id
                 }
-                pane={pane}
-                active={pane.id === p.id}
-                only={leaves(t.tree).length === 1}
-                zoomed={zoomed}
-                toggleZoom={() => setZoom(zoomed ? null : pane.id)}
-                send={send}
-                openAddress={() => open("address")}
-              >
-                <PageContent
-                  doc={documentFor(urlOf(pane))}
-                  go={(u) => {
-                    dispatch({ type: "focus", id: pane.id });
-                    dispatch({ type: "navigate", url: u });
-                  }}
-                  movie={movie}
-                  mediaVisible={
-                    s.player &&
-                    pane.id ===
-                      leaves(t.tree).find((v) => urlOf(v) === film.url)?.id
-                  }
-                  borrowed={s.inline}
-                  play={showMovie}
-                  restore={() => dispatch({ type: "inline" })}
-                  history={s.history}
-                />
-              </Pane>
-            )}
-          />
-          <PaneOverflow
-            tree={zoomed ? p : t.tree}
-            canSeparate={leaves(t.tree).length > 1}
-            separate={(ids) => send({ type: "separate", ids })}
-          />
-        </PaneMotion>
-      </main>
+                borrowed={s.inline}
+                play={showMovie}
+                restore={() => dispatch({ type: "inline" })}
+                history={s.history}
+              />
+            </Pane>
+          )}
+        />
+        <PaneOverflow
+          tree={zoomed ? p : t.tree}
+          canSeparate={leaves(t.tree).length > 1}
+          separate={(ids) => send({ type: "separate", ids })}
+        />
+      </PaneMotion>
+    </main>
+  );
+  const chat = (
+    <>
       {t.chat && (
         <ResizeStrip
           label="Resize chat"
@@ -554,6 +528,44 @@ export default function Bend({
           </aside>
         )}
       </SlidingPanel>
+    </>
+  );
+  const surface = (
+    <MacWindow
+      shell={shell}
+      canDrag={(target) =>
+        !!target.closest(".sidebar,.pane-head") &&
+        !(
+          target.matches(".tablist") &&
+          target.scrollHeight > target.clientHeight
+        ) &&
+        !target.closest("button,.pane-tools,.lights,.player,[data-tab-slot]")
+      }
+      className={`bend-surface browser${opaque ? " opaque" : ""}`}
+      data-key={windowKey}
+      data-tab={t.id}
+      aria-label="Bend demo window"
+      style={
+        {
+          "--sidebar-width": `${s.sidebarWidth}px`,
+          "--chat-width": `${s.chatWidth}px`,
+        } as React.CSSProperties
+      }
+    >
+      {!sidebarVisible && !small && (
+        <div
+          className="sidebar-edge"
+          aria-hidden
+          onPointerLeave={dismissPeek}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse" && windowKey) {
+              cancelDismiss();
+              setPeek(true);
+            }
+          }}
+        />
+      )}
+      <BrowserShell side="left" visible={sidebarVisible} sidebar={sidebar} canvas={canvas} chat={chat} />
       {mode && (
         <Palette
           type={mode}

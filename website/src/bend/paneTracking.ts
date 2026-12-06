@@ -189,7 +189,7 @@ export function trackPane(
       if (
         pane && edge &&
         pane.dataset.pane !== id &&
-        !shell.querySelector(".pane-tools [aria-label='Restore split layout']")
+        !shell.querySelector(".pane[data-zoomed]")
       ) {
         action = { type: "movePane", from: id, to: pane.dataset.pane!, edge };
         marker ??= document.createElement("div");

@@ -1,3 +1,4 @@
+import { PaneTools } from "./generated/BrowserChrome";
 import { useDrag } from "../macos/drag";
 import { revealRow } from "../macos/scrollList";
 import { SplitTree } from "./SplitTree";
@@ -9,17 +10,12 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
   Globe,
   Move,
   PanelLeft,
   LayoutGrid,
   Clock3,
   Sparkles,
-  Maximize2,
-  Minimize2,
-  RotateCw,
   Search,
   X,
 } from "lucide-react";
@@ -525,7 +521,7 @@ export function Pane({
   option,
   pane,
   active,
-  only,
+  pageCount,
   zoomed,
   toggleZoom,
   hostsControls,
@@ -536,7 +532,7 @@ export function Pane({
   pane: Leaf;
   option: boolean;
   active: boolean;
-  only: boolean;
+  pageCount: number;
   zoomed: boolean;
   toggleZoom: () => void;
   hostsControls: boolean;
@@ -548,7 +544,7 @@ export function Pane({
     title = paneTitle(d.url);
   const [reload, setReload] = useState(0);
   return (
-    <section data-continuous-corners=""
+    <section data-continuous-corners="" data-zoomed={zoomed || undefined}
       className={
         "pane " +
         (active ? "active " : "") +
@@ -599,59 +595,46 @@ export function Pane({
           </span>
           <span>{title}</span>
         </button>
-        <div className="pane-tools">
-          <IconButton
-            name="Back"
-            disabled={!pane.cursor}
-            onClick={() => send({ type: "back" })}
-          >
-            <ChevronLeft />
-          </IconButton>
-          <IconButton
-            name="Forward"
-            disabled={pane.cursor === pane.history.length - 1}
-            onClick={() => send({ type: "forward" })}
-          >
-            <ChevronRight />
-          </IconButton>
-          <IconButton
-            name="Reload page"
-            disabled={d.kind === "native"}
-            onClick={() => setReload((n) => n + 1)}
-          >
-            <RotateCw />
-          </IconButton>
-          <SiteMenu key={d.url} url={d.url} host={d.host} send={send} />
-          {!only && (
-            <IconButton
-              name={zoomed ? "Restore split layout" : "Maximize pane"}
-              onClick={toggleZoom}
+        <PaneTools back={pane.cursor > 0} forward={pane.cursor < pane.history.length - 1}
+          start={d.kind === "native"} loading={false} zoomed={zoomed} pageCount={pageCount}
+          returnAddress={pane.pinned && pane.pinnedURL !== d.url ? pane.pinnedURL : undefined}
+          act={action => {
+            switch (action) {
+              case "focus": return send({type: "focus", id: pane.id});
+              case "back": case "forward": return send({type: action});
+              case "reload": return setReload(n => n + 1);
+              case "zoom": return toggleZoom();
+              case "returnPinned":
+                if (pane.pinnedURL) { send({type: "focus", id: pane.id}); send({type: "navigate", url: pane.pinnedURL}); }
+                return;
+              case "stop": return; // Embedded documents expose no WebKit loading controller.
+            }
+          }}
+          permissions={<SiteMenu key={d.url} url={d.url} host={d.host} send={send} />}
+          pinClose={
+            <button
+              className="chrome-button pane-pin-close"
+              aria-label={
+                pane.pinned ? "Unpin pane" : option ? "Pin pane" : "Close pane"
+              }
+              title={
+                pane.pinned ? "Unpin pane" : "Close pane · Option-click to pin"
+              }
+              onClick={(e) =>
+                send({
+                  type: pane.pinned || e.altKey ? "pinPane" : "closePane",
+                  id: pane.id,
+                })
+              }
             >
-              {zoomed ? <Minimize2 /> : <Maximize2 />}
-            </IconButton>
-          )}
-          <button
-            className="chrome-button pane-pin-close"
-            aria-label={
-              pane.pinned ? "Unpin pane" : option ? "Pin pane" : "Close pane"
-            }
-            title={
-              pane.pinned ? "Unpin pane" : "Close pane · Option-click to pin"
-            }
-            onClick={(e) =>
-              send({
-                type: pane.pinned || e.altKey ? "pinPane" : "closePane",
-                id: pane.id,
-              })
-            }
-          >
-            {pane.pinned || option ? (
-              <PinGlyph filled={!!pane.pinned} />
-            ) : (
-              <X />
-            )}
-          </button>
-        </div>
+              {pane.pinned || option ? (
+                <PinGlyph filled={!!pane.pinned} />
+              ) : (
+                <X />
+              )}
+            </button>
+          }
+        />
       </header>
       <div className="page-body" key={reload}>
         {children}
