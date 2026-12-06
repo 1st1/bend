@@ -43,9 +43,6 @@ export function MacWindow({
         data-continuous-corners=""
         role="region"
         tabIndex={0}
-        onBlur={() => {
-          delete shell.current?.dataset.initialFocus;
-        }}
         onPointerDown={(e) => {
           if (
             !shell.current?.contains(document.activeElement) &&

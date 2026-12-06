@@ -22,7 +22,7 @@ The lifted row retains the grab offset and neighboring rows slide into preview s
 
 Tabs, panes, favorites, dividers and window nudges share [[website/src/macos/drag.ts#followPointer|one pointer tracker]]. It coalesces moves per frame, delivers the release position before committing, and cancels on Escape or lost capture. Each gesture owns its preview and drop rules.
 
-Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] temporarily suppresses selection inside page content too; pointer resizing hides the separator’s focus ring while keyboard resizing keeps it visible.
+Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] temporarily suppresses selection inside page content too. Playground controls accept keyboard focus without drawing focus outlines.
 
 [[website/src/bend/paneTracking.ts#trackPane]] previews a pane as a centered sidebar row, inserts at row boundaries, and joins at row centers. [[website/src/bend/PaneOverflow.tsx#PaneOverflow]] groups clipped panes and exposes the same separate-tabs recovery as [[lat.md/architecture/pane-layout#Layouts that do not fit]].
 

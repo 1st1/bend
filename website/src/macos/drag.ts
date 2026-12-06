@@ -120,20 +120,7 @@ export function useResizeDrag() {
   return (e: React.PointerEvent<HTMLElement>, options: Options) => {
     if (!e.isPrimary || e.button !== 0) return;
     e.preventDefault();
-    const handle = e.currentTarget;
-    // Programmatic focus can inherit :focus-visible from the previous keyboard
-    // target. Keep arrow-key resizing, without painting the ring after a drag.
-    if (!handle.hasAttribute("data-pointer-resize")) {
-      const listeners = new AbortController();
-      const restore = () => {
-        handle.removeAttribute("data-pointer-resize");
-        listeners.abort();
-      };
-      handle.dataset.pointerResize = "";
-      handle.addEventListener("blur", restore, { signal: listeners.signal });
-      handle.addEventListener("keydown", restore, { signal: listeners.signal });
-    }
-    handle.focus({ preventScroll: true });
+    e.currentTarget.focus({ preventScroll: true });
     const shell =
       e.currentTarget.closest<HTMLElement>("[data-macos-window]") ??
       e.currentTarget;

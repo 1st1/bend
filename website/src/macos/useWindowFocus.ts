@@ -28,7 +28,6 @@ export function useWindowFocus(shell: RefObject<HTMLElement | null>) {
         !document.activeElement?.contains(root)
       )
         return;
-      root.dataset.initialFocus = "";
       root.focus({ preventScroll: true });
     };
     focus();
