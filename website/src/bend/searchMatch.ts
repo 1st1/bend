@@ -1,7 +1,5 @@
 import { matchUnits, searchRules as rules } from "./generated/fuzzy";
 
-// Native destinations accept keyboard apostrophes (AddressSuggestions.lookupKey).
-export const fold = (s: string) => s.toLowerCase().replace(/[’']/g, "");
 const words = (s: string) => s.trim().split(/\s+/u).filter(Boolean);
 // The native command palette uses literal words, unlike history suggestions.
 export const fits = (query:string, text:string) => words(query).every(w=>text.toLowerCase().includes(w.toLowerCase()));

@@ -76,24 +76,3 @@ export function documentFor(url: string): Doc {
       "A live website embedded in this pane.",
   };
 }
-export function resolve(text: string): string {
-  const q = text.trim();
-  const doc = docs.find(
-    (d) => d.title.toLowerCase() === q.toLowerCase() || d.url === q,
-  );
-  if (doc) return doc.url;
-  try {
-    const explicit = /^https?:\/\//i.test(q);
-    const u = new URL(explicit ? q : `https://${q}`);
-    if (
-      ["https:", "http:"].includes(u.protocol) &&
-      (explicit || u.hostname.includes(".") || u.hostname === "localhost" || u.hostname.startsWith("[")) &&
-      !u.username &&
-      !u.password
-    )
-      return u.href;
-  } catch {
-    /* search */
-  }
-  return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
-}

@@ -71,7 +71,7 @@ test("keyboard showcases split, type the address and open it in the new pane", a
     await page.getByRole("button",{name:`Show ${label} shortcut`}).click();
     await expect(page.locator(".keycast kbd")).toHaveText(keys);
     const input = page.getByLabel("Address or search");
-    await expect(input).toHaveValue(/^atlas/);
+    await expect(input).toHaveValue(/^https:\/\/atlas/);
     await expect(page.locator(`.canvas .split.${axis} .pane.active .pane-name`)).toHaveText("ARidge survey");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
@@ -85,7 +85,7 @@ test("a live site navigates inside its pane and retains an external fallback", a
   }));
   await page.goto("/");
   await page.getByRole("button",{name:"Address",exact:true}).click();
-  await page.getByLabel("Address or search").fill(url.slice(8));
+  await page.getByLabel("Address or search").fill(url);
   await page.keyboard.press("Enter");
   const site = page.frameLocator(".live-site iframe");
   const link = site.getByRole("link",{name:"Next page"});
@@ -730,6 +730,30 @@ test("chat replaces clipped panes with a reachable native recovery action", asyn
   await expect(
     page.getByRole("heading", { name: /North traverse/ }),
   ).toBeVisible();
+});
+
+test("address Enter follows native selection and respects deletion of an inline completion", async ({page}) => {
+  await page.goto("/");
+  await page.getByRole("button",{name:"Address",exact:true}).click();
+  const input=page.getByLabel("Address or search");
+  await expect(page.getByRole("option",{selected:true})).toHaveCount(0);
+  await input.pressSequentially("at");
+  await expect(input).toHaveValue("atlas.example/ridge");
+  expect(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd))).toBe("las.example/ridge");
+  await input.press("Backspace");
+  await expect(input).toHaveValue("at");
+  await expect(page.getByRole("option",{selected:true})).toContainText("Search for");
+  await input.fill("localhost:8080");
+  await expect(page.getByRole("option",{selected:true})).toContainText("Visit localhost:8080");
+  await input.fill("atlas.example");
+  await expect(page.getByRole("option",{selected:true})).toContainText("Search for");
+  await input.fill("bend://unknown");
+  await input.press("Enter");
+  await expect(input).toBeVisible();
+  await input.fill("rsv");
+  await expect(page.getByRole("option",{selected:true})).toContainText("Ridge survey");
+  await input.press("Enter");
+  await expect(page.locator(".pane.active .pane-name")).toContainText("Ridge survey");
 });
 
 test("address and command rows emphasize matched text, not chrome selection", async ({

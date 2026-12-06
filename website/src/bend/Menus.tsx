@@ -1,3 +1,4 @@
+import { closeGroupIDs, closeMember, favoriteSchemes, favoriteCapacity } from "./generated/sidebar-policy";
 import { useState, useRef } from "react";
 import { ContextMenu, type Point } from "../macos/ContextMenu";
 import { SlidersHorizontal } from "lucide-react";
@@ -13,10 +14,13 @@ export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action
   const full = s.favorites.length >= native.favoriteLimit;
   const key = `${+pinned}${+!!saved}${+full}` as keyof typeof native.menus;
   const anchor = rows.indexOf(tab);
+  const site = URL.parse(url);
+  const canFavorite = site && favoriteSchemes.includes(site.protocol.slice(0,-1)) && !!site.host &&
+    !site.username && !site.password && favoriteCapacity(s.favorites.length,native.favoriteLimit,s.favorites.includes(url));
   const bindings: Record<string, (() => void) | undefined> = {
     newTab: () => send({type:"new",url:"bend://start"}),
     duplicate: () => send({type:"duplicate",id:tab.id}),
-    favorite: saved || (!url.startsWith("bend:") && (!full || s.favorites.includes(url)))
+    favorite: saved || canFavorite
       ? () => send({type:"favorite",url:saved ?? url,pane:pane.id,add:!saved}) : undefined,
     pinTab: () => send({type:"pin",id:tab.id}),
     close: pinned ? undefined : () => send({type:"closeTab",id:tab.id}),
@@ -24,9 +28,8 @@ export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action
       send({type:"select",id:tab.id}); send({type:"navigate",url:pane.pinnedURL!});
     } : undefined,
   };
-  for (const [id, include] of Object.entries({closeOtherTabs:(i:number)=>i!==anchor,
-    closeTabsAbove:(i:number)=>i<anchor, closeTabsBelow:(i:number)=>i>anchor})) {
-    const targets = rows.filter((t,i) => anchor >= 0 && include(i) && !tabPinned(t));
+  for (const id of closeGroupIDs) {
+    const targets = rows.filter((t,i) => closeMember(id,anchor,i,tabPinned(t)));
     if (targets.length) bindings[id] = () => {
       if (targets.some(t=>t.id===s.active)) send({type:"select",id:tab.id});
       targets.forEach(t=>send({type:"closeTab",id:t.id}));

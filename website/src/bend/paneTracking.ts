@@ -1,3 +1,4 @@
+import { paneThreshold, rowInset, insertionTolerance, paneHover } from "./generated/sidebar-policy";
 import { followPointer } from "../macos/drag";
 import { floatDragPreview } from "./tabTracking";
 import { hitEdge, paintPlacement } from "./dropPlacement";
@@ -82,7 +83,9 @@ export function trackPane(
       const slots = Array.from(
           sidebar.querySelectorAll<HTMLElement>("[data-tab-slot]"),
         ),
-        list = sidebar.querySelector(".tablist")!.getBoundingClientRect();
+        tablist = sidebar.querySelector(".tablist")!,
+        spacing = parseFloat(getComputedStyle(tablist).rowGap),
+        list = tablist.getBoundingClientRect();
       // Hit-test stationary slots, not their sliding children or the lifted
       // preview. An insertion gap must yield as soon as we enter a row center.
       const inList =
@@ -94,8 +97,8 @@ export function trackPane(
           return (
             x >= r.left &&
             x < r.right &&
-            y >= r.top + r.height * 0.2 &&
-            y < r.bottom - r.height * 0.2
+            y >= r.top + rowInset(r.height) &&
+            y < r.bottom - rowInset(r.height)
           );
         });
       if (!row) {
@@ -129,14 +132,14 @@ export function trackPane(
           if (
             x < r.left ||
             x > r.right ||
-            Math.abs(y - (after ? r.bottom : r.top)) > 7 + r.height * 0.2
+            Math.abs(y - (after ? r.bottom : r.top)) > insertionTolerance(r.height,spacing)
           )
             return false;
-          const top = r.top + (after ? r.height + 7 : 0);
+          const top = r.top + (after ? r.height + spacing : 0);
           insertion = {
             id: slot.dataset.tabSlot!,
             after,
-            top: top - 7,
+            top: top - spacing,
             bottom: top + r.height,
           };
           return true;
@@ -204,12 +207,12 @@ export function trackPane(
           timer = window.setTimeout(() => {
             borrow(null);
             send({ type: "select", id: hover });
-          }, 400);
+          }, paneHover);
       }
     }
   }
   followPointer(shell, e.nativeEvent, {
-    threshold: 5,
+    threshold: paneThreshold,
     onMove: update,
     onEnd: (_, canceled) => {
       finish();

@@ -56,6 +56,10 @@ Tab and pane drags use [[website/src/bend/generated/pane-ops.ts#edgeAt]] to choo
 
 [[website/src/bend/searchMatch.ts#addressScore]] uses the scoring loop generated from [FuzzyMatch.swift](../../Sources/BrowseCore/FuzzyMatch.swift). The browser adapter segments display text and maps matched positions back to highlighted spans. [The comparison](../../website/scripts/check-search.mjs) checks both scores and positions against compiled Swift.
 
+[[website/src/bend/address.ts#addressModel]] assembles history, direct-action and native-page rows using [generated address rules](../../website/src/bend/generated/address-policy.ts). [[website/src/bend/address.ts#classify]] applies the native delegated-domain and loopback rules to browser-parsed URLs. History uses the demo’s visits rather than the app’s persistent ranking data.
+
+[The address comparison](../../website/scripts/check-address.mjs) exercises the same queries and visits in both implementations, including default Enter and deletion-suppressed completion. [The policy generator](../../website/scripts/swift-policy.mjs) also reads sidebar drag constants, bulk-close membership and favorite capacity from native declarations.
+
 ## Native visual references
 
 [WebsiteReferenceTests.swift](../../Tests/BrowseTests/WebsiteReferenceTests.swift) captures the real browser window and its popup children on a controlled backing, renders isolated controls, and exports pane geometry. The shipping app has no capture hooks or web-specific layout modes.

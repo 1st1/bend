@@ -20,7 +20,7 @@ import {
   X,
   ChevronLeft, ChevronRight, Copy, Clock, Command, Settings, Printer, Hammer, Sparkles, RotateCw, Undo2,
 } from "lucide-react";
-import { atlas, docs, documentFor, film, resolve } from "./catalog";
+import { atlas, docs, documentFor, film } from "./catalog";
 import {
   activeTab,
   favoriteTarget,
@@ -46,7 +46,9 @@ import { layoutShape } from "./workspace";
 import { PaneOverflow } from "./PaneOverflow";
 import { tabActions } from "./Menus";
 import native from "./generated/actions.json";
-import { fits, fold, addressScore } from "./searchMatch";
+import { addressModel } from "./address";
+import { alternateCommand } from "./generated/sidebar-policy";
+import { fits } from "./searchMatch";
 import type { TabDragSurface } from "./tabTracking";
 import { MacWindow } from "../macos/MacWindow";
 // Map native symbol names to the icon set available in the browser.
@@ -88,7 +90,8 @@ export default function Bend({
   const [s, dispatch] = useReducer(reducer, "workspace", initial);
   const [mode, setMode] = useState<Mode>(null),
     [q, setQ] = useState(""),
-    [index, setIndex] = useState(0),
+    [index, setIndex] = useState<number | null>(null),
+    [allowAutofill, setAllowAutofill] = useState(false),
     [draft, setDraft] = useState("");
   const [providerInfo, setProviderInfo] = useState(false);
   const [option, setOption] = useState(false);
@@ -188,7 +191,7 @@ export default function Bend({
     close();
     setDrawer(false);
     setQ("");
-    setIndex(0);
+    setIndex(null);
     setMode(m);
   }
   function showTab(id: string) {
@@ -219,16 +222,16 @@ export default function Bend({
     sidebar: () => send({type:"sidebar"}),
     pinPane: () => send({type:"pinPane",id:p.id}),
     back: p.cursor > 0 ? () => send({type:"back"}) : undefined,
-    forward: p.cursor+1 < p.history.length ? () => send({type:"forward"}) : undefined,
+    forward: p.cursor+1 < p.history.length && url!=="bend://start" ? () => send({type:"forward"}) : undefined,
     changelog: () => send({type:"navigate",url:"bend://log"}),
     history: () => send({type:"navigate",url:"bend://history"}),
     "chat-history": () => send({type:"navigate",url:"bend://chats"}),
     copyPageURL: navigator.clipboard ? () => void navigator.clipboard.writeText(url).catch(()=>{}) : undefined,
   });
-  const variant: Record<string,boolean> = {close:tabPinned(t), pinTab:tabPinned(t), pinPane:!!p.pinned, favorite:!!favorite, sidebar:!s.sidebar};
+  const commandState = {tabPinned:tabPinned(t),panePinned:!!p.pinned,favorite:!!favorite,sidebarVisible:s.sidebar};
   const commands: Item[] = (mode === "commands" ? native.commands : []).map(row => {
     const perform = commandRuns[row.id], Icon = symbols[row.icon] ?? Command;
-    return {...row, ...(variant[row.id] ? native.variants[row.id as keyof typeof native.variants] : {}),
+    return {...row, ...(alternateCommand(row.id,commandState) ? native.variants[row.id as keyof typeof native.variants] : {}),
       icon: <Icon/>, disabled:!perform, run: () => { if (perform) { perform(); close(); } }};
   });
   // The playground also exposes these real main-menu actions through its palette.
@@ -242,39 +245,12 @@ export default function Bend({
   commands.push({id:"recent",title:"Recent Tabs",detail:"Switch in most-recently-used order",icon:<Layers/>,run:()=>open("recent")},
     {id:"film",title:"Open Screening Room",detail:"Play the demo film in the mini-player",icon:<ArrowUpRight/>,run:run({type:"openFavorite",url:film.url})});
   if (leaves(t.tree).length > 1) commands.push({id:"detach",title:"Move Pane to New Tab",detail:"Separate the focused pane",icon:<ExternalLink/>,run:run({type:"detach",id:p.id})});
-  const addressItems: Item[] = mode !== "address" ? [] : [
-    ...new Set([...s.visited, ...docs.map((d) => d.url)]),
-  ]
-    .map((u) => {
-      const d = documentFor(u);
-      return {
-        id: u,
-        title: d.title,
-        detail: u,
-        icon: u.startsWith("bend:") ? <Search /> : <Globe />,
-        run: run({ type: "navigate", url: u }),
-      };
-    })
-    .map(item => ({item,score:item.id.startsWith("bend:")
-      ? (q.trim().length >= 2 && (fold(item.title).includes(fold(q)) || item.id.startsWith(fold(q)) || item.id.slice("bend://".length).startsWith(fold(q))) ? Number.MAX_SAFE_INTEGER : null)
-      : addressScore(q,item.title,item.detail)}))
-    .filter(row => row.score !== null).sort((a,b)=>b.score!-a.score!).map(row=>row.item);
-  const matchedTitle = addressItems.some((i) => fold(i.title) === fold(q));
-  const actionURL = matchedTitle
-    ? `https://www.google.com/search?q=${encodeURIComponent(q.trim())}`
-    : resolve(q);
-  if (q.trim() && !addressItems.some((i) => i.id === actionURL))
-    addressItems.push({
-      id: "entered",
-      title: actionURL.includes("google.com/search?")
-        ? `Search for “${q}”`
-        : `Visit ${q}`,
-      detail: actionURL.includes("google.com/search?")
-        ? "Search with Google"
-        : "Open address",
-      icon: <Search />,
-      run: run({ type: "navigate", url: actionURL }),
-    });
+  const address = mode === "address" ? addressModel(q,
+    Array.from(new Set([...s.visited,...docs.map(d=>d.url)]), u => documentFor(u)), allowAutofill) : null;
+  const addressItems: Item[] = (address?.rows ?? []).map((row,i)=>({
+    id:row.kind === "action" ? "entered" : `${row.kind}:${i}:${row.url}`, title:row.title, detail:row.detail,
+    icon:row.kind === "history" ? <Globe/> : <Search/>, run:run({type:"navigate",url:row.url}),
+  }));
   const items: Item[] =
     mode === "recent"
       ? recentTabs.map((tab) => ({
@@ -300,7 +276,8 @@ export default function Bend({
       : mode === "commands"
         ? commands.filter((i) => fits(q, i.title + " " + i.detail))
         : addressItems;
-  const selectedIndex = items[index]?.disabled ? items.findIndex(i=>!i.disabled) : index;
+  const preferredIndex = index ?? address?.selected ?? 0;
+  const selectedIndex = items[preferredIndex]?.disabled ? items.findIndex(i=>!i.disabled) : preferredIndex;
   const selectedResult = useRef(items[selectedIndex]);
   selectedResult.current = items[selectedIndex];
   const splitShortcut = (axis: Axis) =>
@@ -580,7 +557,8 @@ export default function Bend({
         <Palette
           type={mode}
           query={q}
-          setQuery={setQ}
+          completion={address?.completion}
+          setQuery={(value,autofill) => { setQ(value); setAllowAutofill(autofill); setIndex(null); }}
           index={selectedIndex}
           setIndex={setIndex}
           items={items}
@@ -615,7 +593,8 @@ export default function Bend({
     split: splitShortcut,
     typeAddress(value) {
       setQ(value);
-      setIndex(0);
+      setAllowAutofill(true);
+      setIndex(null);
     },
     submitAddress: () => selectedResult.current?.run(),
   });

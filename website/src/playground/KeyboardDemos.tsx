@@ -36,7 +36,7 @@ export function KeyboardDemos({
       address();
       await clock.wait(480);
       show(null);
-      await typeText(clock, atlas.url.replace(/^https:\/\//, ""), type);
+      await typeText(clock, atlas.url, type);
       await clock.wait(440);
       show({ keys: ["↩"], label: "Open page" });
       await clock.wait(180);

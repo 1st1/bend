@@ -1,3 +1,4 @@
+import { tabThreshold, rowInset, tabHover, tabReturn } from "./generated/sidebar-policy";
 import { revealRow } from "../macos/scrollList";
 import { followPointer } from "../macos/drag";
 import type { RefObject } from "react";
@@ -230,8 +231,8 @@ export function useTabTracking(
             return (
               x >= r.left &&
               x <= r.right &&
-              y >= Math.max(viewport.top, r.top + dy + r.height * 0.2) &&
-              y <= Math.min(viewport.bottom, r.bottom + dy - r.height * 0.2)
+              y >= Math.max(viewport.top, r.top + dy + rowInset(r.height)) &&
+              y <= Math.min(viewport.bottom, r.bottom + dy - rowInset(r.height))
             );
           });
           if (center) {
@@ -241,7 +242,7 @@ export function useTabTracking(
             badge!.hidden = false;
             action = { type: "joinTabs", from: id, to: target };
             mark(previewed === target ? shell!.querySelector(".canvas .pane-layout") : null, "right");
-            arm(target, 400);
+            arm(target, tabHover);
             return;
           }
           paneMarker?.remove();
@@ -270,7 +271,7 @@ export function useTabTracking(
             };
           }
           returned = !!previewed;
-          arm(returned ? "return" : "", 500);
+          arm(returned ? "return" : "", tabReturn);
           return;
         }
         resetSlots();
@@ -338,7 +339,7 @@ export function useTabTracking(
       if (!row) return;
       const gesture = begin(row, event.clientX, event.clientY);
       stop = followPointer(rows!, event, {
-        threshold: 5,
+        threshold: tabThreshold,
         onMove: (e) => gesture.move(e.clientX, e.clientY),
         onEnd: (_, canceled) => gesture.end(canceled),
       });

@@ -356,6 +356,7 @@ export function Palette({
   items,
   query,
   setQuery,
+  completion,
   index,
   setIndex,
   close,
@@ -363,11 +364,16 @@ export function Palette({
   type: "address" | "commands" | "recent";
   items: Item[];
   query: string;
-  setQuery: (q: string) => void;
+  setQuery: (q: string, allowAutofill:boolean) => void;
+  completion?: string | null;
   index: number;
   setIndex: (i: number) => void;
   close: () => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (completion) input.current?.setSelectionRange(query.length,completion.length);
+  }, [query,completion]);
   const [placement, setPlacement] = useState<React.CSSProperties>({});
   useLayoutEffect(() => {
     const host = ref.current?.closest(".browser"),
@@ -450,7 +456,8 @@ export function Palette({
             e.preventDefault();
             const step = e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey) ? -1 : 1;
             for (let i=1; i<=items.length; i++) {
-              const next = (index+step*i+items.length)%items.length;
+              const start = index < 0 && step < 0 ? 0 : index;
+              const next = (start+step*i+items.length)%items.length;
               if (!items[next].disabled) { setIndex(next); break; }
             }
           } else if (e.key === "Enter") {
@@ -471,10 +478,12 @@ export function Palette({
                   ? "Search or enter address"
                   : "Search actions"
               }
-              value={query}
+              ref={input}
+              value={completion ?? query}
               onChange={(e) => {
-                setQuery(e.target.value);
-                setIndex(0);
+                const el=e.currentTarget, edit=e.nativeEvent as InputEvent;
+                setQuery(el.value,!edit.isComposing && !edit.inputType?.startsWith("delete") &&
+                  el.selectionStart===el.value.length && el.selectionEnd===el.value.length);
               }}
               autoComplete="off"
               spellCheck={false}

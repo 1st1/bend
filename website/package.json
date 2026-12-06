@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "layers": "node scripts/layers.mjs",
+    "policy:generate": "node scripts/swift-policy.mjs",
+    "policy:check": "node scripts/swift-policy.mjs --check && node scripts/check-address.mjs",
     "search:generate": "node scripts/swift-search.mjs",
     "search:check": "node scripts/swift-search.mjs --check && node scripts/check-search.mjs",
     "layout:generate": "node scripts/swift-layout.mjs",

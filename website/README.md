@@ -24,6 +24,8 @@ Pane placement, sizing and overflow grouping come from [PaneGeometry.swift](../S
 
 After changing `FuzzyMatch.swift`, run `npm run search:generate` and `npm run search:check`. The address bar uses the generated subsequence scoring and alignment loop. JS handles text segmentation, demo history, and DOM highlights. Native history persistence, visit-frequency ranking and autofill are separate from this matcher.
 
+`npm run policy:generate` reflects address and sidebar rules from Swift, including delegated domains, local-address handling, native-page precedence, inline-completion eligibility, and sidebar drag timing and bulk-close targeting. `npm run policy:check` checks for drift and compares address rows, inline completion, selection and the Enter destination to compiled BrowseCore on the same visit fixtures. The site ranks its small local history without native frequency or learned-choice data. Type the explicit `https://` scheme for a reserved demo domain when you intend a direct visit.
+
 | Location | Owns | Example |
 |---|---|---|
 | `src/macos/` | Reusable window, focus, menu and control behavior and styling | Change how a submenu is positioned or how an interrupted resize ends. |
