@@ -4,6 +4,37 @@ import { SlidersHorizontal } from "lucide-react";
 import type { Tab, Workspace, Action } from "./workspace";
 import { focused, tabPinned, urlOf } from "./workspace";
 
+import native from "./generated/actions.json";
+
+// Dispatch is platform-specific. Titles, separators and item order come from Swift.
+export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action) => void) {
+  const pane = focused(tab), url = urlOf(pane), pinned = tabPinned(tab);
+  const saved = s.favorites.find(u => s.favoritePanes[u] === pane.id);
+  const full = s.favorites.length >= native.favoriteLimit;
+  const key = `${+pinned}${+!!saved}${+full}` as keyof typeof native.menus;
+  const anchor = rows.indexOf(tab);
+  const bindings: Record<string, (() => void) | undefined> = {
+    newTab: () => send({type:"new",url:"bend://start"}),
+    duplicate: () => send({type:"duplicate",id:tab.id}),
+    favorite: saved || (!url.startsWith("bend:") && (!full || s.favorites.includes(url)))
+      ? () => send({type:"favorite",url:saved ?? url,pane:pane.id,add:!saved}) : undefined,
+    pinTab: () => send({type:"pin",id:tab.id}),
+    close: pinned ? undefined : () => send({type:"closeTab",id:tab.id}),
+    returnPinned: pane.pinnedURL && pane.pinnedURL !== url ? () => {
+      send({type:"select",id:tab.id}); send({type:"navigate",url:pane.pinnedURL!});
+    } : undefined,
+  };
+  for (const [id, include] of Object.entries({closeOtherTabs:(i:number)=>i!==anchor,
+    closeTabsAbove:(i:number)=>i<anchor, closeTabsBelow:(i:number)=>i>anchor})) {
+    const targets = rows.filter((t,i) => anchor >= 0 && include(i) && !tabPinned(t));
+    if (targets.length) bindings[id] = () => {
+      if (targets.some(t=>t.id===s.active)) send({type:"select",id:tab.id});
+      targets.forEach(t=>send({type:"closeTab",id:t.id}));
+    };
+  }
+  return native.menus[key].map(({id,title,divider}) => ({id,label:title,divider,run:bindings[id],disabled:!bindings[id]}));
+}
+
 export function TabMenu({
   tab,
   rows,
@@ -19,73 +50,7 @@ export function TabMenu({
   close: () => void;
   send: (a: Action) => void;
 }) {
-  const pane = focused(tab),
-    url = urlOf(pane);
-  const favorite = s.favorites.find((u) => s.favoritePanes[u] === pane.id);
-  return (
-    <ContextMenu
-      at={at}
-      label="Tab actions"
-      onClose={close}
-      entries={[
-        {
-          label: "New tab",
-          run: () => send({ type: "new", url: "bend://start" }),
-        },
-        {
-          label: "Duplicate tab",
-          run: () => send({ type: "duplicate", id: tab.id }),
-        },
-        {
-          label: favorite ? "Remove from Favorites" : "Add to Favorites",
-          disabled:
-            !favorite && (url.startsWith("bend:") || s.favorites.length >= 9),
-          run: () =>
-            send({
-              type: "favorite",
-              url: favorite ?? url,
-              pane: pane.id,
-              add: !favorite,
-            }),
-        },
-        {
-          label: tabPinned(tab) ? "Unpin tab" : "Pin tab",
-          run: () => send({ type: "pin", id: tab.id }),
-        },
-        {
-          label: "Close tab",
-          divider: true,
-          disabled: tabPinned(tab),
-          run: () => send({ type: "closeTab", id: tab.id }),
-        },
-        ...[
-          "Close All Other Tabs",
-          "Close All Tabs Above",
-          "Close All Tabs Below",
-        ].map((label, group) => {
-          const index = rows.indexOf(tab),
-            targets = rows.filter(
-              (t, i) =>
-                !tabPinned(t) &&
-                (group === 0
-                  ? i !== index
-                  : group === 1
-                    ? i < index
-                    : i > index),
-            );
-          return {
-            label,
-            disabled: !targets.length,
-            run: () => {
-              if (targets.some((t) => t.id === s.active))
-                send({ type: "select", id: tab.id });
-              targets.forEach((t) => send({ type: "closeTab", id: t.id }));
-            },
-          };
-        }),
-      ]}
-    />
-  );
+  return <ContextMenu at={at} label="Tab actions" onClose={close} entries={tabActions(tab,rows,s,send)} />;
 }
 
 export function SiteMenu({
@@ -107,7 +72,7 @@ export function SiteMenu({
     setSub("");
     setAt({ x: r.left, y: r.bottom + 3 });
   };
-  const permissions = ["Camera", "Microphone", "Location"];
+  const permissions = native.permissions;
   const key = (p: string) => `bend-demo:${site.origin}:${p}`;
   const close = () => setAt(null);
   return (
@@ -158,10 +123,10 @@ export function SiteMenu({
                   ...permissions.map((p, i) => ({
                     label: p,
                     divider: i === 0,
-                    choices: ["Ask", "Allow", "Block"].map((choice) => ({
+                    choices: native.choices.map((choice) => ({
                       label: choice,
                       checked:
-                        choice === (sessionStorage.getItem(key(p)) ?? "Ask"),
+                        choice === (sessionStorage.getItem(key(p)) ?? native.choices[0]),
                       run: () => sessionStorage.setItem(key(p), choice),
                     })),
                   })),

@@ -305,6 +305,7 @@ export function ResultRow({
   selected = false,
   badge,
   onHover,
+  disabled,
   onClick,
 }: {
   query?: string;
@@ -313,6 +314,7 @@ export function ResultRow({
   icon?: ReactNode;
   selected?: boolean;
   badge?: string;
+  disabled?: boolean;
   onHover?: () => void;
   onClick?: () => void;
 }) {
@@ -325,6 +327,7 @@ export function ResultRow({
   return (
     <button
       role="option"
+      disabled={disabled}
       aria-selected={selected}
       className={"result-row " + (selected ? "current" : "")}
       onPointerMove={onHover}
@@ -346,6 +349,7 @@ export type Item = {
   icon?: ReactNode;
   badge?: string;
   run: () => void;
+  disabled?: boolean;
 };
 export function Palette({
   type,
@@ -442,18 +446,16 @@ export function Palette({
               : "Recent tabs"
         }
         onKeyDown={(e) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp" || (e.key === "Tab" && !e.ctrlKey)) {
             e.preventDefault();
-            setIndex(
-              (index + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
-                Math.max(1, items.length),
-            );
+            const step = e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey) ? -1 : 1;
+            for (let i=1; i<=items.length; i++) {
+              const next = (index+step*i+items.length)%items.length;
+              if (!items[next].disabled) { setIndex(next); break; }
+            }
           } else if (e.key === "Enter") {
             e.preventDefault();
-            items[index]?.run();
-          } else if (e.key === "Tab" && !e.ctrlKey) {
-            e.preventDefault();
-            setIndex((index + 1) % Math.max(1, items.length));
+            if (!items[index]?.disabled) items[index]?.run();
           }
         }}
       >

@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as directory:
     output = Path(directory) / "chrome.css"
     subprocess.run([site.parent / "scripts/test.sh", "--filter", "websiteChromeCSS"],
                    check=True, env={**os.environ, "BEND_WEBSITE_CHROME_CSS": str(output)})
-    for name in ("chrome.css", "shortcuts.json"):
+    for name in ("chrome.css", "shortcuts.json", "actions.json"):
         generated = (Path(directory) / name).read_bytes()
         target = site / "src/bend/generated" / name
         if not args.check:

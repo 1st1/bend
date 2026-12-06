@@ -322,37 +322,46 @@ struct SidebarTabMenu: View {
 
     private static let fallbackShortcuts = CommandShortcuts()
 
-    var body: some View {
-        Button("New tab") { store.newTab() }
-            .keyboardShortcut(shortcuts.newTabBinding?.keyboardShortcut)
-        Button("Duplicate tab") { store.duplicateTab(tab.id) }
-            .keyboardShortcut(shortcuts.binding(for: "duplicate")?.keyboardShortcut)
+    struct Entry: Identifiable {
+        let id: String
+        let title: String
+        var enabled = true
+        var divider = false
+        let perform: () -> Void
+    }
+
+    var entries: [Entry] {
+        var items = [
+            Entry(id: "newTab", title: "New tab") { store.newTab() },
+            Entry(id: "duplicate", title: "Duplicate tab") { store.duplicateTab(tab.id) }
+        ]
         if let favorite = store.favorite(for: tab) {
-            Button("Remove from Favorites") { store.removeFavorite(favorite.id) }
-                .keyboardShortcut(shortcuts.binding(for: "favorite")?.keyboardShortcut)
+            items.append(Entry(id: "favorite", title: "Remove from Favorites") { store.removeFavorite(favorite.id) })
         } else if !store.isPrivate {
-            Button(store.favorites.count >= SidebarFavorite.limit ? "Add to Favorites (9 maximum)" : "Add to Favorites") {
-                store.requestFavorite(tab.id)
-            }.keyboardShortcut(shortcuts.binding(for: "favorite")?.keyboardShortcut)
-                .disabled(!store.canFavorite(tab))
+            items.append(Entry(id: "favorite", title: store.favorites.count >= SidebarFavorite.limit
+                ? "Add to Favorites (\(SidebarFavorite.limit) maximum)" : "Add to Favorites", enabled: store.canFavorite(tab)) { store.requestFavorite(tab.id) })
         }
-        Button(tab.isPinned ? "Unpin tab" : "Pin tab") { store.toggleTabPinned(tab.id) }
-            .keyboardShortcut(shortcuts.binding(for: "pinTab")?.keyboardShortcut)
+        items.append(Entry(id: "pinTab", title: tab.isPinned ? "Unpin tab" : "Pin tab") { store.toggleTabPinned(tab.id) })
         if tab.isPinned {
-            Button("Return to Pinned URL") {
+            items.append(Entry(id: "returnPinned", title: "Return to Pinned URL", enabled: store.pinnedReturnAddress(tab.focusedPane) != nil) {
                 if store.session.selectedTab != tab.id { store.select(tab.id) }
                 store.returnToPinnedURL(tab.focusedPane)
-            }.keyboardShortcut(shortcuts.binding(for: "returnPinned")?.keyboardShortcut)
-                .disabled(store.pinnedReturnAddress(tab.focusedPane) == nil)
+            })
         }
-        Divider()
-        Button("Close tab") { store.closeTab(tab.id) }
-            .keyboardShortcut(shortcuts.binding(for: "close")?.keyboardShortcut)
-            .disabled(tab.isPinned)
-        ForEach(BrowserStore.SidebarCloseGroup.allCases, id: \.self) { group in
-            Button(group.rawValue) { store.closeTabs(group, relativeTo: tab.id) }
-                .keyboardShortcut(shortcuts.binding(for: group.commandID)?.keyboardShortcut)
-                .disabled(store.closeTargets(group, relativeTo: tab.id).isEmpty)
+        items.append(Entry(id: "close", title: "Close tab", enabled: !tab.isPinned, divider: true) { store.closeTab(tab.id) })
+        return items + BrowserStore.SidebarCloseGroup.allCases.map { group in
+            Entry(id: group.commandID, title: group.rawValue, enabled: !store.closeTargets(group, relativeTo: tab.id).isEmpty) {
+                store.closeTabs(group, relativeTo: tab.id)
+            }
+        }
+    }
+
+    var body: some View {
+        ForEach(entries) { item in
+            if item.divider { Divider() }
+            Button(item.title, action: item.perform)
+                .keyboardShortcut((item.id == "newTab" ? shortcuts.newTabBinding : shortcuts.binding(for: item.id))?.keyboardShortcut)
+                .disabled(!item.enabled)
         }
     }
 }

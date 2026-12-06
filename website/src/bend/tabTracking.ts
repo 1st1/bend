@@ -2,6 +2,7 @@ import { revealRow } from "../macos/scrollList";
 import { followPointer } from "../macos/drag";
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import {
   paneTitle,
   tabPinned,
@@ -78,7 +79,7 @@ export function useTabTracking(
       startY: number,
     ): TabGesture {
       stop?.();
-      const id = row.dataset.tabId!,
+      const id = row.dataset.tabId!, original = live.current.s.active,
         box = row.getBoundingClientRect(),
         gx = startX - box.left,
         gy = startY - box.top;
@@ -98,9 +99,16 @@ export function useTabTracking(
         if (key)
           timer = window.setTimeout(() => {
             const target = key === "return" ? id : key;
-            live.current.previewTab(target);
+            flushSync(() => live.current.previewTab(target));
             previewed = key === "return" ? "" : target;
+            if (previewed) mark(shell!.querySelector(".canvas .pane-layout"), "right");
           }, delay);
+      }
+      function mark(host: HTMLElement | null, edge: Edge) {
+        if (!host) { paneMarker?.remove(); return; }
+        paneMarker ??= document.createElement("div");
+        paneMarker.className = `drop-zone ${edge}`;
+        if (paneMarker.parentElement !== host) host.append(paneMarker);
       }
       const slots = () =>
         Array.from(rows!.querySelectorAll<HTMLElement>("[data-tab-slot]"));
@@ -136,7 +144,10 @@ export function useTabTracking(
             return;
           }
           live.current.cancelTooltip();
-          live.current.send({ type: "select", id });
+          // A sidebar reorder lifts the source into selection. A drag straight
+          // into another tab's visible pane must retain that destination.
+          if (!document.elementFromPoint(x, y)?.closest(".canvas"))
+            flushSync(() => live.current.send({ type: "select", id }));
           floating = row!.cloneNode(true) as HTMLElement;
           floating.removeAttribute("data-tab-id");
           floating.className = "tabrow selected lifted-row";
@@ -192,7 +203,6 @@ export function useTabTracking(
         outside!.hidden = inside;
         badge!.hidden = true;
         joinRow?.removeAttribute("data-placement");
-        paneMarker?.remove();
         joinRow = undefined;
         action = null;
         returned = false;
@@ -235,9 +245,11 @@ export function useTabTracking(
             joinRow.dataset.placement = "join";
             badge!.hidden = false;
             action = { type: "joinTabs", from: id, to: target };
+            mark(previewed === target ? shell!.querySelector(".canvas .pane-layout") : null, "right");
             arm(target, 400);
             return;
           }
+          paneMarker?.remove();
           const before = visible.find((slot) => {
             const r = slot.getBoundingClientRect();
             return y < r.top + r.height / 2;
@@ -268,15 +280,18 @@ export function useTabTracking(
         }
         resetSlots();
         arm("");
+        const hit = () => document.elementFromPoint(x, y)?.closest<HTMLElement>(".canvas .tree-leaf:not([data-clipped])");
+        if (inside && !previewed && original !== id && live.current.s.active === id && hit())
+          flushSync(() => live.current.previewTab(original));
         const pane =
           inside &&
-          (replayPane ??
-            document
-              .elementFromPoint(x, y)
-              ?.closest<HTMLElement>(".tree-leaf"));
+          (replayPane ?? hit());
         if (pane && shell!.contains(pane) && live.current.s.active !== id) {
           const r = pane.getBoundingClientRect();
-          if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) return;
+          if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) {
+            paneMarker?.remove();
+            return;
+          }
           const edge = paneEdge((x - r.left) / r.width, (y - r.top) / r.height);
           action = {
             type: "joinTabs",
@@ -285,11 +300,9 @@ export function useTabTracking(
             pane: pane.dataset.pane,
             edge,
           };
-          paneMarker ??= document.createElement("div");
-          paneMarker.className = `drop-zone ${edge}`;
-          pane.querySelector(".pane")?.append(paneMarker);
+          mark(pane.querySelector(".pane"), edge);
           badge!.hidden = false;
-        }
+        } else paneMarker?.remove();
       }
       const end = (canceled = false) => {
         finish();

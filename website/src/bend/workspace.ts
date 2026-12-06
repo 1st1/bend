@@ -1,10 +1,12 @@
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
+import native from "./generated/actions.json";
 export type Axis = "horizontal" | "vertical";
 export type Leaf = {
   id: string;
   history: string[];
   cursor: number;
   pinned?: boolean;
+  pinnedURL?: string;
 };
 export type Tree =
   | Leaf
@@ -72,7 +74,7 @@ export const tabPinned = (t: Tab) => leaves(t.tree).some((p) => p.pinned);
 function pinTree(tree: Tree, pinned: boolean): Tree {
   return "axis" in tree
     ? { ...tree, a: pinTree(tree.a, pinned), b: pinTree(tree.b, pinned) }
-    : { ...tree, pinned };
+    : { ...tree, pinned, pinnedURL:pinned ? tree.pinnedURL ?? urlOf(tree) : undefined };
 }
 export const urlOf = (p: Leaf) => p.history[p.cursor];
 export const focused = (t: Tab) =>
@@ -283,7 +285,7 @@ export function reducer(s: Workspace, a: Action): Workspace {
       return edit({
         ...t,
         tree: replace(t.tree, a.id, (node) =>
-          "axis" in node ? node : { ...node, pinned: !node.pinned },
+          "axis" in node ? node : pinTree(node, !node.pinned),
         ),
       });
     case "closeTab": {
@@ -429,7 +431,7 @@ export function reducer(s: Workspace, a: Action): Workspace {
           favorites: s.favorites.filter((u) => u !== a.url),
         };
       }
-      if (!s.favorites.includes(a.url) && s.favorites.length >= 9) return s;
+      if (!s.favorites.includes(a.url) && s.favorites.length >= native.favoriteLimit) return s;
       favoritePanes[a.url] = a.pane ?? p.id;
       return {
         ...s,

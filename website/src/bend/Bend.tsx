@@ -18,6 +18,7 @@ import {
   SquareSplitHorizontal,
   Star,
   X,
+  ChevronLeft, ChevronRight, Copy, Clock, Command, Settings, Printer, Hammer, Sparkles, RotateCw, Undo2,
 } from "lucide-react";
 import { atlas, docs, documentFor, film, resolve } from "./catalog";
 import {
@@ -43,9 +44,19 @@ import { Player, useFilm } from "./Player";
 import { PaneMotion, SlidingPanel } from "./Motion";
 import { layoutShape } from "./workspace";
 import { PaneOverflow } from "./PaneOverflow";
-import { fits, fold } from "./searchMatch";
+import { tabActions } from "./Menus";
+import native from "./generated/actions.json";
+import { fits, fold, addressScore } from "./searchMatch";
 import type { TabDragSurface } from "./tabTracking";
 import { MacWindow } from "../macos/MacWindow";
+// Map native symbol names to the icon set available in the browser.
+const symbols: Record<string,typeof Globe> = {
+  "bubble.left.and.bubble.right":MessageCircle, "text.bubble":MessageCircle, "text.alignleft":Layers,
+  star:Star, "plus.square.on.square":Copy, xmark:X, pin:Pin, "pin.fill":Pin, "arrow.uturn.backward":Undo2,
+  "sidebar.left":PanelLeft, gearshape:Settings, "chevron.left":ChevronLeft, "chevron.right":ChevronRight,
+  "arrow.clockwise":RotateCw, "doc.on.doc":Copy, printer:Printer, sparkles:Sparkles, clock:Clock,
+  "clock.arrow.circlepath":Clock, hammer:Hammer,
+};
 type Mode = "commands" | "address" | "recent" | null;
 export type WorkspaceControls = {
   reset(): void;
@@ -200,104 +211,38 @@ export default function Bend({
     close();
   };
   const recentTabs = recent(s);
-  const commands: Item[] = [
-    {
-      id: "loc",
-      title: "Open Location",
-      detail: "Search pages or enter an address",
-      icon: <Search />,
-      run: () => open("address"),
-    },
-    {
-      id: "right",
-      title: "Split Right",
-      detail: "Open a page beside this pane",
-      icon: <SquareSplitHorizontal />,
-      run: run({ type: "split", axis: "horizontal", url: atlas.url }),
-    },
-    {
-      id: "below",
-      title: "Split Below",
-      detail: "Stack another page below this pane",
-      icon: <RectangleVertical />,
-      run: run({ type: "split", axis: "vertical", url: atlas.url }),
-    },
-    {
-      id: "chat",
-      title: t.chat ? "Hide Chat" : "Show Chat",
-      detail: "Chat about the pages in this tab",
-      icon: <MessageCircle />,
-      run: run({ type: "chat" }),
-    },
-    {
-      id: "recent",
-      title: "Recent Tabs",
-      detail: "Switch in most-recently-used order",
-      icon: <Layers />,
-      run: () => open("recent"),
-    },
-    {
-      id: "new",
-      title: "New Tab",
-      detail: "Start with an empty page",
-      icon: <Plus />,
-      run: run({ type: "new", url: "bend://start" }),
-    },
-    {
-      id: "fav",
-      title:
-        favorite || s.favorites.includes(url)
-          ? "Remove from Favorites"
-          : "Add Tab to Favorites",
-      detail: "Save the active pane’s website",
-      icon: <Star />,
-      run: run({ type: "favorite", url: favorite ?? url }),
-    },
-    {
-      id: "pin",
-      title: tabPinned(t) ? "Unpin Tab" : "Pin Tab",
-      detail: "Protect this tab from closing",
-      icon: <Pin />,
-      run: run({ type: "pin", id: t.id }),
-    },
-    ...(leaves(t.tree).length > 1
-      ? [
-          {
-            id: "detach",
-            title: "Move Pane to New Tab",
-            detail: "Separate the focused pane",
-            icon: <ExternalLink />,
-            run: run({ type: "detach", id: p.id }),
-          },
-        ]
-      : []),
-    {
-      id: "sidebar",
-      title: "Toggle Sidebar",
-      detail: "Show or hide your tabs",
-      icon: <PanelLeft />,
-      run: run({ type: "sidebar" }),
-    },
-    {
-      id: "film",
-      title: "Open Screening Room",
-      detail: "Play the demo film in the mini-player",
-      icon: <ArrowUpRight />,
-      run: run({ type: "openFavorite", url: film.url }),
-    },
-    ...(!tabPinned(t)
-      ? [
-          {
-            id: "close",
-            title: "Close Tab",
-            detail: "Close the active tab",
-            icon: <X />,
-            run: run({ type: "closeTab", id: t.id }),
-          },
-        ]
-      : []),
-  ];
-  const addressItems: Item[] = [
+  const tabRows = s.tabs.filter(tab => !leaves(tab.tree).some(pane => Object.values(s.favoritePanes).includes(pane.id)));
+  const tabBindings = tabActions(t, tabRows, s, send);
+  const commandRuns: Record<string, (() => void) | undefined> = Object.fromEntries(tabBindings.map(item => [item.id,item.run]));
+  Object.assign(commandRuns, {
+    chat: () => { if (!t.chat) send({type:"chat"}); },
+    sidebar: () => send({type:"sidebar"}),
+    pinPane: () => send({type:"pinPane",id:p.id}),
+    back: p.cursor > 0 ? () => send({type:"back"}) : undefined,
+    forward: p.cursor+1 < p.history.length ? () => send({type:"forward"}) : undefined,
+    changelog: () => send({type:"navigate",url:"bend://log"}),
+    history: () => send({type:"navigate",url:"bend://history"}),
+    "chat-history": () => send({type:"navigate",url:"bend://chats"}),
+    copyPageURL: navigator.clipboard ? () => void navigator.clipboard.writeText(url).catch(()=>{}) : undefined,
+  });
+  const variant: Record<string,boolean> = {close:tabPinned(t), pinTab:tabPinned(t), pinPane:!!p.pinned, favorite:!!favorite, sidebar:!s.sidebar};
+  const commands: Item[] = (mode === "commands" ? native.commands : []).map(row => {
+    const perform = commandRuns[row.id], Icon = symbols[row.icon] ?? Command;
+    return {...row, ...(variant[row.id] ? native.variants[row.id as keyof typeof native.variants] : {}),
+      icon: <Icon/>, disabled:!perform, run: () => { if (perform) { perform(); close(); } }};
+  });
+  // The playground also exposes these real main-menu actions through its palette.
+  const main: Record<string, () => void> = {openLocation:()=>open("address"), newTab:run({type:"new",url:"bend://start"}),
+    splitRight:run({type:"split",axis:"horizontal",url:atlas.url}), splitBelow:run({type:"split",axis:"vertical",url:atlas.url})};
+  const mainIcons: Record<string,typeof Globe> = {openLocation:Search,newTab:Plus,splitRight:SquareSplitHorizontal,splitBelow:RectangleVertical};
+  for (const {id,title,menu} of native.main) if (main[id]) {
+    const Icon = mainIcons[id] ?? Command;
+    commands.push({id,title,detail:menu,icon:<Icon/>,run:main[id]});
+  }
+  commands.push({id:"recent",title:"Recent Tabs",detail:"Switch in most-recently-used order",icon:<Layers/>,run:()=>open("recent")},
+    {id:"film",title:"Open Screening Room",detail:"Play the demo film in the mini-player",icon:<ArrowUpRight/>,run:run({type:"openFavorite",url:film.url})});
+  if (leaves(t.tree).length > 1) commands.push({id:"detach",title:"Move Pane to New Tab",detail:"Separate the focused pane",icon:<ExternalLink/>,run:run({type:"detach",id:p.id})});
+  const addressItems: Item[] = mode !== "address" ? [] : [
     ...new Set([...s.visited, ...docs.map((d) => d.url)]),
   ]
     .map((u) => {
@@ -310,11 +255,10 @@ export default function Bend({
         run: run({ type: "navigate", url: u }),
       };
     })
-    .filter(
-      (i) =>
-        (!i.id.startsWith("bend:") || q.trim().length >= 2) &&
-        fits(q, i.title + " " + i.detail),
-    );
+    .map(item => ({item,score:item.id.startsWith("bend:")
+      ? (q.trim().length >= 2 && (fold(item.title).includes(fold(q)) || item.id.startsWith(fold(q)) || item.id.slice("bend://".length).startsWith(fold(q))) ? Number.MAX_SAFE_INTEGER : null)
+      : addressScore(q,item.title,item.detail)}))
+    .filter(row => row.score !== null).sort((a,b)=>b.score!-a.score!).map(row=>row.item);
   const matchedTitle = addressItems.some((i) => fold(i.title) === fold(q));
   const actionURL = matchedTitle
     ? `https://www.google.com/search?q=${encodeURIComponent(q.trim())}`
@@ -356,8 +300,9 @@ export default function Bend({
       : mode === "commands"
         ? commands.filter((i) => fits(q, i.title + " " + i.detail))
         : addressItems;
-  const selectedResult = useRef(items[index]);
-  selectedResult.current = items[index];
+  const selectedIndex = items[index]?.disabled ? items.findIndex(i=>!i.disabled) : index;
+  const selectedResult = useRef(items[selectedIndex]);
+  selectedResult.current = items[selectedIndex];
   const splitShortcut = (axis: Axis) =>
     dispatch({ type: "split", axis, url: "bend://start" });
   useEffect(() => {
@@ -636,7 +581,7 @@ export default function Bend({
           type={mode}
           query={q}
           setQuery={setQ}
-          index={index}
+          index={selectedIndex}
           setIndex={setIndex}
           items={items}
           close={close}

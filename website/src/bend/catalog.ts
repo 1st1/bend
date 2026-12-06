@@ -1,3 +1,4 @@
+import native from "./generated/actions.json";
 export type Doc = {
   url: string;
   title: string;
@@ -52,15 +53,8 @@ export const docs: Doc[] = [
       "A small library of notes, maps and moving studies for the north traverse.",
   },
   news,
-  ...[
-    ["start", "Start page"],
-    ["guide", "Tiling guide"],
-    ["history", "History"],
-    ["chats", "AI Chat History"],
-    ["log", "What’s New"],
-  ].map(([slug, title]) => ({
-    url: `bend://${slug}`,
-    title,
+  ...native.nativePages.map(({url,title}) => ({
+    url, title,
     host: "Bend",
     kind: "native" as const,
     eyebrow: "BEND  /  BUILT-IN",

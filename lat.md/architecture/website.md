@@ -18,7 +18,7 @@ Tabs own split trees and conversations; panes own navigation stacks. Local publi
 
 [[website/src/bend/tabTracking.ts#useTabTracking]] tracks the grabbed row independently of the native HTML drag ghost. It previews [[lat.md/architecture/sidebar#Sidebar tab reordering|native reorder and join placements]] before committing changes to the workspace.
 
-The lifted row retains the grab offset and neighboring rows slide into preview slots. Hovering a join target reveals its panes; leaving the demo window shows a miniature layout. Releasing outside cancels the move in the single-window demo.
+The lifted row retains the grab offset and neighboring rows slide into preview slots. Hovering a join target reveals its panes and previews a right-side join. A direct drag from a background tab into the visible page targets that page instead. Its blue rectangle follows the chosen pane edge until release or cancellation.
 
 Tabs, panes, favorites, dividers and window nudges share [[website/src/macos/drag.ts#followPointer|one pointer tracker]]. It coalesces moves per frame, delivers the release position before committing, and cancels on Escape or lost capture. Each gesture owns its preview and drop rules.
 
@@ -41,6 +41,14 @@ Tab switches and divider resizes do not animate pane layout. [motion.spec.mjs](.
 [[website/src/bend/SplitTree.tsx#SplitTree]] measures its viewport and renders the frames from [[website/src/bend/generated/pane-layout.ts#paneGeometry]]. Automatic splits share space equally along their axis; dragging freezes the measured fractions, and Escape discards the preview.
 
 [swift-layout.mjs](../../website/scripts/swift-layout.mjs) translates selected placement and resize declarations from BrowseCore, mapping split payloads onto web tree fields. [check-pane-size.mjs](../../website/scripts/check-pane-size.mjs) compares generated geometry and edits with [compiled Swift samples](../../Tests/BrowseCoreTests/WebsiteMinimumSizeTests.swift); the web build consumes the checked-in output.
+
+## Shared actions and address matching
+
+[The generated action catalog](../../website/src/bend/generated/actions.json) supplies tab menus, palette commands, permission choices, and built-in destinations. Browser handlers use native action IDs; a command without a web handler remains visible but disabled.
+
+[The native exporter](../../Tests/BrowseTests/WebsiteReferenceTests.swift) evaluates the actual menu entries and popup commands in representative states. [[website/src/bend/Menus.tsx#tabActions]] binds the row’s target, including when the row is not the active tab.
+
+[[website/src/bend/searchMatch.ts#addressScore]] uses the scoring loop generated from [FuzzyMatch.swift](../../Sources/BrowseCore/FuzzyMatch.swift). The browser adapter segments display text and maps matched positions back to highlighted spans. [The comparison](../../website/scripts/check-search.mjs) checks both scores and positions against compiled Swift.
 
 ## Native visual references
 

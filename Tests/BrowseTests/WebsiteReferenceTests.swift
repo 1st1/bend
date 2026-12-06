@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import ScreenCaptureKit
 import Testing
-import BrowseCore
+@testable import BrowseCore
 @testable import Browse
 
 // Export evaluated native values without creating an application or window.
@@ -27,6 +27,58 @@ import BrowseCore
     let shortcuts = StartPage.shortcutGroups.map { $0.map { [$0.0, $0.1] } }
     try JSONEncoder().encode(shortcuts).write(to: URL(fileURLWithPath:output)
         .deletingLastPathComponent().appendingPathComponent("shortcuts.json"))
+    try websiteActions(to: URL(fileURLWithPath: output).deletingLastPathComponent().appendingPathComponent("actions.json"))
+}
+
+@MainActor private func websiteActions(to url: URL) throws {
+    _ = NSApplication.shared
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let windows = BrowserWindows(root: root, persistentExtensions: false), store = windows.sharedStore
+    defer { store.stopWindow(); try? FileManager.default.removeItem(at: root) }
+    let app = AppDelegate(browserWindows: windows, shortcuts: CommandShortcuts(defaults: UserDefaults(suiteName: root.lastPathComponent)!))
+    let previous = NSApp.mainMenu
+    defer { NSApp.mainMenu = previous }
+    app.installMenus()
+    let menuActions = MenuShortcut.items(in: NSApp.mainMenu).compactMap { item -> [String:String]? in
+        guard let action = item.action, item.target === app, !item.isHidden,
+              ["File", "View"].contains(item.menu?.title) else { return nil }
+        return ["id": NSStringFromSelector(action), "title": item.title, "menu": item.menu?.title ?? ""]
+    }
+    let favorite = SidebarFavorite(address: "https://example.org", title: "Fixture")
+    var menus: [String:Any] = [:]
+    var commands: [[String:String]] = [], variants: [String:[String:String]] = [:]
+    for pinned in [false,true] {
+        for saved in [false,true] {
+            for full in [false,true] {
+                store.session.favorites = (saved ? [favorite] : []) + (0..<(full ? SidebarFavorite.limit - (saved ? 1 : 0) : 0)).map {
+                    SidebarFavorite(address: "https://\($0).example", title: "Fixture")
+                }
+                store.editTab { tab in
+                    for i in tab.pages.indices {
+                        tab.pages[i].favoriteID = saved ? favorite.id : nil
+                        tab.pages[i].isPinned = pinned
+                    }
+                }
+                store.sidebarVisible = !pinned
+                let key = "\(pinned ? 1 : 0)\(saved ? 1 : 0)\(full ? 1 : 0)"
+                menus[key] = SidebarTabMenu(store: store, tab: store.selectedTab, shortcuts: app.shortcuts).entries.map {
+                    ["id": $0.id, "title": $0.title, "divider": $0.divider] as [String:Any]
+                }
+                let rows = app.popupCommands().map { ["id": $0.id, "title": $0.title, "detail": $0.detail, "icon": $0.icon] }
+                if key == "000" { commands = rows }
+                if key == "110" {
+                    for (base,row) in zip(commands,rows) where row != base {
+                        variants[row["id"]!] = row.filter { base[$0.key] != $0.value }
+                    }
+                }
+            }
+        }
+    }
+    let catalog: [String:Any] = ["commands": commands, "variants": variants, "menus": menus, "main": menuActions,
+        "favoriteLimit": SidebarFavorite.limit, "permissions": WebsitePermission.allCases.map(\.title),
+        "choices": WebsitePermissionChoice.allCases.map(\.title),
+        "nativePages": AddressResolver.nativePages.map { ["url":$0.address, "title":$0.title] }]
+    try JSONSerialization.data(withJSONObject: catalog, options: [.sortedKeys,.prettyPrinted,.withoutEscapingSlashes]).write(to: url)
 }
 
 // Loaded only by the dedicated AppKit host. Swift Testing's asynchronous

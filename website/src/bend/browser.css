@@ -475,7 +475,7 @@
 .browser:not([data-drag-kind]) .drop-zone {
   display: none;
 }
-.pane .drop-zone {
+:is(.pane, .pane-layout) > .drop-zone {
   z-index: 2;
   margin: 3px;
   border-radius: 9px;
@@ -642,6 +642,7 @@
   margin-top: 2px;
   color: #d1d2d2;
 }
+.result-row:disabled { opacity: .5; }
 .result-row.current {
   background: #ffffff15;
 }

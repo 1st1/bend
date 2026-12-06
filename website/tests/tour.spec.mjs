@@ -190,6 +190,23 @@ test("lifted tab keeps its grab point, opens a slot, and previews the join desti
     "page",
   );
 });
+test("dragging a background tab directly into the visible page paints and commits its edge", async ({page}) => {
+  await page.goto("/");
+  const row = page.locator('[data-tab-id="reading"] .tab-select');
+  const a = await row.boundingBox(), r = await page.locator(".canvas .pane").boundingBox();
+  await page.mouse.move(a.x+32,a.y+12);
+  await page.mouse.down();
+  await page.mouse.move(a.x+42,a.y+12);
+  await expect(page.locator(".lifted-row")).toBeVisible();
+  await page.mouse.move(r.x+r.width-30,r.y+r.height/2);
+  const preview = page.locator(".canvas .drop-zone.right");
+  await expect(preview).toBeVisible();
+  expect((await preview.boundingBox()).width).toBeCloseTo(r.width/2-6,0);
+  await page.mouse.up();
+  await expect(page.locator(".canvas .pane")).toHaveCount(2);
+  await expect(row).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+});
 test("dragging a pane over itself supplies a miniature but never offers a split", async ({
   page,
 }) => {
@@ -718,10 +735,14 @@ test("address and command rows emphasize matched text, not chrome selection", as
   await expect(option.locator("small mark")).toHaveText("ri");
   await expect(option).toHaveCSS("user-select", "none");
   await expect(address).toHaveCSS("user-select", "text");
+  await address.fill("rsv");
+  await expect(option.locator("strong mark")).toHaveText(["R","s","v"]);
   await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"Commands",exact:true}).click();
   await page.getByLabel("Filter commands").fill("split");
   await expect(
     page.getByRole("option").first().locator("strong mark"),
   ).toHaveText(/split/i);
+  await page.getByLabel("Filter commands").fill("Print");
+  await expect(page.getByRole("option").filter({hasText:"Print…"})).toBeDisabled();
 });

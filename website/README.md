@@ -20,6 +20,10 @@ Pane and divider placement, automatic split sizing, and resize fractions come fr
 
 ## Where to make a change
 
+**Menus and search:** `npm run chrome:generate` also exports the native tab menu, command palette, website permission choices and built-in addresses into `src/bend/generated/actions.json`. Change those definitions in Swift. Bind an action ID to a browser operation when the playground supports it; native-only commands remain visible and disabled. The playground adds a few navigation and showcase actions.
+
+After changing `FuzzyMatch.swift`, run `npm run search:generate` and `npm run search:check`. The address bar uses the generated subsequence scoring and alignment loop. JS handles text segmentation, demo history, and DOM highlights. Native history persistence, visit-frequency ranking and autofill are separate from this matcher.
+
 | Location | Owns | Example |
 |---|---|---|
 | `src/macos/` | Reusable window, focus, menu and control behavior and styling | Change how a submenu is positioned or how an interrupted resize ends. |
