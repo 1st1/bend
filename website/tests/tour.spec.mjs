@@ -689,6 +689,25 @@ test("tab and domain menus act on their own targets", async ({ page }) => {
   ).toBeChecked();
 });
 
+test("reflected sidebar row exposes its second control on keyboard focus and Option-click pins without selecting", async ({page}) => {
+  await page.goto("/");
+  const row = page.locator(".tabrow[data-tab-id=reading]");
+  const select = row.locator(".tab-select");
+  await page.mouse.move(0,0);
+  await expect(row.getByRole("button",{name:"Close tab",exact:true})).toHaveCount(0);
+  await select.focus();
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button",{name:"Close tab",exact:true})).toBeFocused();
+  await select.click({modifiers:["Alt"]});
+  await expect(row).not.toHaveClass(/selected/);
+  const unpin = row.getByRole("button",{name:"Unpin tab",exact:true});
+  await expect(unpin).toBeVisible();
+  await unpin.press("Enter");
+  await expect(row).not.toHaveClass(/pinned/);
+  await select.press("Enter");
+  await expect(select).toHaveAttribute("aria-current","page");
+});
+
 test("pinning a tab pins every pane; each header can unpin its own pane", async ({
   page,
 }) => {

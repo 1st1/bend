@@ -1,5 +1,6 @@
 // Project the live window's horizontal stack and pane tool strip. Slot interiors,
 // native-only modifiers and WebKit operations belong to the host adapters.
+import {compileRows} from './swift-rows.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -35,9 +36,14 @@ function action(n){
   assert.deepEqual(args(n).map(path),method.startsWith('store.')?['pageID']:[]);
   return `p.act("${op}");`;
 }
-export function compileBrowser(file=source){
+const pinSource=fileURLToPath(new URL('../../Sources/Browse/PinCloseButton.swift',import.meta.url));
+function parse(file){
   const ast=JSON.parse(execFileSync('swiftc',['-frontend','-dump-parse','-dump-ast-format','json',file],{maxBuffer:32<<20}));
-  function body(type,member){return only(only(ast.items.filter(n=>name(n)===type)).members.filter(n=>name(n)===member)).accessors[0].body.elements;}
+  return (type,member)=>only(only(ast.items.filter(n=>name(n)===type)).members.filter(n=>name(n)===member)).accessors[0].body.elements;
+}
+export function compileBrowser(file=source,pinFile=pinSource){
+  const body=parse(file),pin=parse(pinFile);
+  const rows=compileRows(body('SidebarTabRow','body'),member=>pin('PinCloseButton',member));
   const stack=base(only(body('BrowserView','body')));assert.equal(tag(stack),'HStack');assert.equal(args(stack)[0].value,'0');
   const slots=content(stack).map(n=>{
     if(tag(base(n))==='Group'){assert([...walk(n)].some(x=>tag(x)==='MountedTabContent'));return '{s.canvas}';}
@@ -66,8 +72,12 @@ export function compileBrowser(file=source){
     let disabled='false';for(let m=n;m!==leaf;m=m.fn.base)if(tag(m)==='disabled')disabled=expr(only(args(m)));
     return `<IconButton name={${expr(label)}} disabled={${disabled}} onClick={() => { ${ops} }}><Symbol name={${expr(icon)}} /></IconButton>`;
   }
-  return `// Generated from BrowserView.body and BrowserPane.header. Run npm run swiftui:generate.\nimport type { ReactNode } from "react";\nimport { IconButton } from "../../macos/Controls";\nimport { PaneSymbol as Symbol, type PaneBindings } from "../paneBindings";\n\nexport function BrowserShell(s: {side: "left" | "right"; visible: boolean; sidebar: (visible:boolean)=>ReactNode; canvas: ReactNode; chat: ReactNode}) {\n  return <>\n    ${slots.join('\n    ')}\n  </>;\n}\n\nexport function PaneTools(p: PaneBindings) {\n  return <div className="pane-tools">\n    ${item(tools).replaceAll('\n','\n    ')}\n  </div>;\n}\n`;
+  const chrome=`// Generated from BrowserView.body and BrowserPane.header. Run npm run swiftui:generate.\nimport type { ReactNode } from "react";\nimport { IconButton } from "../../macos/Controls";\nimport { PaneSymbol as Symbol, type PaneBindings } from "../paneBindings";\n\nexport function BrowserShell(s: {side: "left" | "right"; visible: boolean; sidebar: (visible:boolean)=>ReactNode; canvas: ReactNode; chat: ReactNode}) {\n  return <>\n    ${slots.join('\n    ')}\n  </>;\n}\n\nexport function PaneTools(p: PaneBindings) {\n  return <div className="pane-tools">\n    ${item(tools).replaceAll('\n','\n    ')}\n  </div>;\n}\n`;
+  return {chrome,rows};
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
-  const out=compileBrowser();if(process.argv.includes('--check'))assert.equal(fs.readFileSync(dest,'utf8'),out,'Stale browser chrome');else fs.writeFileSync(dest,out);
+  const {chrome,rows}=compileBrowser();
+  for(const [file,out] of [[dest,chrome],[new URL('SidebarRow.tsx',dest),rows]]){
+    if(process.argv.includes('--check'))assert.equal(fs.readFileSync(file,'utf8'),out,`Stale ${file.pathname}`);else fs.writeFileSync(file,out);
+  }
 }

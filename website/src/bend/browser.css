@@ -203,12 +203,11 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 9px;
-  padding: 0 11px;
+  padding: 0 var(--row-inset);
   color: #e8e8e9;
   font-size: 12px;
 }
-.tab-select > span:nth-child(2),
+.tab-title,
 .pane-name span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -237,9 +236,8 @@
 }
 .tab-close {
   position: absolute;
-  right: 11px;
-  visibility: hidden;
-  opacity: 0;
+  right: var(--row-inset);
+  opacity: 0.8;
   width: 16px;
   height: 22px;
   display: grid;
@@ -251,13 +249,8 @@
   height: 12px;
   stroke-width: 1.4;
 }
-.tabrow:is(:hover, :focus-within, .pinned, .selected) .tab-select {
-  /* Native row: 11pt inset, 16pt pin/close control, 8pt gap. */
-  padding-right: 35px;
-}
-.tabrow:is(:hover, :focus-within, .pinned, .selected) .tab-close {
-  visibility: visible;
-  opacity: 0.8;
+.tabrow:has(.tab-close) .tab-select {
+  padding-right: calc(var(--row-inset) + 16px + var(--row-gap));
 }
 @media (prefers-reduced-motion: no-preference) {
   .tab-select {
@@ -993,7 +986,7 @@
   height: 13px;
   stroke-width: 1;
 }
-.pane-pin-close[aria-label="Unpin pane"] .pin-glyph {
+.pane-pin-close[data-pinned] .pin-glyph {
   color: var(--accent-dark);
 }
 .tab-icon svg {

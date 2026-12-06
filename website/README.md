@@ -32,7 +32,9 @@ This first target supports the constructs used by `StartPage`: stacks, scroll an
 
 The same generation and drift commands cover [the live browser shell and pane toolbar](src/bend/generated/BrowserChrome.tsx). [Their compiler](scripts/swift-browser.mjs) projects slot order from `BrowserView.body` and controls from `BrowserPane.header`: labels, symbols, inclusion and disabled rules, and action sequences. A scratch mutation moves the native sidebar and changes the Forward button's label and enabled rule, then verifies the rendered HTML.
 
-The playground binds the shell to a left sidebar. Slot contents, the draggable title, permission and pin/close controls, responsive layout, glass and iframe lifecycle still use their browser implementations. A DOM page has no WebKit load controller; the toolbar uses its idle reload state. Native presentation modifiers on the projected tool groups are handled by existing chrome CSS, not translated by this compiler.
+The playground binds the shell to a left sidebar. [The sidebar row and shared pin/close button](src/bend/generated/SidebarRow.tsx) reflect row content order, stack gaps, horizontal inset, badge and control visibility, modifier-click actions, accessible descriptions and tooltips. The same pin/close component is used in pane headers. Keyboard focus within a row also exposes its control. The mutation check renders a changed badge threshold, spacing and both button labels.
+
+The draggable title, permission control, favicon drawing, responsive layout, glass and iframe lifecycle still use their browser implementations. A DOM page has no WebKit load controller; the toolbar uses its idle reload state. Native presentation modifiers on the projected tool groups are handled by existing chrome CSS, not translated by this compiler.
 
 ## Where to make a change
 

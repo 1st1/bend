@@ -108,7 +108,7 @@ export function trackPane(
         row.className = "tabrow selected lifted-row";
         row.inert = true;
         row.ariaHidden = "true";
-        const text = row.querySelector(".tab-select > span:nth-child(2)");
+        const text = row.querySelector(".tab-title");
         if (text) text.textContent = title;
         else row.textContent = title;
         row.querySelector("small")?.remove();

@@ -28,9 +28,14 @@ try {
   const chrome='/src/bend/generated/BrowserChrome.tsx';
   const dock='if store.sidebarVisible && store.sidebarSide == .left { dockedSidebar }';
   const modified=source.replace(dock,'').replace('if store.sidebarVisible && store.sidebarSide == .right',dock+'\n            if store.sidebarVisible && store.sidebarSide == .right')
+    .replace('store.sidebarWidth >= 160','store.sidebarWidth >= 211').replace('HStack(spacing: 9) {\n                    SidebarTabIcon','HStack(spacing: 17) {\n                    SidebarTabIcon')
     .replace('"Forward · ⌘]"','"Native forward edit"').replace('controller.isStartPage || !controller.canGoForward','!controller.canGoForward');
   fs.writeFileSync(input,modified);
-  const outputs=new Map([[component,code],[chrome,compileBrowser(input)]]);
+  const pinFile=path.join(tmp,'PinCloseButton.swift');
+  fs.writeFileSync(pinFile,fs.readFileSync(path.join(root,'../Sources/Browse/PinCloseButton.swift'),'utf8')
+    .replace('"Unpin tab" : "Unpin pane"','"Release tab" : "Release pane"'));
+  const compiled=compileBrowser(input,pinFile), row='/src/bend/generated/SidebarRow.tsx';
+  const outputs=new Map([[component,code],[chrome,compiled.chrome],[row,compiled.rows]]);
   server=await createServer({root,cacheDir:tmp, optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false,watch:null},plugins:[{
     name:'scratch-reflection',enforce:'pre',load(id){return outputs.get('/'+path.relative(root,id));},
   }]});
@@ -41,6 +46,13 @@ try {
   assert.match(html,/aria-expanded="true"/);
   const {BrowserShell,PaneTools}=await server.ssrLoadModule(chrome);
   const draw=(view,props)=>renderToStaticMarkup(createElement(view,props));
+  const {SidebarRow,PinClose}=await server.ssrLoadModule(row);
+  const sample={id:'a',selected:true,pinned:false,count:2,title:'Sample',width:210};
+  assert.doesNotMatch(draw(SidebarRow,sample),/<small>/);
+  assert.match(draw(SidebarRow,{...sample,width:211}),/<small>2<\/small>/);
+  assert.match(draw(SidebarRow,sample),/gap:17px/);
+  for(const tab of [true,false])assert(draw(PinClose,{tab,pinned:true,glyph:()=>null}).includes(`aria-label="Release ${tab?'tab':'pane'}"`));
+  console.log('Native row spacing, badge breakpoint and both pin-control labels reached the DOM.');
   const slots={canvas:'C',sidebar:on=>on?'S':'',chat:'T',visible:true};
   assert.equal(draw(BrowserShell,{...slots,side:'left'}),'CST');
   assert.equal(draw(BrowserShell,{...slots,side:'right'}),'TCS');

@@ -1,3 +1,4 @@
+import { PinClose, SidebarRow } from "./generated/SidebarRow";
 import { PaneTools } from "./generated/BrowserChrome";
 import { useDrag } from "../macos/drag";
 import { revealRow } from "../macos/scrollList";
@@ -123,8 +124,11 @@ function PinGlyph({ filled }: { filled: boolean }) {
     </svg>
   );
 }
+function pinCloseGlyph(symbol: "pin.fill" | "pin" | "xmark") {
+  return symbol === "xmark" ? <X /> : <PinGlyph filled={symbol === "pin.fill"} />;
+}
 export function TabRow({
-  tab,
+  tab, sidebarWidth,
   selected = false,
   option = false,
   onSelect,
@@ -133,6 +137,7 @@ export function TabRow({
   onPreview,
 }: {
   tab: Tab;
+  sidebarWidth: number;
   selected?: boolean;
   option?: boolean;
   onSelect?: () => void;
@@ -140,55 +145,17 @@ export function TabRow({
   onPin?: () => void;
   onPreview?: (el: HTMLElement | null) => void;
 }) {
-  const count = leaves(tab.tree).length;
-  return (
-    <div
-      className={
-        "tabrow " +
-        (selected ? "selected" : "") +
-        (tabPinned(tab) ? " pinned" : "")
-      }
-      data-tab-id={tab.id}
-      onMouseEnter={(e) => onPreview?.(e.currentTarget)}
-      onMouseLeave={() => onPreview?.(null)}
-    >
-      <button
-        className="tab-select"
-        onClick={(e) => (e.altKey ? onPin?.() : onSelect?.())}
-        aria-current={selected ? "page" : undefined}
-      >
-        <span
-          key={count > 1 ? tab.focus : "single"}
-          className={"tab-icon " + (count > 1 ? "stacked" : "")}
-        >
-          {count > 1 && (
-            <span className="back-icon">
-              <TabSiteGlyph
-                url={urlOf(leaves(tab.tree).find((p) => p.id !== tab.focus)!)}
-              />
-            </span>
-          )}
-          <TabSiteGlyph url={urlOf(focused(tab))} />
-        </span>
-        <span>{tabTitle(tab)}</span>
-        {count > 1 && <small>{count}</small>}
-      </button>
-      <button
-        className="tab-close"
-        title={tabPinned(tab) ? "Unpin tab" : "Close tab (Alt-click to pin)"}
-        aria-label={
-          tabPinned(tab) ? "Unpin tab" : option ? "Pin tab" : "Close tab"
-        }
-        onClick={(e) => (tabPinned(tab) || e.altKey ? onPin?.() : onClose?.())}
-      >
-        {tabPinned(tab) || option ? (
-          <PinGlyph filled={tabPinned(tab)} />
-        ) : (
-          <X />
-        )}
-      </button>
-    </div>
+  const panes = leaves(tab.tree), count = panes.length, pinned = tabPinned(tab);
+  const icon = (
+    <span key={count > 1 ? tab.focus : "single"} className={"tab-icon " + (count > 1 ? "stacked" : "")} aria-hidden="true">
+      {count > 1 && <span className="back-icon"><TabSiteGlyph url={urlOf(panes.find(p => p.id !== tab.focus)!)} /></span>}
+      <TabSiteGlyph url={urlOf(focused(tab))} />
+    </span>
   );
+  return <SidebarRow id={tab.id} selected={selected} pinned={pinned} count={count} width={sidebarWidth}
+    title={tabTitle(tab)} icon={icon} select={() => onSelect?.()} togglePin={() => onPin?.()} onPreview={onPreview}
+    pinClose={<PinClose tab pinned={pinned} option={option} glyph={pinCloseGlyph}
+      setPinned={value => { if (value !== pinned) onPin?.(); }} close={() => onClose?.()} />} />;
 }
 export function Favorites({
   urls,
@@ -611,29 +578,9 @@ export function Pane({
             }
           }}
           permissions={<SiteMenu key={d.url} url={d.url} host={d.host} send={send} />}
-          pinClose={
-            <button
-              className="chrome-button pane-pin-close"
-              aria-label={
-                pane.pinned ? "Unpin pane" : option ? "Pin pane" : "Close pane"
-              }
-              title={
-                pane.pinned ? "Unpin pane" : "Close pane · Option-click to pin"
-              }
-              onClick={(e) =>
-                send({
-                  type: pane.pinned || e.altKey ? "pinPane" : "closePane",
-                  id: pane.id,
-                })
-              }
-            >
-              {pane.pinned || option ? (
-                <PinGlyph filled={!!pane.pinned} />
-              ) : (
-                <X />
-              )}
-            </button>
-          }
+          pinClose={<PinClose tab={false} pinned={!!pane.pinned} option={option} glyph={pinCloseGlyph}
+            setPinned={value => { if (value !== !!pane.pinned) send({type:"pinPane",id:pane.id}); }}
+            close={() => send({type:"closePane",id:pane.id})} />}
         />
       </header>
       <div className="page-body" key={reload}>
@@ -805,7 +752,7 @@ export function Sidebar({
                 }
               }}
             >
-              <TabRow
+              <TabRow sidebarWidth={s.sidebarWidth}
                 tab={tab}
                 option={option}
                 selected={tab.id === s.active}

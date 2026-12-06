@@ -22,7 +22,7 @@ export function ReferenceScene() {
   return (
     <div className="reference-scene bend-surface">
       <div data-ref="sidebar-row">
-        <TabRow
+        <TabRow sidebarWidth={250}
           tab={makeTab("field", leaf("p", "https://field.example/notes"))}
         />
       </div>

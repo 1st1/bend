@@ -76,6 +76,8 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [[website/src/bend/generated/BrowserChrome.tsx#BrowserShell]] arranges the sidebar, canvas and chat slots in native stack order. [[website/src/bend/generated/BrowserChrome.tsx#PaneTools]] reflects pane toolbar controls, conditions and action sequences. The surrounding window supplies the workspace state and retains panels during exit animation.
 
+[[website/src/bend/generated/SidebarRow.tsx#SidebarRow]] reflects sidebar row order, spacing, pane-count disclosure and click actions. [[website/src/bend/generated/SidebarRow.tsx#PinClose]] lowers the native button's labels, help, symbol choice and modifier-click branches once for both tab and pane controls. DOM focus also exposes the row control for keyboard use.
+
 ## Native visual references
 
 [WebsiteReferenceTests.swift](../../Tests/BrowseTests/WebsiteReferenceTests.swift) captures the real browser window and its popup children on a controlled backing, renders isolated controls, and exports pane geometry. The shipping app has no capture hooks or web-specific layout modes.
