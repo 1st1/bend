@@ -18,6 +18,8 @@ Pane placement, sizing and overflow grouping come from [PaneGeometry.swift](../S
 
 `npm run layout:check` checks for drift and compares frames, divider edits, edge ties, clipped groups and tree edits against compiled BrowseCore. The browser supplies measured frames, pointer input, and new split IDs; it keeps its mobile single-pane exception and a reachable recovery button for fully offscreen groups.
 
+The same check replays a sequence of transfers, detaches, and joins through Swift and the web reducer. After each step it compares tab order, selected tab, focused panes and layouts, and checks that the web keeps the original page objects. The session rules are scoped to the playground’s single workspace.
+
 ## Where to make a change
 
 **Menus and search:** `npm run chrome:generate` also exports the native tab menu, command palette, website permission choices and built-in addresses into `src/bend/generated/actions.json`. Change those definitions in Swift. Bind an action ID to a browser operation when the playground supports it; native-only commands remain visible and disabled. The playground adds a few navigation and showcase actions.

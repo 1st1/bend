@@ -48,9 +48,13 @@ Tab and pane drags use [[website/src/bend/generated/pane-ops.ts#edgeAt]] to choo
 
 [[website/src/bend/PaneOverflow.tsx#PaneOverflow]] passes measured frames to [[website/src/bend/generated/pane-ops.ts#overflowPlacement]] for clipping and grouping. It owns the mobile single-pane exception and offscreen recovery button. [The comparison](../../website/scripts/check-layout-ops.mjs) verifies drop, overflow and edit results against compiled BrowseCore.
 
+Moving a pane out of a tab uses [[website/src/bend/generated/pane-ops.ts#remainingFocus]]: the original focus stays if its pane survives. [The session comparison](../../website/scripts/check-layout-ops.mjs) checks tab order, selection, focus, and pane identity after each transfer, detach, or join in a single workspace.
+
 ## Shared actions and address matching
 
 [The generated action catalog](../../website/src/bend/generated/actions.json) supplies tab menus, palette commands, permission choices, and built-in destinations. Browser handlers use native action IDs; a command without a web handler remains visible but disabled.
+
+The split demos and Start Page read the same [exported shortcut bindings](../../website/src/bend/generated/shortcuts.json). [[website/src/playground/KeyboardDemos.tsx#KeyboardDemos]] displays the keys while invoking the real playground action.
 
 [The native exporter](../../Tests/BrowseTests/WebsiteReferenceTests.swift) evaluates the actual menu entries and popup commands in representative states. [[website/src/bend/Menus.tsx#tabActions]] binds the row’s target, including when the row is not the active tab.
 

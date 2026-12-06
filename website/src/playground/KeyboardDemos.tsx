@@ -2,12 +2,20 @@ import { useState } from "react";
 import { Keycast, type KeyCue } from "../showcase/Keycast";
 import { typeText, usePlayback } from "../showcase/playback";
 import { atlas } from "../bend/catalog";
+import groups from "../bend/generated/shortcuts.json";
 import type { Axis } from "../bend/workspace";
 
+function shortcut(name: string): KeyCue {
+  const binding = groups.flat().find(([label]) => label === name);
+  if (!binding) throw new Error(`Missing exported shortcut: ${name}`);
+  const [label, chord] = binding;
+  return {label, keys:chord.match(/[⌃⌥⇧⌘]|[^⌃⌥⇧⌘]+/gu) ?? []};
+}
 const chords = [
-  { axis: "horizontal", keys: ["⌘", "D"], label: "Split right" },
-  { axis: "vertical", keys: ["⇧", "⌘", "D"], label: "Split below" },
+  {axis:"horizontal", ...shortcut("Split right")},
+  {axis:"vertical", ...shortcut("Split below")},
 ] as const;
+const locationCue = shortcut("Open location");
 
 export function KeyboardDemos({
   prepare,
@@ -32,7 +40,7 @@ export function KeyboardDemos({
       await clock.wait(320);
       split(chord.axis);
       await clock.wait(640);
-      show({ keys: ["⌘", "L"], label: "Open address" });
+      show(locationCue);
       address();
       await clock.wait(480);
       show(null);

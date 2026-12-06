@@ -50,7 +50,7 @@ function expr(n) {
       }
       if (/^\d+$/.test(n.field)) return `${expr(n.base)}[${n.field}]`;
       if(n.base.name==='edge' && ['axis','isBefore'].includes(n.field)) return `${n.field}(edge)`;
-      if(n.field==='paneIDs' && n.base.name==='source') return 'paneIDs(source)';
+      if(n.field==='paneIDs' && ['next','source'].includes(n.base.name)) return `paneIDs(${expr(n.base)})`;
       if(n.base.name==='CGRect' && n.field==='null') return 'nullRect';
       if(n.field==='count') return `${expr(n.base)}.length`;
       if(n.field==='isNull') return `(${expr(n.base)}.x === Infinity)`;
@@ -71,7 +71,7 @@ function expr(n) {
     case 'ternary_expr':
       assert(n.cond_expr._kind === '<null expr>' && n.else_expr._kind === '<null expr>');
       return `? ${expr(n.then_expr)} :`;
-    case 'subscript_expr': return n.base.name==='result' ? `result[${expr(only(n.args.args).expr)}]` : `${expr(n.base)}.get(${expr(only(n.args.args).expr)})`;
+    case 'subscript_expr': return n.base.name==='result' || n.base.field==='paneIDs' ? `${expr(n.base)}[${expr(only(n.args.args).expr)}]` : `${expr(n.base)}.get(${expr(only(n.args.args).expr)})`;
     case 'call_expr': {
       const fn = n.fn, args = n.args.args ?? [], values = args.map(a=>expr(a.expr));
       const receiver=fn.base && expr(fn.base);
@@ -207,11 +207,33 @@ const inserting=only(layout.filter(n=>name(n)==='inserting' && /source:\s*Self\b
 const overflow=member(geometry,'overflowRegions');
 const ids=member(overflow.body.elements.filter(n=>n._kind==='func_decl'),'ids');
 // A row-center join wraps the whole tree; the selected branch lives in BrowserSession.
-const join=member(member(session,'BrowserSession').members,'joinTabs').body.elements;
+const sessionBody=key=>member(member(session,'BrowserSession').members,key).body.elements;
+const join=sessionBody('joinTabs');
 const whole=only(only(join.filter(n=>n._kind==='if_stmt' && n.else_stmt)).else_stmt.elements);
 assert.equal(whole.elements[0].name,'layout');
 assert.equal(whole.elements[1]._kind,'assign_expr');
 assert.equal(whole.elements[2].fn.name,'split');
+// Project the native session decisions onto one web workspace. Web tabs store
+// the page itself in the tree and don't have a separate pages[] or command-click ID.
+function assignment(nodes, field) {
+  const seq=only(nodes.filter(n=>n._kind==='sequence_expr' &&
+    (n.elements[0].field ?? n.elements[0].name)===field));
+  assert.equal(seq.elements.length,3);
+  assert.equal(seq.elements[1]._kind,'assign_expr');
+  return expr(seq.elements[2]);
+}
+const removePage=member(member(session,'BrowserTab').members,'removePaneForTransfer').body.elements;
+const focusRule=only(removePage.filter(n=>n._kind==='if_stmt' && n.then_stmt.elements[0].elements?.[0].name==='focusedPane'));
+assert(!focusRule.else_stmt);
+const transfer=sessionBody('transferPane'), detach=sessionBody('detachPane');
+const cleanup=only(sessionBody('removeTransferredPane').filter(n=>n._kind==='if_stmt'));
+const keep=only(cleanup.conditions).elements;
+assert.equal(keep[0].base.field,'pages'); assert.equal(keep[0].field,'count');
+assert.equal(only(cleanup.then_stmt.elements).fn.field,'removePaneForTransfer');
+assert.equal(cleanup.else_stmt.elements[0].fn.field,'remove');
+const anchor=only(detach.filter(n=>n._kind==='if_stmt' && n.else_stmt));
+const insert=only(anchor.then_stmt.elements.filter(n=>n._kind==='call_expr'));
+assert.equal(insert.fn.field,'insert'); assert.equal(only(anchor.else_stmt.elements).fn.field,'append');
 const ops=[
   '// Generated from BrowseCore/{Session,PaneDropEdge,PaneGeometry}.swift by npm run layout:generate.',
   'import type { Axis, Tree, Leaf } from "../workspace";',
@@ -229,6 +251,15 @@ const ops=[
   'function ids(node: Tree): string[] {',...body(ids),'}','const paneIDs = ids;',
   'export function inserting(layout: Tree, source: Tree, target: string, edge: Edge, splitID: string): Tree | null {',...body(inserting),'}',
   'export function joinRoot(destination: {layout:Tree}, source: {layout:Tree}, edge: Edge, splitID: string): Tree {',`return ${expr(whole.elements[2])};`,'}',
+  'export function remainingFocus(focusedPane:string, id:string, next:Tree): string {',
+  `return ${expr(only(focusRule.conditions))} ? ${assignment(focusRule.then_stmt.elements,'focusedPane')} : focusedPane;`,'}',
+  `export const keepSourceTab = (pageCount:number) => pageCount ${keep.slice(1).map(expr).join(' ')};`,
+  `export const detachIndex = (index:number, after:boolean) => ${expr(insert.args.args[1].expr)};`,
+  `export const detachedSelection = (tab:{id:string}) => ${assignment(detach,'selectedTab')};`,
+  'export function transferSelection(source:string,targetTabID:string) {',
+  `return {focus:${assignment(transfer,'focusedPane')},active:${assignment(transfer,'selectedTab')}};`,'}',
+  'export function joinSelection(source:{focus:string},destinationID:string) {',
+  `return {focus:${assignment(join,'focusedPane').replace(/\.focusedPane\b/g,'.focus')},active:${assignment(join,'selectedTab')}};`,'}',
   'type Region = {paneIDs:string[], frame:Rect};',
   'export function overflowPlacement(layout: Tree, panes: {id:string;frame:Rect}[], viewport: Size) {',
   'function clippedPaneIDs(viewport: Size): string[] {',`return ${expr(only(member(geometry,'clippedPaneIDs').body.elements))};`,'}',

@@ -51,6 +51,43 @@ import Foundation
                 try edit("join",session.workspaces[0].tabs[0].layout,edge:edge)
             }
         }
+        // Compare transactions as a sequence: returning to the source tab must
+        // preserve an unfocused sibling, even when it isn't the first leaf.
+        dest.focusedPane = c.id
+        let spare = BrowserTab()
+        var session = BrowserSession()
+        session.workspaces = [Workspace(name:"fixture",tabs:[dest,source,spare])]
+        session.selectedTab = dest.id
+        let initial = try json(session)
+        let workspace = session.workspaces[0].id
+        var steps: [[String:Any]] = []
+        func record(_ action:[String:Any]) throws {
+            steps.append(["action":action,"expected":try json(session)])
+        }
+        func move(_ page:Page, _ from:BrowserTab, _ target:Page, _ to:BrowserTab, _ edge:PaneDropEdge) throws {
+            precondition(session.transferPane(page.id,from:from.id,beside:target.id,in:to.id,edge:edge))
+            try record(["type":"movePane","from":page.id.uuidString,"to":target.id.uuidString,"edge":edge.rawValue])
+        }
+        func detach(_ page:Page, from:UUID, anchor:UUID?, after:Bool) throws -> UUID? {
+            let id = session.detachPane(page.id,from:from,into:workspace,title:"Detached",relativeTo:anchor,after:after)
+            var action:[String:Any] = ["type":"detach","id":page.id.uuidString,"after":after]
+            if let anchor { action["anchor"] = anchor.uuidString }
+            try record(action)
+            return id
+        }
+        try move(b,dest,d,source,.bottom)
+        try move(c,dest,e,source,.left)
+        _ = try detach(a,from:dest.id,anchor:nil,after:false) // already detached
+        _ = try detach(b,from:source.id,anchor:UUID(),after:true) // invalid insertion anchor
+        try move(a,dest,b,source,.right) // removes the emptied tab
+        let after = try detach(e,from:source.id,anchor:spare.id,after:true)!
+        let before = try detach(c,from:source.id,anchor:source.id,after:false)!
+        precondition(session.joinTabs(after,into:before,beside:c.id,edge:.top))
+        try record(["type":"joinTabs","from":after.uuidString,"to":before.uuidString,"pane":c.id.uuidString,"edge":"top"])
+        precondition(session.joinTabs(before,into:source.id))
+        try record(["type":"joinTabs","from":before.uuidString,"to":source.id.uuidString])
+        _ = try detach(d,from:source.id,anchor:nil,after:false)
+        samples.append(["op":"transactions","initial":initial,"steps":steps])
         FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject:samples))
     }
 }

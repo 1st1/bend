@@ -1,5 +1,6 @@
 import { splitRight } from "./workspace-controls.mjs";
 import { test, expect } from "@playwright/test";
+import fs from "node:fs";
 test("three automatic panes share usable width; cancel restores the divider preview", async ({page}) => {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
@@ -64,12 +65,13 @@ test("showcases leave even an offscreen window in place throughout playback", as
 test("keyboard showcases split, type the address and open it in the new pane", async ({page}) => {
   await page.goto("/");
   await page.getByRole("tab",{name:"Tiling browser"}).click();
-  for (const [label, axis, keys] of [
-    ["Split right","horizontal",["⌘","D"]],
-    ["Split below","vertical",["⇧","⌘","D"]],
+  const shortcuts = new Map(JSON.parse(fs.readFileSync(new URL("../src/bend/generated/shortcuts.json",import.meta.url))).flat());
+  for (const [label, axis] of [
+    ["Split right","horizontal"],
+    ["Split below","vertical"],
   ]) {
     await page.getByRole("button",{name:`Show ${label} shortcut`}).click();
-    await expect(page.locator(".keycast kbd")).toHaveText(keys);
+    await expect.poll(async ()=>(await page.locator(".keycast kbd").allTextContents()).join("")).toBe(shortcuts.get(label));
     const input = page.getByLabel("Address or search");
     await expect(input).toHaveValue(/^https:\/\/atlas/);
     await expect(page.locator(`.canvas .split.${axis} .pane.active .pane-name`)).toHaveText("ARidge survey");

@@ -1,4 +1,7 @@
-import { splitting, removing as remove, replacingNode, inserting, joinRoot, type Edge } from "./generated/pane-ops";
+import {
+  splitting, removing as remove, replacingNode, inserting, joinRoot, remainingFocus,
+  keepSourceTab, detachIndex, detachedSelection, transferSelection, joinSelection, type Edge,
+} from "./generated/pane-ops";
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
 import native from "./generated/actions.json";
 export type Axis = "horizontal" | "vertical";
@@ -100,6 +103,12 @@ function replace(t: Tree, id: string, fn: (x: Tree) => Tree): Tree {
 }
 export function makeTab(id: string, p: Leaf): Tab {
   return { id, tree: p, focus: p.id, chat: false, messages: [] };
+}
+// The caller has already located the page. A null source is removed from the tab list.
+function withoutPane(tab: Tab, id: string): Tab | null {
+  if (!keepSourceTab(leaves(tab.tree).length)) return null;
+  const tree = remove(tab.tree,id)!;
+  return {...tab, tree, focus:remainingFocus(tab.focus,id,tree)};
 }
 export function initial(chapter: Chapter = "workspace"): Workspace {
   const tabs = [
@@ -205,6 +214,10 @@ export function reducer(s: Workspace, a: Action): Workspace {
       id,
     );
   };
+  const finishTransfer = (tabs: Tab[], active: string) => select({
+    ...s, tabs, serial:s.serial+1,
+    mru:s.mru.filter(id=>tabs.some(tab=>tab.id===id)),
+  },active);
   switch (a.type) {
     case "reset":
       return initial(a.chapter);
@@ -324,43 +337,27 @@ export function reducer(s: Workspace, a: Action): Workspace {
       };
     }
     case "closePane": {
-      if (leaves(t.tree).find((p) => p.id === a.id)?.pinned) return s;
-      const tree = remove(t.tree, a.id);
-      return tree
-        ? edit({
-            ...t,
-            tree,
-            focus: t.focus === a.id ? leaves(tree)[0].id : t.focus,
-          })
-        : reducer(s, { type: "closeTab", id: t.id });
+      const page = leaves(t.tree).find(p=>p.id===a.id);
+      if (!page || page.pinned) return s;
+      const rest = withoutPane(t,a.id);
+      return rest ? edit(rest) : reducer(s, { type:"closeTab", id:t.id });
     }
     case "detach": {
       const owner = s.tabs.find((tab) =>
         leaves(tab.tree).some((x) => x.id === a.id),
       );
       if (!owner) return s;
-      const part = leaves(owner.tree).find((x) => x.id === a.id)!,
-        tree = remove(owner.tree, a.id);
-      const next = tree
-        ? newTab(
-            part,
-            edit({
-              ...owner,
-              tree,
-              focus: leaves(tree).some((p) => p.id === owner.focus)
-                ? owner.focus
-                : leaves(tree)[0].id,
-            }),
-          )
-        : select(s, owner.id);
-      const tab = activeTab(next),
-        anchor = next.tabs.find((t) => t.id === a.anchor);
-      return {
-        ...next,
-        tabs: anchor
-          ? reorder(next.tabs, tab, anchor, a.after)
-          : [...next.tabs.filter((t) => t !== tab), tab],
-      };
+      const anchor = s.tabs.findIndex(t=>t.id===a.anchor);
+      if (a.anchor !== undefined && anchor < 0) return s;
+      const rest = withoutPane(owner,a.id);
+      // BrowserStore reorders an already detached tab only for an explicit slot.
+      if (!rest) return a.anchor === undefined ? s :
+        reducer(s,{type:"reorder",kind:"tab",from:owner.id,to:a.anchor,after:!!a.after});
+      const part = leaves(owner.tree).find(p=>p.id===a.id)!;
+      const tab = makeTab(`tab-${s.serial+1}`,part);
+      const tabs = s.tabs.map(t=>t===owner ? rest : t);
+      tabs.splice(anchor < 0 ? tabs.length : detachIndex(anchor,!!a.after),0,tab);
+      return finishTransfer(tabs,detachedSelection(tab));
     }
     case "separate": {
       let next = s,
@@ -448,19 +445,9 @@ export function reducer(s: Workspace, a: Action): Workspace {
       const tree = a.pane ? inserting(dest.tree,source.tree,a.pane,edge,splitID)
         : joinRoot({layout:dest.tree},{layout:source.tree},edge,splitID);
       if (!tree) return s;
-      return select(
-        {
-          ...s,
-          serial,
-          mru: s.mru.filter((id) => id !== source.id),
-          tabs: s.tabs
-            .filter((tab) => tab !== source)
-            .map((tab) =>
-              tab === dest ? { ...dest, tree, focus: source.focus } : tab,
-            ),
-        },
-        dest.id,
-      );
+      const {active,focus} = joinSelection(source,dest.id);
+      return finishTransfer(s.tabs.filter(tab=>tab!==source)
+        .map(tab=>tab===dest ? {...dest,tree,focus} : tab),active);
     }
     case "movePane": {
       const owner = s.tabs.find((t) =>
@@ -469,30 +456,23 @@ export function reducer(s: Workspace, a: Action): Workspace {
         dest = s.tabs.find((t) => leaves(t.tree).some((p) => p.id === a.to));
       if (!owner || !dest || a.from === a.to) return s;
       const moving = leaves(owner.tree).find((p) => p.id === a.from)!,
-        rest = remove(owner.tree, a.from),
+        rest = withoutPane(owner, a.from),
         n = s.serial + 1;
-      const base = owner === dest ? rest : dest.tree;
+      const base = owner === dest ? rest?.tree : dest.tree;
       if (!base) return s;
       const tree = inserting(base,moving,a.to,a.edge,`split-${n}`);
       if (!tree) return s;
+      const {active,focus} = transferSelection(moving.id,dest.id);
       const tabs = s.tabs.flatMap((v) =>
         v === dest
-          ? [{ ...v, tree, focus: moving.id }]
+          ? [{ ...v, tree, focus }]
           : v === owner
             ? rest
-              ? [{ ...v, tree: rest, focus: leaves(rest)[0].id }]
+              ? [rest]
               : []
             : [v],
       );
-      return select(
-        {
-          ...s,
-          tabs,
-          serial: n,
-          mru: s.mru.filter((id) => tabs.some((v) => v.id === id)),
-        },
-        dest.id,
-      );
+      return finishTransfer(tabs,active);
     }
     case "ask": {
       const text = a.text.trim();
