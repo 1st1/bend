@@ -14,6 +14,10 @@ The tiling demo cursor starts at the toolbar control and follows a gently curved
 
 Shared sidebar and pane dimensions come from native `Chrome` values. On macOS, run `npm run chrome:generate` after changing those values. Commit `src/bend/generated/chrome.css`; `npm run chrome:check` checks it for drift without taking screenshots. Building or serving the website uses the checked-in CSS and does not require Swift.
 
+For pane minimum sizes, the source of truth is `PaneGeometry.minimumSize` and `PaneGeometry.gap` in [PaneGeometry.swift](../Sources/BrowseCore/PaneGeometry.swift). Run `npm run layout:generate` on macOS and commit `src/bend/generated/pane-size.ts`. The generator reads `swiftc`’s JSON parse tree and maps `PaneLayout` case bindings onto the web tree; it requires no annotations or extra compiler packages. It handles this rule’s switch, local bindings, arithmetic, size constructors, and recursive calls. Unsupported syntax or a changed compiler dump format should be addressed in the generator, not by rewriting native code for JavaScript.
+
+`npm run layout:check` checks the generated file for drift, then compares its results to compiled `BrowseCore` for all 51 tree shapes and axis assignments with one through four panes. It does not launch the app. Fraction allocation, overflow recovery, and DOM measurement are **not** translated by this pilot.
+
 ## Where to make a change
 
 | Location | Owns | Example |

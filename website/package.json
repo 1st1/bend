@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "layers": "node scripts/layers.mjs",
+    "layout:generate": "node scripts/swift-layout.mjs",
+    "layout:check": "node scripts/swift-layout.mjs --check && node scripts/check-pane-size.mjs",
     "prebuild": "node scripts/layers.mjs --check",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",

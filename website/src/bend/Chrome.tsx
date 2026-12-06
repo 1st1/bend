@@ -1,5 +1,6 @@
 import { useDrag, useResizeDrag } from "../macos/drag";
 import { revealRow } from "../macos/scrollList";
+import { gap, minimumSize } from "./generated/pane-size";
 import {
   useEffect,
   useLayoutEffect,
@@ -40,7 +41,6 @@ import {
   tabPinned,
   paneTitle,
   urlOf,
-  type Axis,
   type Leaf,
   type Tree,
   type Tab,
@@ -527,23 +527,17 @@ export function SplitTree({
       </div>
     );
   const horizontal = tree.axis === "horizontal";
-  function min(t: Tree, axis: Axis): number {
-    return "axis" in t
-      ? t.axis === axis
-        ? min(t.a, axis) + 6 + min(t.b, axis)
-        : Math.max(min(t.a, axis), min(t.b, axis))
-      : axis === "horizontal"
-        ? 340
-        : 240;
-  }
-  const columns = `clamp(${min(tree.a, tree.axis)}px, calc(${100 * tree.ratio}% - ${6 * tree.ratio}px), calc(100% - ${min(tree.b, tree.axis) + 6}px)) 6px minmax(${min(tree.b, tree.axis)}px,1fr)`;
+  const dimension = horizontal ? "width" : "height";
+  const first = minimumSize(tree.a)[dimension], second = minimumSize(tree.b)[dimension];
+  const minimum = minimumSize(tree);
+  const columns = `clamp(${first}px, calc(${100 * tree.ratio}% - ${gap * tree.ratio}px), calc(100% - ${second + gap}px)) ${gap}px minmax(${second}px,1fr)`;
   return (
     <div
       className={"split " + tree.axis}
       style={{
         [horizontal ? "gridTemplateColumns" : "gridTemplateRows"]: columns,
-        minWidth: min(tree, "horizontal"),
-        minHeight: min(tree, "vertical"),
+        minWidth: minimum.width,
+        minHeight: minimum.height,
       }}
     >
       <SplitTree tree={tree.a} render={render} resize={resize} />
@@ -564,8 +558,8 @@ export function SplitTree({
                   0.05,
                   Math.min(
                     0.95,
-                    ((horizontal ? x - r.left : y - r.top) - 3) /
-                      ((horizontal ? r.width : r.height) - 6),
+                    ((horizontal ? x - r.left : y - r.top) - gap / 2) /
+                      ((horizontal ? r.width : r.height) - gap),
                   ),
                 ),
               ),

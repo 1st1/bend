@@ -36,6 +36,12 @@ Tabs, panes, favorites, dividers and window nudges share [[website/src/macos/dra
 
 Tab switches and divider resizes do not animate pane layout. [motion.spec.mjs](../../website/tests/motion.spec.mjs) checks in-flight geometry, retained exits, and immediate layout with Reduce Motion.
 
+## Shared minimum pane size
+
+[[website/src/bend/Chrome.tsx#SplitTree]] uses [[website/src/bend/generated/pane-size.ts#minimumSize]] and the generated divider gap to constrain CSS grid tracks. The recursion and arithmetic come from [PaneGeometry.swift](../../Sources/BrowseCore/PaneGeometry.swift).
+
+[swift-layout.mjs](../../website/scripts/swift-layout.mjs) lowers a selected Swift parse tree, mapping split payloads onto web tree fields without changing the native declarations. [check-pane-size.mjs](../../website/scripts/check-pane-size.mjs) compares the checked-in TypeScript with [compiled Swift samples](../../Tests/BrowseCoreTests/WebsiteMinimumSizeTests.swift); the web build consumes the checked-in output.
+
 ## Native visual references
 
 [WebsiteReferenceTests.swift](../../Tests/BrowseTests/WebsiteReferenceTests.swift) captures the real browser window and its popup children on a controlled backing, renders isolated controls, and exports pane geometry. The shipping app has no capture hooks or web-specific layout modes.
