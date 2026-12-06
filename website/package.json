@@ -12,6 +12,8 @@
     "policy:check": "node scripts/swift-policy.mjs --check && node scripts/check-address.mjs",
     "search:generate": "node scripts/swift-search.mjs",
     "search:check": "node scripts/swift-search.mjs --check && node scripts/check-search.mjs",
+    "application:generate": "node scripts/swift-application.mjs",
+    "application:check": "node scripts/swift-application.mjs --check && node scripts/check-application.mjs",
     "layout:generate": "node scripts/swift-layout.mjs",
     "layout:check": "node scripts/swift-layout.mjs --check && node scripts/check-pane-size.mjs && node scripts/check-layout-ops.mjs",
     "prebuild": "node scripts/layers.mjs --check",
@@ -24,7 +26,8 @@
     "swift:replay": "BEND_REPLAY_ONLY=1 playwright test -c playwright.swift.config.mjs timeline",
     "chrome:generate": "python3 scripts/chrome-metrics.py",
     "chrome:check": "python3 scripts/chrome-metrics.py --check",
-    "references": "python3 scripts/native-references.py"
+    "references": "python3 scripts/native-references.py",
+    "application:report": "node scripts/application-report.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

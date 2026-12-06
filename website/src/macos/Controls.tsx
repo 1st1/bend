@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 
+export const CloseWindow = createContext<(()=>void)|undefined>(undefined);
 export function WindowLights() {
+  const close=useContext(CloseWindow);
   return (
-    <span className="lights" aria-hidden>
-      <i />
+    <span className="lights" aria-hidden={close?undefined:true}>
+      <i>{close && <button aria-label="Close Window" title="Close Window" onClick={close}/>}</i>
       <i />
       <i />
     </span>

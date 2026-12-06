@@ -48,7 +48,7 @@ Tab and pane drags use [[website/src/bend/generated/pane-ops.ts#edgeAt]] to choo
 
 [[website/src/bend/PaneOverflow.tsx#PaneOverflow]] passes measured frames to [[website/src/bend/generated/pane-ops.ts#overflowPlacement]] for clipping and grouping. It owns the mobile single-pane exception and offscreen recovery button. [The comparison](../../website/scripts/check-layout-ops.mjs) verifies drop, overflow and edit results against compiled BrowseCore.
 
-Moving a pane out of a tab uses [[website/src/bend/generated/pane-ops.ts#remainingFocus]]: the original focus stays if its pane survives. [The session comparison](../../website/scripts/check-layout-ops.mjs) checks tab order, selection, focus, and pane identity after each transfer, detach, or join in a single workspace.
+Moving a pane out of a tab uses [[website/src/bend/generated/application.ts#removePaneForTransfer]]: the original focus stays if its pane survives. [The session comparison](../../website/scripts/check-layout-ops.mjs) checks tab order, selection, focus, and pane identity after each transfer, detach, or join in a single workspace.
 
 ## Shared actions and address matching
 
@@ -77,6 +77,14 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 [[website/src/bend/generated/BrowserChrome.tsx#BrowserShell]] arranges the sidebar, canvas and chat slots in native stack order. [[website/src/bend/generated/BrowserChrome.tsx#PaneTools]] reflects pane toolbar controls, conditions and action sequences. The surrounding window supplies the workspace state and retains panels during exit animation.
 
 [[website/src/bend/generated/SidebarRow.tsx#SidebarRow]] reflects sidebar row order, spacing, pane-count disclosure and click actions. [[website/src/bend/generated/SidebarRow.tsx#PinClose]] lowers the native button's labels, help, symbol choice and modifier-click branches once for both tab and pane controls. DOM focus also exposes the row control for keyboard use.
+
+## Browser-hosted application
+
+[[website/src/bend/Desktop.tsx#Desktop]] launches the no-arguments [[website/src/bend/generated/application.ts#main]] on a JavaScript window server. Each window owns its document, workspace and session storage; commands target the active window.
+
+[[website/src/macos/application.ts#HostApplication]] delivers the launch callback. [[website/src/macos/windowServer.ts#WindowServer]] owns stacking and lifetime. [[website/src/bend/sessionHost.ts#sessionTransaction]] supplies the value copies and page handles on which reflected store and session methods operate.
+
+[The mutation check](../../website/scripts/check-application.mjs) changes Swift menu dispatch and focus in scratch sources and executes the result in the reducer. [The desktop test](../../website/tests/desktop.spec.mjs) checks key-window routing, independent restoration and the pinned-window close veto.
 
 ## Native visual references
 

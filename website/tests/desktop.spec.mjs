@@ -1,0 +1,36 @@
+import {test,expect} from '@playwright/test';
+
+test('native menu actions route to the key window; sessions restore independently and pins veto close',async({page})=>{
+  await page.goto('/?app');
+  const commands=page.getByRole('navigation',{name:'Application commands'});
+  const command=name=>commands.getByRole('button',{name,exact:true}).click();
+  const frame=i=>page.frameLocator('.desktop-window iframe').nth(i);
+  const first=frame(0),second=frame(1);
+  await expect(first.getByLabel('Address or search')).toBeVisible();
+  await first.getByLabel('Address or search').press('Escape');
+  await command('Split Right');
+  await expect(first.locator('.canvas .pane')).toHaveCount(2);
+  await command('New Window');
+  await expect(second.getByLabel('Address or search')).toBeVisible();
+  await second.getByLabel('Address or search').press('Escape');
+  await expect(second.locator('.canvas .pane')).toHaveCount(1);
+  await command('New Tab');
+  await expect(second.locator('.tabrow')).toHaveCount(2);
+  await expect(first.locator('.tabrow')).toHaveCount(1);
+  await second.getByLabel('Address or search').press('Escape');
+  await page.getByLabel('Active window').selectOption({label:'Window 1'});
+  await command('Split Below');
+  await expect(first.locator('.canvas .pane')).toHaveCount(3);
+  await page.getByLabel('Active window').selectOption({label:'Window 2'});
+  await second.locator('.tabrow.selected .tab-select').click({modifiers:['Alt']});
+  await command('Close Window');
+  await expect(page.getByRole('status')).toContainText('Unpin');
+  await page.reload();
+  await expect(first.locator('.canvas .pane')).toHaveCount(3);
+  await expect(second.locator('.tabrow')).toHaveCount(2);
+  await second.getByRole('button',{name:'Unpin tab',exact:true}).click();
+  await command('Close Window');
+  await expect(page.locator('.desktop-window')).toHaveCount(1);
+  await command('Close Tab');
+  await expect(first.locator('.canvas .pane')).toHaveCount(1);
+});

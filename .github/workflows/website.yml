@@ -31,6 +31,7 @@ jobs:
       - run: npm run swiftui:check
       - run: npm run policy:check
       - run: npm run search:check
+      - run: npm run application:check
       - run: npm run layout:check
       - run: npm run build
       - run: npx playwright install chromium firefox webkit

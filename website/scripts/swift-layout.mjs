@@ -213,34 +213,13 @@ const whole=only(only(join.filter(n=>n._kind==='if_stmt' && n.else_stmt)).else_s
 assert.equal(whole.elements[0].name,'layout');
 assert.equal(whole.elements[1]._kind,'assign_expr');
 assert.equal(whole.elements[2].fn.name,'split');
-// Project the native session decisions onto one web workspace. Web tabs store
-// the page itself in the tree and don't have a separate pages[] or command-click ID.
-function assignment(nodes, field) {
-  const seq=only(nodes.filter(n=>n._kind==='sequence_expr' &&
-    (n.elements[0].field ?? n.elements[0].name)===field));
-  assert.equal(seq.elements.length,3);
-  assert.equal(seq.elements[1]._kind,'assign_expr');
-  return expr(seq.elements[2]);
-}
-const removePage=member(member(session,'BrowserTab').members,'removePaneForTransfer').body.elements;
-const focusRule=only(removePage.filter(n=>n._kind==='if_stmt' && n.then_stmt.elements[0].elements?.[0].name==='focusedPane'));
-assert(!focusRule.else_stmt);
-const transfer=sessionBody('transferPane'), detach=sessionBody('detachPane');
-const cleanup=only(sessionBody('removeTransferredPane').filter(n=>n._kind==='if_stmt'));
-const keep=only(cleanup.conditions).elements;
-assert.equal(keep[0].base.field,'pages'); assert.equal(keep[0].field,'count');
-assert.equal(only(cleanup.then_stmt.elements).fn.field,'removePaneForTransfer');
-assert.equal(cleanup.else_stmt.elements[0].fn.field,'remove');
-const anchor=only(detach.filter(n=>n._kind==='if_stmt' && n.else_stmt));
-const insert=only(anchor.then_stmt.elements.filter(n=>n._kind==='call_expr'));
-assert.equal(insert.fn.field,'insert'); assert.equal(only(anchor.else_stmt.elements).fn.field,'append');
 const ops=[
   '// Generated from BrowseCore/{Session,PaneDropEdge,PaneGeometry}.swift by npm run layout:generate.',
   'import type { Axis, Tree, Leaf } from "../workspace";',
   'import { containsPoint, emptyRect, intersection, isDisjoint, nullRect, swiftMin, union, type Rect, type Size } from "../geometry-primitives";',
   `export type Edge = ${edgeCases.map(s=>JSON.stringify(s)).join(' | ')};`,
   ...['axis','isBefore'].flatMap(key=>[
-    `function ${key}(layout: Edge): ${key==='axis'?'Axis':'boolean'} {`,
+    `export function ${key}(layout: Edge): ${key==='axis'?'Axis':'boolean'} {`,
     `return ${expr(only(only(member(edges,key).accessors).body.elements))};`,'}']),
   'export function edgeAt(point: {x:number;y:number}, size: Size): Edge | null {',...body(member(edges,'at')),'}',
   'export function previewRect(edge: Edge, size: Size): Rect {','switch (edge) {',
@@ -251,15 +230,6 @@ const ops=[
   'function ids(node: Tree): string[] {',...body(ids),'}','const paneIDs = ids;',
   'export function inserting(layout: Tree, source: Tree, target: string, edge: Edge, splitID: string): Tree | null {',...body(inserting),'}',
   'export function joinRoot(destination: {layout:Tree}, source: {layout:Tree}, edge: Edge, splitID: string): Tree {',`return ${expr(whole.elements[2])};`,'}',
-  'export function remainingFocus(focusedPane:string, id:string, next:Tree): string {',
-  `return ${expr(only(focusRule.conditions))} ? ${assignment(focusRule.then_stmt.elements,'focusedPane')} : focusedPane;`,'}',
-  `export const keepSourceTab = (pageCount:number) => pageCount ${keep.slice(1).map(expr).join(' ')};`,
-  `export const detachIndex = (index:number, after:boolean) => ${expr(insert.args.args[1].expr)};`,
-  `export const detachedSelection = (tab:{id:string}) => ${assignment(detach,'selectedTab')};`,
-  'export function transferSelection(source:string,targetTabID:string) {',
-  `return {focus:${assignment(transfer,'focusedPane')},active:${assignment(transfer,'selectedTab')}};`,'}',
-  'export function joinSelection(source:{focus:string},destinationID:string) {',
-  `return {focus:${assignment(join,'focusedPane').replace(/\.focusedPane\b/g,'.focus')},active:${assignment(join,'selectedTab')}};`,'}',
   'type Region = {paneIDs:string[], frame:Rect};',
   'export function overflowPlacement(layout: Tree, panes: {id:string;frame:Rect}[], viewport: Size) {',
   'function clippedPaneIDs(viewport: Size): string[] {',`return ${expr(only(member(geometry,'clippedPaneIDs').body.elements))};`,'}',

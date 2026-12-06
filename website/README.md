@@ -20,6 +20,18 @@ Pane placement, sizing and overflow grouping come from [PaneGeometry.swift](../S
 
 The same check replays a sequence of transfers, detaches, and joins through Swift and the web reducer. After each step it compares tab order, selected tab, focused panes and layouts, and checks that the web keeps the original page objects. The session rules are scoped to the playground’s single workspace.
 
+## Application host
+
+**Open desktop** (`?app`) starts independent Bend windows without the showcase presets. Split a pane, open another window, and switch the active window to route the native menu commands. Reloading restores each window's workspace in this browser tab. A pinned tab prevents its window from closing.
+
+The [application compiler](scripts/swift-application.mjs) emits [TypeScript](src/bend/generated/application.ts) from unmodified Swift declarations in `BrowseApp`, `BrowserWindows`, `BrowserStore` and `Session`. The no-arguments launch specializes away CLI-only branches. Normal launch installs a delegate and starts the [JS event-loop adapter](src/macos/application.ts); its launch callback invokes reflected window restoration. [The window server](src/macos/windowServer.ts) supplies DOM frames, focus, stacking and a session-storage window list. Each guest owns a separate document for pointer capture and keyboard input.
+
+The showcase and desktop both use [the session adapter](src/bend/sessionHost.ts). It supplies page handles, deterministic IDs and mutable transaction-local arrays to the native split, close, pin, transfer, detach and join methods. Layout and focus changes go back to React; a transfer retains each live page handle. Same-window tab transfers are supported; each window has its own workspace.
+
+Run `npm run application:generate` after native edits. `npm run application:check` verifies drift and runs a scratch Swift menu-axis and split-focus change through the live reducer. `npm run application:report` lists the linked declarations, counts direct framework imports in the native sources, and probes the full launch callback. These counts describe dependencies, not a percentage of behavior running on the web.
+
+The full AppKit delegate callback, WKWebView/extension hosting, OS URL delivery, downloads and native AI services are outside the desktop host. Web content, gestures and material rendering use browser implementations. The static site requires no Swift toolchain.
+
 ## SwiftUI views in React
 
 The playground renders the Start Page from the **body of the native SwiftUI view** in [BrowserView.swift](../Sources/Browse/BrowserView.swift). After editing that view, run `npm run swiftui:generate` on macOS and commit [the generated TSX](src/bend/generated/StartPage.tsx). If the shortcut data changes, also run `npm run chrome:generate`. A web build needs neither Swift nor a generator.

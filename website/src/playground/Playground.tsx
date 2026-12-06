@@ -128,6 +128,7 @@ function Dock({
         >
           {section === sections[0] && (
             <>
+              <a href="?app" className="desktop-launch">Open desktop</a>
               <button onClick={() => open("address")}>
                 <Search />
                 Address

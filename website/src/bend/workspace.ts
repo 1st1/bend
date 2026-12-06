@@ -1,6 +1,6 @@
+import { sessionTransaction, isTabPinned } from "./sessionHost";
 import {
-  splitting, removing as remove, replacingNode, inserting, joinRoot, remainingFocus,
-  keepSourceTab, detachIndex, detachedSelection, transferSelection, joinSelection, type Edge,
+  removing as remove, replacingNode, inserting, type Edge,
 } from "./generated/pane-ops";
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
 import native from "./generated/actions.json";
@@ -20,6 +20,7 @@ export type Tab = {
   id: string;
   tree: Tree;
   focus: string;
+  commandClickPaneID?:string;
   chat: boolean;
   messages: { role: "user" | "assistant"; text: string; url?: string }[];
 };
@@ -65,12 +66,7 @@ export const leaf = (id: string, url: string): Leaf => ({
 });
 export const leaves = (t: Tree): Leaf[] =>
   "axis" in t ? [...leaves(t.a), ...leaves(t.b)] : [t];
-export const tabPinned = (t: Tab) => leaves(t.tree).some((p) => p.pinned);
-function pinTree(tree: Tree, pinned: boolean): Tree {
-  return "axis" in tree
-    ? { ...tree, a: pinTree(tree.a, pinned), b: pinTree(tree.b, pinned) }
-    : { ...tree, pinned, pinnedURL:pinned ? tree.pinnedURL ?? urlOf(tree) : undefined };
-}
+export function tabPinned(tab:Tab){return isTabPinned(tab)}
 export const urlOf = (p: Leaf) => p.history[p.cursor];
 export const focused = (t: Tab) =>
   leaves(t.tree).find((p) => p.id === t.focus)!;
@@ -108,12 +104,6 @@ function replace(t: Tree, id: string, fn: (x: Tree) => Tree): Tree {
 }
 export function makeTab(id: string, p: Leaf): Tab {
   return { id, tree: p, focus: p.id, chat: false, messages: [] };
-}
-// The caller has already located the page. A null source is removed from the tab list.
-function withoutPane(tab: Tab, id: string): Tab | null {
-  if (!keepSourceTab(leaves(tab.tree).length)) return null;
-  const tree = remove(tab.tree,id)!;
-  return {...tab, tree, focus:remainingFocus(tab.focus,id,tree)};
 }
 export function initial(chapter: Chapter = "workspace"): Workspace {
   const tabs = [
@@ -285,17 +275,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
     case "clearSite": {
       return {...s,history:clearSiteHistory(s.history,a.url)};
     }
-    case "pin": {
-      const v = s.tabs.find((t) => t.id === a.id);
-      return v ? edit({ ...v, tree: pinTree(v.tree, !tabPinned(v)) }) : s;
-    }
-    case "pinPane":
-      return edit({
-        ...t,
-        tree: replace(t.tree, a.id, (node) =>
-          "axis" in node ? node : pinTree(node, !node.pinned),
-        ),
-      });
+    case "pin": case "pinPane": return sessionTransaction(s,{type:a.type,id:a.id});
     case "closeTab": {
       const doomed = s.tabs.find((t) => t.id === a.id);
       if (!doomed || tabPinned(doomed)) return s;
@@ -336,40 +316,18 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
           ),
         })),
       });
-    case "split": {
-      const n = s.serial + 1,
-        added = leaf(`p-${n}`, a.url);
-      return {
-        ...edit({
-          ...t,
-          focus: added.id,
-          tree: splitting(t.tree,p.id,added,a.axis,`split-${n}`),
-        }),
-        serial: n,
-      };
-    }
-    case "closePane": {
-      const page = leaves(t.tree).find(p=>p.id===a.id);
-      if (!page || page.pinned) return s;
-      const rest = withoutPane(t,a.id);
-      return rest ? edit(rest) : reducer(s, { type:"closeTab", id:t.id });
-    }
+    case "split": return sessionTransaction(s,a);
+    case "closePane":
+      if (!('axis' in t.tree) && t.tree.id===a.id) return reducer(s,{type:"closeTab",id:t.id});
+      return sessionTransaction(s,{type:"closePane",id:a.id});
     case "detach": {
       const owner = s.tabs.find((tab) =>
         leaves(tab.tree).some((x) => x.id === a.id),
       );
       if (!owner) return s;
-      const anchor = s.tabs.findIndex(t=>t.id===a.anchor);
-      if (a.anchor !== undefined && anchor < 0) return s;
-      const rest = withoutPane(owner,a.id);
-      // BrowserStore reorders an already detached tab only for an explicit slot.
-      if (!rest) return a.anchor === undefined ? s :
-        reducer(s,{type:"reorder",kind:"tab",from:owner.id,to:a.anchor,after:!!a.after});
-      const part = leaves(owner.tree).find(p=>p.id===a.id)!;
-      const tab = makeTab(`tab-${s.serial+1}`,part);
-      const tabs = s.tabs.map(t=>t===owner ? rest : t);
-      tabs.splice(anchor < 0 ? tabs.length : detachIndex(anchor,!!a.after),0,tab);
-      return finishTransfer(tabs,detachedSelection(tab));
+      if (owner && !('axis' in owner.tree) && a.anchor)
+        return reducer(s,{type:"reorder",kind:"tab",from:owner.id,to:a.anchor,after:!!a.after});
+      return sessionTransaction(s,a);
     }
     case "separate": {
       let next = s,
@@ -443,48 +401,14 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
         ? { ...s, tabs: reorder(s.tabs, source, dest, a.after) }
         : s;
     }
-    case "joinTabs": {
-      const source = s.tabs.find((t) => t.id === a.from),
-        dest = s.tabs.find((t) => t.id === a.to);
-      if (
-        !source ||
-        !dest ||
-        source === dest ||
-        (a.pane && !leaves(dest.tree).some((p) => p.id === a.pane))
-      )
-        return s;
-      const serial = s.serial + 1, edge = a.edge ?? "right", splitID = `split-${serial}`;
-      const tree = a.pane ? inserting(dest.tree,source.tree,a.pane,edge,splitID)
-        : joinRoot({layout:dest.tree},{layout:source.tree},edge,splitID);
-      if (!tree) return s;
-      const {active,focus} = joinSelection(source,dest.id);
-      return finishTransfer(s.tabs.filter(tab=>tab!==source)
-        .map(tab=>tab===dest ? {...dest,tree,focus} : tab),active);
-    }
+    case "joinTabs": return sessionTransaction(s,a);
     case "movePane": {
-      const owner = s.tabs.find((t) =>
-          leaves(t.tree).some((p) => p.id === a.from),
-        ),
-        dest = s.tabs.find((t) => leaves(t.tree).some((p) => p.id === a.to));
-      if (!owner || !dest || a.from === a.to) return s;
-      const moving = leaves(owner.tree).find((p) => p.id === a.from)!,
-        rest = withoutPane(owner, a.from),
-        n = s.serial + 1;
-      const base = owner === dest ? rest?.tree : dest.tree;
-      if (!base) return s;
-      const tree = inserting(base,moving,a.to,a.edge,`split-${n}`);
-      if (!tree) return s;
-      const {active,focus} = transferSelection(moving.id,dest.id);
-      const tabs = s.tabs.flatMap((v) =>
-        v === dest
-          ? [{ ...v, tree, focus }]
-          : v === owner
-            ? rest
-              ? [rest]
-              : []
-            : [v],
-      );
-      return finishTransfer(tabs,active);
+      // In-tab movement belongs to PaneLayout; cross-tab movement to BrowserSession.
+      const owner=s.tabs.find(t=>leaves(t.tree).some(p=>p.id===a.from));
+      if (!owner || !leaves(owner.tree).some(p=>p.id===a.to)) return sessionTransaction(s,a);
+      const moving=leaves(owner.tree).find(p=>p.id===a.from)!, rest=remove(owner.tree,a.from);
+      const tree=rest && inserting(rest,moving,a.to,a.edge,`split-${s.serial+1}`);
+      return tree ? finishTransfer(s.tabs.map(t=>t===owner?{...t,tree,focus:moving.id}:t),owner.id) : s;
     }
     case "ask": {
       const text = a.text.trim();

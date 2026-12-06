@@ -3,6 +3,7 @@ export default defineConfig({
   reporter: "list",
   testMatch: [
     "**/tour.spec.mjs",
+    "**/desktop.spec.mjs",
     "**/scrolling.spec.mjs",
     "**/motion.spec.mjs",
   ],

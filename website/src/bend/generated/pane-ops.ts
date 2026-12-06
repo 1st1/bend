@@ -2,10 +2,10 @@
 import type { Axis, Tree, Leaf } from "../workspace";
 import { containsPoint, emptyRect, intersection, isDisjoint, nullRect, swiftMin, union, type Rect, type Size } from "../geometry-primitives";
 export type Edge = "left" | "right" | "top" | "bottom";
-function axis(layout: Edge): Axis {
+export function axis(layout: Edge): Axis {
   return (layout === "left" || layout === "right" ? "horizontal" : "vertical");
 }
-function isBefore(layout: Edge): boolean {
+export function isBefore(layout: Edge): boolean {
   return (layout === "left" || layout === "top");
 }
 export function edgeAt(point: {x:number;y:number}, size: Size): Edge | null {
@@ -102,18 +102,6 @@ export function inserting(layout: Tree, source: Tree, target: string, edge: Edge
 }
 export function joinRoot(destination: {layout:Tree}, source: {layout:Tree}, edge: Edge, splitID: string): Tree {
   return { id: splitID, axis: axis(edge), ratio: 0.5, a: (isBefore(edge) ? source.layout : destination.layout), b: (isBefore(edge) ? destination.layout : source.layout) };
-}
-export function remainingFocus(focusedPane:string, id:string, next:Tree): string {
-  return (focusedPane === id) ? paneIDs(next)[0] : focusedPane;
-}
-export const keepSourceTab = (pageCount:number) => pageCount > 1;
-export const detachIndex = (index:number, after:boolean) => (index + ((after ? 1 : 0)));
-export const detachedSelection = (tab:{id:string}) => tab.id;
-export function transferSelection(source:string,targetTabID:string) {
-  return {focus:source,active:targetTabID};
-}
-export function joinSelection(source:{focus:string},destinationID:string) {
-  return {focus:source.focus,active:destinationID};
 }
 type Region = {paneIDs:string[], frame:Rect};
 export function overflowPlacement(layout: Tree, panes: {id:string;frame:Rect}[], viewport: Size) {

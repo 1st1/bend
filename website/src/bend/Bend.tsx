@@ -38,6 +38,7 @@ import {
   type Action,
   type Axis,
   type Tree,
+  type Workspace, makeTab, leaf,
 } from "./workspace";
 import { Palette, Pane, Sidebar, type Item } from "./Chrome";
 import {SplitTree} from "./SplitTree";
@@ -80,16 +81,31 @@ export type WorkspaceControls = {
   submitAddress(): void;
 };
 export default function Bend({
-  children,
+  children, windowStorage, onNewWindow, onWindowMove,
 }: {
+  windowStorage?:string;
+  onNewWindow?:()=>void;
+  onWindowMove?:(translate:string)=>void;
   children?: (
     surface: React.ReactNode,
     controls: WorkspaceControls,
+    state: Workspace,
+    toggleZoom:(id:string)=>void,
   ) => React.ReactNode;
 }) {
   const replay = useRef<TabDragSurface | null>(null);
   const [chapter, setChapter] = useState<Chapter>("workspace");
-  const [s, reduce] = useReducer(reducer, "workspace", initial);
+  const [s, reduce] = useReducer(reducer, windowStorage, key => {
+    const state=initial();
+    if (!key) return state;
+    try {
+      const raw=sessionStorage.getItem(key);
+      if(raw){const saved=JSON.parse(raw) as Workspace;if(saved.tabs.length && focused(activeTab(saved)))return saved;}
+    } catch { /* Start fresh if storage is unavailable or obsolete. */ }
+    const tab=makeTab("main",leaf("page","bend://start"));
+    return {...state,tabs:[tab],active:tab.id,mru:[tab.id],favorites:[],favoritePanes:{}};
+  });
+  useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,JSON.stringify(s))}catch{/* The live window remains usable. */}},[s,windowStorage]);
   const dispatch = useCallback((action:Action)=>reduce({...action,at:Date.now()/1000}),[]);
   const [mode, setMode] = useState<Mode>(null),
     [q, setQ] = useState(""),
@@ -239,6 +255,7 @@ export default function Bend({
   // The playground also exposes these real main-menu actions through its palette.
   const main: Record<string, () => void> = {openLocation:()=>open("address"), newTab:run({type:"new",url:"bend://start"}),
     splitRight:run({type:"split",axis:"horizontal",url:atlas.url}), splitBelow:run({type:"split",axis:"vertical",url:atlas.url})};
+  if(onNewWindow) main.newWindow=onNewWindow;
   const mainIcons: Record<string,typeof Globe> = {openLocation:Search,newTab:Plus,splitRight:SquareSplitHorizontal,splitBelow:RectangleVertical};
   for (const {id,title,menu} of native.main) if (main[id]) {
     const Icon = mainIcons[id] ?? Command;
@@ -533,6 +550,7 @@ export default function Bend({
   const surface = (
     <MacWindow
       shell={shell}
+      onWindowMove={onWindowMove}
       canDrag={(target) =>
         !!target.closest(".sidebar,.pane-head") &&
         !(
@@ -610,5 +628,5 @@ export default function Bend({
       setIndex(null);
     },
     submitAddress: () => selectedResult.current?.run(),
-  });
+  },s,id=>setZoom(current=>current===id?null:id));
 }
