@@ -12,15 +12,9 @@ Shared sidebar and pane dimensions come from native `Chrome` values. On macOS, r
 
 ## Glass rendering
 
-The window and selected sidebar item share a WebGL 1 renderer. A same-origin wallpaper texture supplies the scene behind the glass; the page and labels stay live HTML. The [fragment shader](src/materials/window.frag) bends red, green and blue rays using different refractive indices, adds Fresnel reflection and a soft directional highlight, and approximates a weak wavelength-dependent diffraction glint. The window clip owns the silhouette; focus doesn't add a second border.
-
-Only four window-edge bands and the visible part of the selected sidebar item are shaded. The backing buffer is capped at 1.5 megapixels and 1.5× display scale. The texture is uploaded once per context, and redraws are scheduled on visible geometry changes. There's no continuous animation loop, DOM capture, or GPU pixel readback. As in [LiquidGlass](https://github.com/zeroCoder1/LiquidGlass), supplied textures and live DOM backdrops are different cases: pane titles over arbitrary scrolling pages use CSS blur, with optional SVG displacement for small controls.
-
-If WebGL is unavailable or the context is lost, the CSS material and workspace interactions remain usable. **Opaque chrome** and reduced transparency skip the optical renderer. `npx playwright install chromium firefox webkit` followed by `npm run test:glass` checks edge pixels, redraw budgets, focus outlines, context loss and fallbacks in all three engines.
+The workspace uses CSS backdrop blur over the bridge wallpaper and live page content. Opaque chrome and reduced transparency use solid materials. `npm run test:glass` exercises the CSS treatment across three engines.
 
 ## Checking fidelity
-
-Compare a web pane's lower lip with `?paneLens=off`. The SVG filter operates on the live backdrop, not the title text. `tests/pane-lens.spec.mjs` compares a diagonal rule to native WKWebView in device pixels.
 
 ### Workspace motion inventory
 

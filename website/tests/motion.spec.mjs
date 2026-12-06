@@ -46,8 +46,26 @@ for (const reduced of [false, true])
       );
       expect(x).toBeLessThan(0);
       expect(x).toBeGreaterThan(-250);
-      await panel.evaluate((el) =>
-        el.getAnimations().forEach((a) => a.finish()),
+      const atExit = await panel.evaluate(
+        (el) =>
+          new Promise((resolve) => {
+            const a = el.getAnimations()[0];
+            a.addEventListener(
+              "finish",
+              () =>
+                resolve(
+                  document.querySelector(".canvas").getBoundingClientRect()
+                    .width,
+                ),
+              { once: true },
+            );
+            a.finish();
+          }),
+      );
+      await expect(panel).toHaveCount(0);
+      expect((await win.locator(".canvas").boundingBox()).width).toBeCloseTo(
+        atExit,
+        0,
       );
     }
     await expect(win.locator(".sidebar-slot")).toHaveCount(0);

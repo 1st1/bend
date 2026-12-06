@@ -1,4 +1,7 @@
 [
+  {"event":"down","x":42,"y":76},
+  {"event":"drag","x":320,"y":170,"settle":180,"frame":"favorite-lift"},
+  {"event":"up","x":320,"y":170},
   {"event":"move","x":400,"y":420,"settle":200,"frame":"idle"},
   {"event":"move","x":301,"y":26,"settle":150,"frame":"title-hover"},
   {"event":"move","x":90,"y":227,"settle":150,"frame":"row-hover"},

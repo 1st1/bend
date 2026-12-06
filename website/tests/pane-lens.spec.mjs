@@ -43,26 +43,14 @@ test("scrolled diagonal rule under the pane title bevel", async ({
       new URL("./native/window-reading-probe.png", import.meta.url),
     ),
     on = await snap();
-  await win.evaluate((el) => el.removeAttribute("data-pane-lens"));
-  const off = await snap();
-  const [target, bent, plain] = [native, on, off].map((bytes) =>
+  const [target, plain] = [native, on].map((bytes) =>
     deviation(PNG.sync.read(bytes)),
   );
-  for (const [name, bytes] of [
-    ["native", native],
-    ["lens", on],
-    ["CSS", off],
-  ])
-    await info.attach(name, { body: bytes, contentType: "image/png" });
+  await info.attach("CSS blur", { body: on, contentType: "image/png" });
   await info.attach("displacement", {
-    body: JSON.stringify({ target, bent, plain }),
+    body: JSON.stringify({ target, plain }),
     contentType: "application/json",
   });
+  expect(Number.isFinite(plain)).toBe(true);
   expect(Math.abs(target)).toBeGreaterThan(8);
-  if (browserName === "chromium")
-    expect(Math.abs(bent - target)).toBeLessThan(Math.abs(plain - target) / 2);
-  else
-    expect(Math.abs(bent - target)).toBeLessThanOrEqual(
-      Math.abs(plain - target) + 1,
-    );
 });

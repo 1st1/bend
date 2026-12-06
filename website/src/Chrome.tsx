@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type DragEvent,
 } from "react";
 import {
   ChevronLeft,
@@ -12,7 +11,6 @@ import {
   Globe,
   Move,
   PanelLeft,
-  Pin,
   LayoutGrid,
   Clock3,
   Sparkles,
@@ -20,15 +18,19 @@ import {
   Minimize2,
   RotateCw,
   Search,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
-import { paneEdge, useTabTracking } from "./tabTracking";
+import { trackPane } from "./paneTracking";
+import { useTabTracking } from "./tabTracking";
 import { SlidingPanel } from "./Motion";
+import { SiteMenu, TabMenu } from "./ContextMenu";
+import { PageContent } from "./Pages";
+import { matchParts } from "./searchMatch";
 import { ScrollRail } from "./ScrollRail";
 import { documentFor } from "./catalog";
 import {
   focused,
+  favoriteTarget,
   reorder,
   leaves,
   tabTitle,
@@ -42,20 +44,7 @@ import {
   type Action,
 } from "./workspace";
 export type Send = (a: Action) => void;
-export type Cargo = { type: "pane" | "favorite"; id: string };
-export function drag(e: DragEvent, cargo: Cargo) {
-  e.dataTransfer.setData("application/x-bend", JSON.stringify(cargo));
-  e.dataTransfer.effectAllowed = "move";
-  const shell = e.currentTarget.closest<HTMLElement>(".browser");
-  if (shell) {
-    shell.dataset.dragKind = cargo.type;
-    shell.dataset.dragId = cargo.id;
-  }
-}
-
-function paneDragImage(e: DragEvent, title: string) {
-  const pane = e.currentTarget.closest<HTMLElement>(".pane");
-  if (!pane) return;
+function paneDragImage(pane: HTMLElement, title: string) {
   const box = pane.getBoundingClientRect();
   const scale = Math.min(232 / box.width, 206 / box.height);
   const card = document.createElement("div");
@@ -86,9 +75,7 @@ function paneDragImage(e: DragEvent, title: string) {
     transform: `scale(${scale})`,
   });
   card.append(heading, miniature);
-  pane.append(card);
-  e.dataTransfer.setDragImage(card, 10, 10);
-  requestAnimationFrame(() => card.remove());
+  return card;
 }
 
 function WindowLights() {
@@ -99,16 +86,6 @@ function WindowLights() {
       <i />
     </span>
   );
-}
-export function cargo(e: DragEvent): Cargo | null {
-  try {
-    const d = JSON.parse(e.dataTransfer.getData("application/x-bend"));
-    return ["pane", "favorite"].includes(d.type) && typeof d.id === "string"
-      ? d
-      : null;
-  } catch {
-    return null;
-  }
 }
 export function IconButton({
   name,
@@ -163,18 +140,18 @@ function TabSiteGlyph({ url }: { url: string }) {
 export function TabRow({
   tab,
   selected = false,
+  option = false,
   onSelect,
   onClose,
   onPin,
-  onDrop,
   onPreview,
 }: {
   tab: Tab;
   selected?: boolean;
+  option?: boolean;
   onSelect?: () => void;
   onClose?: () => void;
   onPin?: () => void;
-  onDrop?: (e: DragEvent) => void;
   onPreview?: (el: HTMLElement | null) => void;
 }) {
   const count = leaves(tab.tree).length;
@@ -184,8 +161,6 @@ export function TabRow({
         "tabrow " + (selected ? "selected" : "") + (tab.pinned ? " pinned" : "")
       }
       data-tab-id={tab.id}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={onDrop}
       onMouseEnter={(e) => onPreview?.(e.currentTarget)}
       onMouseLeave={() => onPreview?.(null)}
     >
@@ -213,10 +188,27 @@ export function TabRow({
       <button
         className="tab-close"
         title={tab.pinned ? "Unpin tab" : "Close tab (Alt-click to pin)"}
-        aria-label={tab.pinned ? "Unpin tab" : "Close tab"}
+        aria-label={tab.pinned ? "Unpin tab" : option ? "Pin tab" : "Close tab"}
         onClick={(e) => (tab.pinned || e.altKey ? onPin?.() : onClose?.())}
       >
-        {tab.pinned ? <Pin /> : <X />}
+        {tab.pinned || option ? (
+          <svg className="pin-glyph" viewBox="0 0 16 22" aria-hidden="true">
+            <path
+              fill={tab.pinned ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeLinejoin="round"
+              d="M2.5 1h11c.8 0 1.1 1 .5 1.6L11 5.5v3.2l3.2 3.1c.55.55.8 1.15.8 2V15H1v-1.2c0-.85.25-1.45.8-2L5 8.7V5.5L2 2.6C1.4 2 1.7 1 2.5 1Z"
+            />
+            <path
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              d="M8 15v5.5"
+            />
+          </svg>
+        ) : (
+          <X />
+        )}
       </button>
     </div>
   );
@@ -227,56 +219,97 @@ export function Favorites({
   select,
   move,
   remove,
+  preview,
 }: {
   urls: string[];
   active?: string;
   select?: (u: string) => void;
   move?: (from: string, to: string) => void;
   remove?: (u: string) => void;
+  preview?: (url: string, el: HTMLElement | null) => void;
 }) {
-  const [source, setSource] = useState(""),
-    [target, setTarget] = useState("");
+  const press = useRef<{
+    url: string;
+    id: number;
+    x: number;
+    y: number;
+    tile: DOMRect;
+    grid: DOMRect;
+  } | null>(null);
+  const [lift, setLift] = useState<{
+    source: string;
+    target: string;
+    x: number;
+    y: number;
+    width: number;
+  } | null>(null);
+  const suppressClick = useRef(false);
+  const { source = "", target = "" } = lift ?? {};
   const order = source && target ? reorder(urls, source, target) : urls;
   const clear = () => {
-    setSource("");
-    setTarget("");
+    press.current = null;
+    setLift(null);
   };
+  useEffect(() => {
+    if (!source) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") clear();
+    };
+    window.addEventListener("keydown", escape);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("blur", clear);
+    };
+  }, [source]);
+  const destination = (x: number, y: number) =>
+    document.elementFromPoint(x, y)?.closest<HTMLElement>(".favorite-slot")
+      ?.dataset.url ?? "";
+  const glyph = (u: string) =>
+    (u.startsWith("bend:") ? u.slice(7) : new URL(u).host)[0].toUpperCase();
   return (
     <div
       className="favorite-grid"
       data-moving={!!source}
       aria-label="Favorites"
-      onDragEnd={clear}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node)) setTarget("");
+      onPointerMove={(e) => {
+        const p = press.current;
+        if (
+          !p ||
+          e.pointerId !== p.id ||
+          (!suppressClick.current &&
+            Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5)
+        )
+          return;
+        suppressClick.current = true;
+        setLift({
+          source: p.url,
+          target: destination(e.clientX, e.clientY),
+          width: p.tile.width,
+          x: p.tile.left - p.grid.left + e.clientX - p.x,
+          y: p.tile.top - p.grid.top + e.clientY - p.y,
+        });
+      }}
+      onPointerUp={(e) => {
+        if (press.current?.id !== e.pointerId) return;
+        const dest = destination(e.clientX, e.clientY);
+        if (suppressClick.current && dest) move?.(press.current.url, dest);
+        clear();
+      }}
+      onPointerCancel={clear}
+      onLostPointerCapture={clear}
+      onClickCapture={(e) => {
+        if (e.detail && suppressClick.current) {
+          e.stopPropagation();
+          suppressClick.current = false;
+        }
       }}
     >
       {urls.map((u, index) => {
-        const d = documentFor(u),
-          label = (
-            u.startsWith("bend:") ? u.slice(7) : new URL(u).host
-          )[0].toUpperCase();
+        const d = documentFor(u);
         return (
-          <div
-            className="favorite-slot"
-            key={u}
-            onDragOver={(e) => {
-              if (source) {
-                e.preventDefault();
-                setTarget(u);
-              }
-            }}
-            onDrop={(e) => {
-              const c = cargo(e);
-              if (c?.type === "favorite") {
-                e.preventDefault();
-                move?.(c.id, u);
-                clear();
-              }
-            }}
-          >
+          <div className="favorite-slot" key={u} data-url={u}>
             <button
-              draggable
               data-source={source === u}
               style={
                 {
@@ -286,23 +319,49 @@ export function Favorites({
                 } as React.CSSProperties
               }
               className={active === u ? "chosen" : ""}
-              title={d.title + " — Alt-click to remove"}
+              title={d.title}
+              aria-pressed={active === u}
+              onMouseEnter={(e) => preview?.(u, e.currentTarget)}
+              onMouseLeave={() => preview?.(u, null)}
+              onPointerDown={(e) => {
+                if (!e.isPrimary || e.button !== 0) return;
+                preview?.(u, null);
+                suppressClick.current = false;
+                if (!move) return;
+                const el = e.currentTarget;
+                press.current = {
+                  url: u,
+                  id: e.pointerId,
+                  x: e.clientX,
+                  y: e.clientY,
+                  tile: el.getBoundingClientRect(),
+                  grid: el.closest(".favorite-grid")!.getBoundingClientRect(),
+                };
+                el.setPointerCapture(e.pointerId);
+              }}
               aria-label={"Favorite: " + d.title}
               onClick={(e) => (e.altKey ? remove?.(u) : select?.(u))}
-              onDragStart={(e) => {
-                drag(e, { type: "favorite", id: u });
-                setSource(u);
-              }}
             >
-              {label}
+              {glyph(u)}
             </button>
           </div>
         );
       })}
+      {lift && (
+        <button
+          className={"favorite-lift " + (active === source ? "chosen" : "")}
+          aria-hidden="true"
+          inert
+          style={{ left: lift.x, top: lift.y, width: lift.width }}
+        >
+          {glyph(source)}
+        </button>
+      )}
     </div>
   );
 }
 export function ResultRow({
+  query = "",
   title,
   detail,
   icon,
@@ -311,6 +370,7 @@ export function ResultRow({
   onHover,
   onClick,
 }: {
+  query?: string;
   title: string;
   detail: string;
   icon?: ReactNode;
@@ -319,6 +379,12 @@ export function ResultRow({
   onHover?: () => void;
   onClick?: () => void;
 }) {
+  const marked = (s: string) =>
+    query
+      ? matchParts(s, query).map((p, i) =>
+          p.hit ? <mark key={i}>{p.text}</mark> : p.text,
+        )
+      : s;
   return (
     <button
       role="option"
@@ -329,8 +395,8 @@ export function ResultRow({
     >
       <span className="result-icon">{icon ?? <Globe />}</span>
       <span className="result-copy">
-        <strong>{title}</strong>
-        <small>{detail}</small>
+        <strong>{marked(title)}</strong>
+        <small>{marked(detail)}</small>
       </span>
       {badge && <kbd>{badge}</kbd>}
     </button>
@@ -482,6 +548,7 @@ export function Palette({
             <ResultRow
               key={v.id}
               {...v}
+              query={type === "recent" || v.id === "entered" ? "" : query}
               selected={i === index}
               onHover={() => setIndex(i)}
               onClick={v.run}
@@ -612,22 +679,9 @@ export function Pane({
   openAddress: () => void;
   children: ReactNode;
 }) {
-  const [zone, setZone] = useState<"top" | "bottom" | "left" | "right" | null>(
-    null,
-  );
   const d = documentFor(urlOf(pane)),
     title = paneTitle(d.url);
   const [reload, setReload] = useState(0);
-  useEffect(() => {
-    if (!zone) return;
-    const clear = () => setZone(null);
-    document.addEventListener("dragend", clear, true);
-    document.addEventListener("drop", clear);
-    return () => {
-      document.removeEventListener("dragend", clear, true);
-      document.removeEventListener("drop", clear);
-    };
-  }, [zone]);
   return (
     <section
       className={
@@ -637,34 +691,6 @@ export function Pane({
       }
       onFocusCapture={() => send({ type: "focus", id: pane.id })}
       onPointerDown={() => send({ type: "focus", id: pane.id })}
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("application/x-bend")) return;
-        const source =
-          e.currentTarget.closest<HTMLElement>(".browser")?.dataset;
-        if (
-          zoomed ||
-          source?.dragKind !== "pane" ||
-          source.dragId === pane.id
-        ) {
-          setZone(null);
-          return;
-        }
-        e.preventDefault();
-        const r = e.currentTarget.getBoundingClientRect(),
-          x = (e.clientX - r.left) / r.width,
-          y = (e.clientY - r.top) / r.height;
-        setZone(paneEdge(x, y));
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node)) setZone(null);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        const c = cargo(e);
-        if (c?.type === "pane" && zone && c.id !== pane.id)
-          send({ type: "movePane", from: c.id, to: pane.id, edge: zone });
-        setZone(null);
-      }}
     >
       <header className="pane-head">
         <SlidingPanel
@@ -686,12 +712,11 @@ export function Pane({
         </SlidingPanel>
         <button
           className="pane-name"
-          draggable
           title="Drag to move this pane; click to open location"
           aria-label={"Address for " + title}
-          onDragStart={(e) => {
-            drag(e, { type: "pane", id: pane.id });
-            paneDragImage(e, title);
+          onPointerDown={(e) => {
+            const el = e.currentTarget.closest<HTMLElement>(".pane")!;
+            trackPane(e, pane.id, title, send, () => paneDragImage(el, title));
           }}
           onClick={() => {
             send({ type: "focus", id: pane.id });
@@ -730,14 +755,7 @@ export function Pane({
           >
             <RotateCw />
           </IconButton>
-          <button
-            className="site-address"
-            aria-label="Open address bar"
-            onClick={openAddress}
-          >
-            <SlidersHorizontal size={12} />
-            <span>{d.kind === "native" ? d.url : d.host}</span>
-          </button>
+          <SiteMenu key={d.url} url={d.url} host={d.host} send={send} />
           {!only && (
             <IconButton
               name={zoomed ? "Restore split layout" : "Maximize pane"}
@@ -758,7 +776,6 @@ export function Pane({
         {children}
       </div>
       {d.kind !== "native" && <ScrollRail contentKey={`${d.url}:${reload}`} />}
-      {zone && <div aria-hidden className={"drop-zone " + zone} />}
     </section>
   );
 }
@@ -784,6 +801,34 @@ export function Sidebar({
   onLeave?: () => void;
 }) {
   const active = s.tabs.find((t) => t.id === s.active)!;
+  const [option, setOption] = useState(false);
+  useEffect(() => {
+    const update = (e: KeyboardEvent) => setOption(e.altKey),
+      reset = () => setOption(false);
+    window.addEventListener("keydown", update);
+    window.addEventListener("keyup", update);
+    window.addEventListener("blur", reset);
+    return () => {
+      window.removeEventListener("keydown", update);
+      window.removeEventListener("keyup", update);
+      window.removeEventListener("blur", reset);
+    };
+  }, []);
+  const targets = s.favorites.map((url) => ({
+    url,
+    target: favoriteTarget(s, url),
+  }));
+  const rows = s.tabs.filter(
+    (t) =>
+      !targets.some(
+        ({ url, target }) =>
+          target?.tab.id === t.id && s.favoritePanes[url] === target.pane.id,
+      ),
+  );
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(
+    null,
+  );
+  const menuTab = rows.find((t) => t.id === menu?.id);
   const list = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState({ above: 0, below: 0 });
   useLayoutEffect(() => {
@@ -819,6 +864,24 @@ export function Sidebar({
     setPreview(null);
   };
   useTabTracking(list, s, send, previewTab, cancel);
+  const hover = (tab: Tab | undefined, el: HTMLElement | null) => {
+    if (preview) warm.current = performance.now() + 1500;
+    cancel();
+    if (
+      menu ||
+      !tab ||
+      !el ||
+      el.closest(".browser[data-drag-kind],[data-moving=true]")
+    )
+      return;
+    const y =
+      el.getBoundingClientRect().top -
+      el.closest(".sidebar")!.getBoundingClientRect().top;
+    timer.current = setTimeout(
+      () => setPreview({ tab, y }),
+      performance.now() < warm.current ? 0 : 1000,
+    );
+  };
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -831,12 +894,8 @@ export function Sidebar({
       onPointerEnter={floating ? onEnter : undefined}
       onPointerLeave={floating ? onLeave : undefined}
       aria-label="Tab sidebar"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        const c = cargo(e);
-        if (c?.type === "pane") send({ type: "detach", id: c.id });
-        cancel();
-      }}
+      onPointerDownCapture={cancel}
+      onWheel={cancel}
     >
       <div className="side-head">
         <WindowLights />
@@ -850,7 +909,13 @@ export function Sidebar({
       </div>
       <Favorites
         urls={s.favorites}
-        active={urlOf(focused(active))}
+        active={
+          s.favorites.find((u) => s.favoritePanes[u] === active.focus) ??
+          targets.find(({ target }) => target?.pane.id === active.focus)?.url
+        }
+        preview={(url, el) =>
+          hover(targets.find((f) => f.url === url)?.target?.tab, el)
+        }
         select={(url) => {
           send({ type: "openFavorite", url });
           if (small) send({ type: "sidebar" });
@@ -867,47 +932,42 @@ export function Sidebar({
           data-above={overflow.above > 0}
           data-below={overflow.below > 0}
         >
-          {s.tabs
-            .filter(
-              (t) =>
-                leaves(t.tree).length !== 1 ||
-                !s.favorites.includes(urlOf(focused(t))),
-            )
-            .map((tab) => (
-              <div data-tab-slot={tab.id} key={tab.id}>
-                <TabRow
-                  tab={tab}
-                  selected={tab.id === s.active}
-                  onSelect={() => {
-                    cancel();
-                    select(tab.id);
-                  }}
-                  onClose={() => send({ type: "closeTab", id: tab.id })}
-                  onPin={() => send({ type: "pin", id: tab.id })}
-                  onDrop={(e) => {
-                    const c = cargo(e);
-                    e.stopPropagation();
-                    if (c?.type === "pane")
-                      send({
-                        type: "movePane",
-                        from: c.id,
-                        to: tab.focus,
-                        edge: "right",
-                      });
-                  }}
-                  onPreview={(el) => {
-                    if (preview) warm.current = performance.now() + 1500;
-                    cancel();
-                    if (!el || el.closest(".browser[data-drag-kind]")) return;
-                    const y = el.offsetTop;
-                    timer.current = setTimeout(
-                      () => setPreview({ tab, y }),
-                      performance.now() < warm.current ? 0 : 1000,
-                    );
-                  }}
-                />
-              </div>
-            ))}
+          {rows.map((tab) => (
+            <div
+              data-tab-slot={tab.id}
+              data-focus={tab.focus}
+              key={tab.id}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                cancel();
+                setMenu({ id: tab.id, x: e.clientX, y: e.clientY });
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "ContextMenu" ||
+                  (e.shiftKey && e.key === "F10")
+                ) {
+                  e.preventDefault();
+                  cancel();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenu({ id: tab.id, x: r.left + 10, y: r.bottom });
+                }
+              }}
+            >
+              <TabRow
+                tab={tab}
+                option={option}
+                selected={tab.id === s.active}
+                onSelect={() => {
+                  cancel();
+                  select(tab.id);
+                }}
+                onClose={() => send({ type: "closeTab", id: tab.id })}
+                onPin={() => send({ type: "pin", id: tab.id })}
+                onPreview={(el) => hover(tab, el)}
+              />
+            </div>
+          ))}
         </div>
         <ScrollRail
           sidebar
@@ -926,22 +986,44 @@ export function Sidebar({
             ),
         )}
       </div>
-      <div className="grow" />
       {children}
+      {menu && menuTab && (
+        <TabMenu
+          at={menu}
+          tab={menuTab}
+          rows={rows}
+          s={s}
+          send={send}
+          close={() => setMenu(null)}
+        />
+      )}
       {preview && (
         <div
           className="tab-preview frost"
-          style={{ top: Math.min(preview.y, 320) }}
+          inert
+          aria-hidden="true"
+          style={{ top: `clamp(0px,${preview.y}px,100% - 212px)` }}
         >
-          <SplitTree
-            tree={preview.tab.tree}
-            resize={() => {}}
-            render={(p) => (
-              <div className={"preview-page " + documentFor(urlOf(p)).kind}>
-                <small>{documentFor(urlOf(p)).title}</small>
-              </div>
-            )}
-          />
+          <div className="preview-viewport">
+            <SplitTree
+              tree={preview.tab.tree}
+              resize={() => {}}
+              render={(p) => (
+                <div className={"preview-page " + documentFor(urlOf(p)).kind}>
+                  <PageContent
+                    doc={documentFor(urlOf(p))}
+                    go={() => {}}
+                    mediaVisible={false}
+                    borrowed={false}
+                    play={() => {}}
+                    restore={() => {}}
+                    history={s.visited}
+                  />
+                  <small>{paneTitle(urlOf(p))}</small>
+                </div>
+              )}
+            />
+          </div>
         </div>
       )}
     </aside>

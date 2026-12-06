@@ -233,6 +233,9 @@ import BrowseCore
         return
     }
     try await capture("start")
+    store.setTabPinned(first.id, pinned: true)
+    try await capture("pinned")
+    store.setTabPinned(first.id, pinned: false)
     context.addressPanel.showCommands(for: first.focusedPane) {
         [PopupCommand(id: "split", title: "Split Right", detail: "Open a page beside this pane", icon: "rectangle.split.2x1", perform: {}),
          PopupCommand(id: "below", title: "Split Below", detail: "Stack another page below this pane", icon: "rectangle.split.1x2", perform: {})]

@@ -10,13 +10,13 @@ Tabs own split trees and conversations; panes own navigation stacks. Local publi
 
 The lifted row retains the grab offset and neighboring rows slide into preview slots. Hovering a join target reveals its panes; leaving the demo window shows a miniature layout. Releasing outside cancels the move in the single-window demo.
 
+[[website/src/paneTracking.ts#trackPane]] previews a pane as a centered sidebar row, inserts at row boundaries, and joins at row centers. [[website/src/PaneOverflow.tsx#PaneOverflow]] groups clipped panes and exposes the same separate-tabs recovery as [[lat.md/architecture/pane-layout#Layouts that do not fit]].
+
 ## Glass rendering
 
-[[website/src/materials/windowGL.ts#createWindowGL]] refracts the known wallpaper at the window bevel and selected sidebar item. One GPU context shades bounded regions when their visible geometry changes.
+[[website/src/browser.css]] blurs the wallpaper behind the window and live content beneath web pane headers. Opaque chrome and reduced transparency use solid materials. [[website/compat/glass.spec.mjs]] exercises the CSS treatment across browsers.
 
-The [optical shader](../../website/src/materials/window.frag) adds spectral dispersion and grazing-angle reflection inside the window's existing clip. Pane headers use live backdrop blur. Opaque chrome and reduced transparency skip GPU sampling. [Cross-engine tests](../../website/compat/glass.spec.mjs) exercise pixel output, context recovery and CSS fallback.
-
-The active web-pane header blends a vertically displaced copy of the blurred page into its lower lip. [[website/tests/pane-lens.spec.mjs]] measures a scrolled diagonal rule against the same WKWebView source; engines without SVG backdrop displacement retain CSS glass.
+[[website/src/ContextMenu.tsx#ContextMenu]] draws menu material separately from labels, keyboard shortcuts and permission submenus. [[website/tests/sidebar-chrome.spec.mjs]] compares backing transmission, the lifted favorite tile and the filled pin against Golden Gate captures.
 
 ## Workspace motion
 
@@ -29,6 +29,8 @@ Tab switches and divider resizes do not animate pane layout. [[website/tests/mot
 [WebsiteReferenceTests.swift](../../Tests/BrowseTests/WebsiteReferenceTests.swift) captures the real browser window and its popup children on a controlled backing, renders isolated controls, and exports pane geometry. The shipping app has no capture hooks or web-specific layout modes.
 
 Workspace captures require the native app to be frontmost and the window or its popup to be key before and after sampling. [[website/scripts/native-references.py]] stages the run separately so an interrupted capture cannot replace the reference set.
+
+[[website/tests/player-visual.spec.mjs]] compares the paused mini-player’s text and transport geometry against an active native window and checks the inline overlay’s sizing independently of the video frame.
 
 [parity.spec.mjs](../../website/tests/parity.spec.mjs) compares production widgets with the native PNGs at double resolution. Both isolated widgets and full windows require identical RGBA pixels; nested pane frames are compared exactly. [[.github/workflows/website-swift-compat.yml]] runs the expensive comparisons only on explicit dispatch.
 

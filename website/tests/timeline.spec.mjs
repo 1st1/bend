@@ -2,11 +2,61 @@ import { frameWorkspace } from "../swift-compat/stage.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
+import { PNG } from "pngjs";
 import { compareFrame } from "../swift-compat/pixels.mjs";
 
 const steps = JSON.parse(
   fs.readFileSync(new URL("../swift-compat/timeline.json", import.meta.url)),
 );
+test("held tab glass follows the sidebar and pane backings", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const snap = await frameWorkspace(page);
+  await page.locator(".browser").focus();
+  // Same held gesture as the native recorder: the capsule straddles the
+  // sidebar edge, so an opaque gray drag ghost cannot match both halves.
+  for (const step of steps) {
+    await page.mouse.move(step.x, step.y);
+    if (step.event === "down") await page.mouse.down();
+    if (step.event === "up") await page.mouse.up();
+    if (step.frame === "reorder-gap") break;
+  }
+  await expect(page.locator(".lifted-row")).toBeVisible();
+  const actual = await snap();
+  await page.mouse.up();
+  await info.attach("held-tab", { body: actual, contentType: "image/png" });
+  const sample = (bytes) => {
+    const im = PNG.sync.read(bytes);
+    return [246, 340].map((x) =>
+      Array.from({ length: 3 }, (_, c) => {
+        let sum = 0;
+        // Below the glyphs: character widths differ across text rasterizers.
+        for (let y = 646; y < 656; y++)
+          for (let i = 2 * x - 4; i < 2 * x + 4; i++)
+            sum += im.data[4 * (y * im.width + i) + c];
+        return sum / 80;
+      }),
+    );
+  };
+  const native = sample(
+    fs.readFileSync(
+      new URL("./native/window-timeline-reorder-gap.png", import.meta.url),
+    ),
+  );
+  const web = sample(actual);
+  for (let c = 0; c < 3; c++) {
+    expect(
+      web[0][c] - web[1][c],
+      "glass transmits the change of backing",
+    ).toBeGreaterThan((native[0][c] - native[1][c]) * 0.45);
+    for (let i = 0; i < 2; i++)
+      expect(
+        Math.abs(web[i][c] - native[i][c]),
+        "native capsule interior tint",
+      ).toBeLessThan(10);
+  }
+});
 test("foreground gesture timeline and crowded sidebar", async ({
   page,
 }, info) => {

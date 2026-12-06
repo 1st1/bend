@@ -107,7 +107,11 @@ export function Player({
         value={movie.time}
         onChange={(e) => movie.seek(+e.target.value)}
       />
-      <span>{time(Math.round(movie.duration))}</span>
+      <span>
+        {s.inline
+          ? "−" + time(Math.max(0, movie.duration - movie.time))
+          : time(Math.round(movie.duration))}
+      </span>
     </div>
   );
   return (

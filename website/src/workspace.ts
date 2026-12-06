@@ -17,6 +17,7 @@ export type Workspace = {
   active: string;
   mru: string[];
   favorites: string[];
+  favoritePanes: Record<string, string>;
   sidebar: boolean;
   sidebarWidth: number;
   chatWidth: number;
@@ -68,6 +69,15 @@ export const focused = (t: Tab) =>
   leaves(t.tree).find((p) => p.id === t.focus)!;
 export const activeTab = (s: Workspace) =>
   s.tabs.find((t) => t.id === s.active)!;
+export function favoriteTarget(s: Workspace, url: string) {
+  let fallback;
+  for (const tab of s.tabs)
+    for (const pane of leaves(tab.tree)) {
+      if (pane.id === s.favoritePanes[url]) return { tab, pane };
+      if (!fallback && urlOf(pane) === url) fallback = { tab, pane };
+    }
+  return fallback;
+}
 export const paneTitle = (url: string) =>
   url === "bend://start" ? "New tab" : documentFor(url).title;
 export const tabTitle = (t: Tab) => paneTitle(urlOf(leaves(t.tree)[0]));
@@ -118,6 +128,7 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
     active: "field",
     mru: ["field", "reading", "screen"],
     favorites: [atlas.url, "bend://log", "bend://guide", news.url],
+    favoritePanes: {},
     sidebar: true,
     sidebarWidth: 250,
     chatWidth: 360,
@@ -142,7 +153,10 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
 export type Action =
   | { type: "reset"; chapter: Chapter }
   | { type: "select" | "closeTab" | "focus" | "closePane" | "pin"; id: string }
-  | { type: "new" | "navigate" | "favorite" | "openFavorite"; url: string }
+  | { type: "new" | "navigate" | "openFavorite" | "clearSite"; url: string }
+  | { type: "favorite"; url: string; pane?: string; add?: boolean }
+  | { type: "duplicate"; id: string }
+  | { type: "separate"; ids: string[] }
   | { type: "split"; axis: Axis; url: string }
   | { type: "resize"; id: string; ratio: number }
   | { type: "width"; side: "chat" | "sidebar"; width: number }
@@ -172,7 +186,7 @@ export type Action =
       to: string;
       edge: "left" | "right" | "top" | "bottom";
     }
-  | { type: "detach"; id: string };
+  | { type: "detach"; id: string; anchor?: string; after?: boolean };
 export function reducer(s: Workspace, a: Action): Workspace {
   const t = activeTab(s),
     p = focused(t);
@@ -203,6 +217,52 @@ export function reducer(s: Workspace, a: Action): Workspace {
       return s.tabs.some((t) => t.id === a.id) ? select(s, a.id) : s;
     case "new":
       return newTab(leaf(`p-${s.serial + 1}`, a.url));
+    case "duplicate": {
+      const index = s.tabs.findIndex((tab) => tab.id === a.id);
+      if (index < 0) return s;
+      const source = s.tabs[index],
+        prefix = `dup-${s.serial + 1}-`;
+      const clone = (tree: Tree): Tree =>
+        "axis" in tree
+          ? {
+              ...tree,
+              id: prefix + tree.id,
+              a: clone(tree.a),
+              b: clone(tree.b),
+            }
+          : leaf(prefix + tree.id, urlOf(tree));
+      const copy: Tab = {
+        ...source,
+        id: prefix,
+        tree: clone(source.tree),
+        focus: prefix + source.focus,
+        chat: false,
+        messages: [],
+        pinned: false,
+      };
+      return select(
+        {
+          ...s,
+          serial: s.serial + 1,
+          tabs: [
+            ...s.tabs.slice(0, index + 1),
+            copy,
+            ...s.tabs.slice(index + 1),
+          ],
+        },
+        prefix,
+      );
+    }
+    case "clearSite": {
+      const host = new URL(a.url).hostname;
+      return {
+        ...s,
+        visited: s.visited.filter((u) => {
+          const h = new URL(u).hostname;
+          return h !== host && !h.endsWith("." + host);
+        }),
+      };
+    }
     case "pin": {
       const v = s.tabs.find((t) => t.id === a.id);
       return v ? edit({ ...v, pinned: !v.pinned }) : s;
@@ -280,11 +340,47 @@ export function reducer(s: Workspace, a: Action): Workspace {
         : reducer(s, { type: "closeTab", id: t.id });
     }
     case "detach": {
-      const part = leaves(t.tree).find((x) => x.id === a.id),
-        tree = remove(t.tree, a.id);
-      return part && tree
-        ? newTab(part, edit({ ...t, tree, focus: leaves(tree)[0].id }))
-        : s;
+      const owner = s.tabs.find((tab) =>
+        leaves(tab.tree).some((x) => x.id === a.id),
+      );
+      if (!owner) return s;
+      const part = leaves(owner.tree).find((x) => x.id === a.id)!,
+        tree = remove(owner.tree, a.id);
+      const next = tree
+        ? newTab(
+            part,
+            edit({
+              ...owner,
+              tree,
+              focus: leaves(tree).some((p) => p.id === owner.focus)
+                ? owner.focus
+                : leaves(tree)[0].id,
+            }),
+          )
+        : select(s, owner.id);
+      const tab = activeTab(next),
+        anchor = next.tabs.find((t) => t.id === a.anchor);
+      return {
+        ...next,
+        tabs: anchor
+          ? reorder(next.tabs, tab, anchor, a.after)
+          : [...next.tabs.filter((t) => t !== tab), tab],
+      };
+    }
+    case "separate": {
+      let next = s,
+        first = "";
+      for (const id of a.ids) {
+        const moved = reducer(
+          { ...next, active: t.id },
+          { type: "detach", id },
+        );
+        if (moved.active !== t.id) {
+          next = moved;
+          first ||= moved.active;
+        }
+      }
+      return first ? select(next, first) : s;
     }
     case "resize":
       return edit({
@@ -309,25 +405,35 @@ export function reducer(s: Workspace, a: Action): Workspace {
       return { ...s, player: true, inline: !s.inline };
     case "dismissPlayer":
       return { ...s, player: false, inline: false };
-    case "favorite":
+    case "favorite": {
+      const favoritePanes = { ...s.favoritePanes };
+      if (s.favorites.includes(a.url) && !a.add) {
+        delete favoritePanes[a.url];
+        return {
+          ...s,
+          favoritePanes,
+          favorites: s.favorites.filter((u) => u !== a.url),
+        };
+      }
+      if (!s.favorites.includes(a.url) && s.favorites.length >= 9) return s;
+      favoritePanes[a.url] = a.pane ?? p.id;
       return {
         ...s,
-        favorites: s.favorites.includes(a.url)
-          ? s.favorites.filter((u) => u !== a.url)
-          : [...s.favorites, a.url].slice(0, 9),
+        favoritePanes,
+        favorites: [...new Set([...s.favorites, a.url])],
       };
+    }
     case "openFavorite": {
-      const owner = s.tabs.find((tab) =>
-        leaves(tab.tree).some((p) => urlOf(p) === a.url),
+      const target = favoriteTarget(s, a.url);
+      const next = target
+        ? select(edit({ ...target.tab, focus: target.pane.id }), target.tab.id)
+        : newTab(leaf(`p-${s.serial + 1}`, a.url));
+      if (!s.favorites.includes(a.url)) return next;
+      const id = activeTab(next).focus;
+      const favoritePanes = Object.fromEntries(
+        Object.entries(s.favoritePanes).filter(([, v]) => v !== id),
       );
-      if (!owner) return newTab(leaf(`p-${s.serial + 1}`, a.url));
-      return select(
-        edit({
-          ...owner,
-          focus: leaves(owner.tree).find((p) => urlOf(p) === a.url)!.id,
-        }),
-        owner.id,
-      );
+      return { ...next, favoritePanes: { ...favoritePanes, [a.url]: id } };
     }
     case "reorder": {
       if (a.kind === "favorite")

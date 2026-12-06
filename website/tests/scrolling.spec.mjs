@@ -56,7 +56,7 @@ test("scrolling page colors pass beneath the stationary glass toolbar", async ({
   });
   await page.addStyleTag({
     content:
-      ".stage{position:fixed;inset:0 auto auto 0;padding:20px;z-index:10}.browser{background:#333!important}.window-optics{visibility:hidden!important}",
+      ".stage{position:fixed;inset:0 auto auto 0;padding:20px;z-index:10}.browser{background:#333!important}",
   });
   const shot = PNG.sync.read(await header.screenshot());
   const red = (x, y) => shot.data[4 * (y * shot.width + x)];

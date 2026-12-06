@@ -64,7 +64,9 @@ export function SlidingPanel({
     a.onfinish = () => {
       if (running.current === a) {
         running.current = null;
-        a.cancel();
+        // On exit, keep the final negative margin until React removes the
+        // slot. Cancelling here first gives the canvas its old width for a frame.
+        if (mode) a.cancel();
         retain(mode);
       }
     };

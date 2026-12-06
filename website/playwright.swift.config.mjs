@@ -17,6 +17,8 @@ export default defineConfig({
     "**/selected-tab-glass.spec.mjs",
     "**/timeline.spec.mjs",
     "**/pane-lens.spec.mjs",
+    "**/player-visual.spec.mjs",
+    "**/sidebar-chrome.spec.mjs",
   ],
   outputDir: "swift-compat/results",
   reporter: [

@@ -11,6 +11,12 @@ import {
 } from "./workspace";
 
 type Edge = "left" | "right" | "top" | "bottom";
+export function floatDragPreview(el: HTMLElement) {
+  if (el.showPopover) {
+    el.popover = "manual";
+    el.showPopover();
+  }
+}
 export function paneEdge(x: number, y: number): Edge {
   if (Math.min(x, 1 - x) <= Math.min(y, 1 - y))
     return x <= 0.5 ? "left" : "right";
@@ -140,6 +146,7 @@ export function useTabTracking(
           floating = row!.cloneNode(true) as HTMLElement;
           floating.removeAttribute("data-tab-id");
           floating.className = "tabrow selected lifted-row";
+          floating.classList.toggle("pinned",source.pinned);
           floating.style.width = `${box.width}px`;
           floating.inert = true;
           floating.ariaHidden = "true";
@@ -156,6 +163,9 @@ export function useTabTracking(
           );
           document.body.append(outside);
           shell!.append(floating, badge);
+          // Keep the grabbed capsule above both the scroll mask and the
+          // window's rounded clip until the pointer actually leaves the window.
+          floatDragPreview(floating);
           row!.dataset.lifted = "true";
           shell!.dataset.dragKind = "tab";
           shell!.dataset.dragId = id;
@@ -165,7 +175,11 @@ export function useTabTracking(
             x >= win.left && x < win.right && y >= win.top && y < win.bottom;
         const position = (el: HTMLElement, left: number, top: number) =>
           (el.style.transform = `translate(${left}px,${top}px)`);
-        position(floating, x - win.left - gx, y - win.top - gy);
+        position(
+          floating,
+          x - gx - (floating.popover ? 0 : win.left),
+          y - gy - (floating.popover ? 0 : win.top),
+        );
         position(badge!, x - win.left + 12, y - win.top + 12);
         const nearWindow =
           x >= win.left - 12 &&

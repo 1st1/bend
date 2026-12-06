@@ -16,7 +16,7 @@ export function PageContent({
 }: {
   doc: Doc;
   go: (url: string) => void;
-  movie: Film;
+  movie?: Film;
   mediaVisible: boolean;
   borrowed: boolean;
   play: () => void;
@@ -233,7 +233,7 @@ export function PageContent({
             </h2>
           </div>
           <div className="theater">
-            {mediaVisible ? (
+            {mediaVisible && movie ? (
               <Screen movie={movie} />
             ) : (
               <img
@@ -242,10 +242,10 @@ export function PageContent({
               />
             )}
             <button
-              aria-label={movie.playing ? "Pause film" : "Play film"}
+              aria-label={movie?.playing ? "Pause film" : "Play film"}
               onClick={play}
             >
-              {movie.playing ? "Ⅱ" : <Play />}
+              {movie?.playing ? "Ⅱ" : <Play />}
             </button>
           </div>
           <div className="copy">

@@ -24,6 +24,7 @@ import {
 import { atlas, docs, documentFor, film, resolve } from "./catalog";
 import {
   activeTab,
+  favoriteTarget,
   focused,
   initial,
   leaves,
@@ -37,9 +38,10 @@ import {
 import { Palette, Pane, Sidebar, SplitTree, type Item } from "./Chrome";
 import { PageContent } from "./Pages";
 import { Player, useFilm } from "./Player";
-import { ControlLens, WindowLens, wallpaper } from "./WindowLens";
 import { PaneMotion, SlidingPanel } from "./Motion";
 import { layoutShape } from "./workspace";
+import { PaneOverflow } from "./PaneOverflow";
+import { fits, fold } from "./searchMatch";
 import { WindowFrame } from "./WindowFrame";
 export const chapters: {
   id: Chapter;
@@ -79,11 +81,6 @@ export const chapters: {
   },
 ];
 type Mode = "commands" | "address" | "recent" | null;
-const fold = (s: string) => s.toLowerCase().replace(/[’']/g, "");
-const fits = (q: string, s: string) =>
-  fold(q)
-    .split(/\s+/)
-    .every((w) => fold(s).includes(w));
 export default function Bend() {
   const [chapter, setChapter] = useState<Chapter>("workspace");
   const [s, dispatch] = useReducer(reducer, "workspace", initial);
@@ -143,7 +140,8 @@ export default function Bend() {
   }, []);
   const t = activeTab(s),
     p = focused(t),
-    url = urlOf(p);
+    url = urlOf(p),
+    favorite = s.favorites.find((u) => s.favoritePanes[u] === p.id);
   const [zoom, setZoom] = useState<string | null>(null);
   const zoomed = zoom === p.id && leaves(t.tree).length > 1;
   const chapterIndex = chapters.findIndex((c) => c.id === chapter);
@@ -265,12 +263,13 @@ export default function Bend() {
     },
     {
       id: "fav",
-      title: s.favorites.includes(url)
-        ? "Remove from Favorites"
-        : "Add Tab to Favorites",
+      title:
+        favorite || s.favorites.includes(url)
+          ? "Remove from Favorites"
+          : "Add Tab to Favorites",
       detail: "Save the active pane’s website",
       icon: <Star />,
-      run: run({ type: "favorite", url }),
+      run: run({ type: "favorite", url: favorite ?? url }),
     },
     {
       id: "pin",
@@ -362,7 +361,9 @@ export default function Bend() {
             (leaves(tab.tree).length > 1
               ? ` · ${leaves(tab.tree).length} panes`
               : ""),
-          badge: s.favorites.includes(urlOf(focused(tab)))
+          badge: s.favorites.some(
+            (url) => favoriteTarget(s, url)?.pane.id === tab.focus,
+          )
             ? "Favorite"
             : undefined,
           run: () => {
@@ -496,33 +497,20 @@ export default function Bend() {
       <div className="stage">
         <div
           className="stage-grain"
-          style={{ backgroundImage: `url("${wallpaper}")` }}
+          style={{
+            backgroundImage: `url("${import.meta.env.BASE_URL}golden-gate.jpg")`,
+          }}
           aria-hidden="true"
         />
         <div className="window-seat">
           <div
             className={`browser${opaque ? " opaque" : ""}`}
             data-key={windowKey}
-            data-pane-lens={
-              new URLSearchParams(location.search).get("paneLens") === "off"
-                ? undefined
-                : "svg"
-            }
+            data-tab={t.id}
             ref={shell}
             role="region"
             aria-label="Bend demo window"
             tabIndex={0}
-            onDragEndCapture={(e) => {
-              delete e.currentTarget.dataset.dragKind;
-              delete e.currentTarget.dataset.dragId;
-            }}
-            onDropCapture={(e) => {
-              const shell = e.currentTarget;
-              queueMicrotask(() => {
-                delete shell.dataset.dragKind;
-                delete shell.dataset.dragId;
-              });
-            }}
             onPointerDown={(e) => {
               if (
                 !shell.current?.contains(document.activeElement) &&
@@ -537,8 +525,6 @@ export default function Bend() {
               } as React.CSSProperties
             }
           >
-            <WindowLens opaque={opaque} />
-            <ControlLens />
             <WindowFrame />
             {!sidebarVisible && !small && (
               <div
@@ -640,6 +626,11 @@ export default function Bend() {
                       />
                     </Pane>
                   )}
+                />
+                <PaneOverflow
+                  tree={zoomed ? p : t.tree}
+                  canSeparate={leaves(t.tree).length > 1}
+                  separate={(ids) => send({ type: "separate", ids })}
                 />
               </PaneMotion>
             </main>
@@ -824,8 +815,10 @@ function ResizeStrip({
       className="resize-strip"
       onPointerDown={(e) => {
         last.current = e.clientX;
+        e.currentTarget.dataset.resizing = "true";
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
+      onLostPointerCapture={(e) => delete e.currentTarget.dataset.resizing}
       onPointerMove={(e) => {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           change(e.clientX - last.current);
