@@ -1,7 +1,7 @@
 import { ArrowUpRight, Mountain, Play, MapPin } from "lucide-react";
 import { atlas, docs, film, journal, library, type Doc } from "./catalog";
 import { Screen, type Film } from "./Player";
-import { StartPage } from "./StartPage";
+import { StartPage } from "./generated/StartPage";
 import { visitedURLs, type History } from "./history";
 import readingList from "./reading-list.html?raw";
 import chromeCSS from "./generated/chrome.css?raw";

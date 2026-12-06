@@ -1071,91 +1071,6 @@
 .builtin .site-address {
   color: #848488;
 }
-.start-page {
-  min-height: 100%;
-  display: flex;
-  align-items: safe center;
-  justify-content: center;
-  padding: 28px;
-}
-.shortcut-sheet {
-  width: 100%;
-  max-width: 320px;
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  font:
-    13px/16px -apple-system,
-    BlinkMacSystemFont,
-    sans-serif;
-  color: #818181;
-}
-.shortcut-sheet dl,
-.shortcut-sheet dd {
-  margin: 0;
-}
-.shortcut-sheet dl {
-  display: grid;
-  gap: 10px;
-}
-.shortcut-sheet dl > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
-}
-.shortcut-sheet dd {
-  font:
-    13px/16px ui-monospace,
-    SFMono-Regular,
-    monospace;
-}
-.shortcut-sheet button {
-  align-self: center;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 26px;
-  min-width: 96px;
-  border-radius: 14px;
-  background: #ffffff0c;
-  color: #919191;
-  font-size: 12px;
-  font-weight: 500;
-}
-.shortcut-extra {
-  display: grid;
-  grid-template-rows: 0fr;
-  margin-top: -22px;
-  opacity: 0;
-  transform: translateY(-8px);
-}
-.shortcut-extra[data-open="true"] {
-  grid-template-rows: 1fr;
-  margin-top: 0;
-  opacity: 1;
-  transform: none;
-}
-.shortcut-extra > div {
-  overflow: hidden;
-  min-height: 0;
-}
-.shortcut-extra section {
-  display: grid;
-  gap: 22px;
-}
-.shortcut-label {
-  display: grid;
-}
-.shortcut-label span {
-  grid-area: 1/1;
-}
-.shortcut-label span[aria-hidden="true"] {
-  opacity: 0;
-}
-.shortcut-sheet button[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
 .favorite-slot {
   min-width: 0;
 }
@@ -1191,19 +1106,6 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .shortcut-extra {
-    transition:
-      grid-template-rows 0.28s ease-in-out,
-      margin-top 0.28s ease-in-out,
-      opacity 0.28s ease-in-out,
-      transform 0.28s ease-in-out;
-  }
-  .shortcut-sheet button svg,
-  .shortcut-label span {
-    transition:
-      transform 0.28s ease-in-out,
-      opacity 0.28s ease-in-out;
-  }
   .browser
     :is(
       .pane-name,
@@ -1509,10 +1411,6 @@
 }
 .pane {
   background: rgba(12, 12, 13, 0.49);
-}
-.shortcut-sheet dl > div {
-  height: 16px;
-  align-items: center;
 }
 .site-address {
   border-radius: 999px;

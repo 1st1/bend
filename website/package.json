@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "layers": "node scripts/layers.mjs",
+    "swiftui:generate": "node scripts/swiftui.mjs",
+    "swiftui:check": "node scripts/swiftui.mjs --check && node scripts/check-swiftui.mjs",
+    "swiftui:compare": "node scripts/compare-swiftui.mjs",
     "policy:generate": "node scripts/swift-policy.mjs",
     "policy:check": "node scripts/swift-policy.mjs --check && node scripts/check-address.mjs",
     "search:generate": "node scripts/swift-search.mjs",

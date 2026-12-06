@@ -20,6 +20,16 @@ Pane placement, sizing and overflow grouping come from [PaneGeometry.swift](../S
 
 The same check replays a sequence of transfers, detaches, and joins through Swift and the web reducer. After each step it compares tab order, selected tab, focused panes and layouts, and checks that the web keeps the original page objects. The session rules are scoped to the playground’s single workspace.
 
+## SwiftUI views in React
+
+The playground renders the Start Page from the **body of the native SwiftUI view** in [BrowserView.swift](../Sources/Browse/BrowserView.swift). After editing that view, run `npm run swiftui:generate` on macOS and commit [the generated TSX](src/bend/generated/StartPage.tsx). If the shortcut data changes, also run `npm run chrome:generate`. A web build needs neither Swift nor a generator.
+
+[The compiler](scripts/swiftui.mjs) walks `swiftc`’s parse tree and emits React elements, keyed loops, state hooks and event handlers in Swift modifier order. The application bindings are the shortcut data and native muted color. [The browser runtime](src/macos/swiftui.tsx) measures the viewport, observes Reduce Motion and animates layout changes. It approximates `.smooth` timing and substitutes a web icon for the SF Symbol.
+
+This first target supports the constructs used by `StartPage`: stacks, scroll and geometry readers, text, a symbol, spacers, `ForEach`, buttons, Boolean state, hover, and its layout and accessibility modifiers. Unknown views or modifiers stop generation; extend the web compiler instead of rewriting native code for it. AppKit/WebKit representables, arbitrary Swift functions and observed application models are outside this subset.
+
+`npm run swiftui:check` checks drift and renders a scratch Swift edit to prove new children and spacing reach React. `npm run swiftui:compare` is an optional macOS check with Playwright Chromium installed: it compares row and button rectangles at three sizes/states against an offscreen `NSHostingView` with geometry observers. This measures layout, not pixel or animation parity.
+
 ## Where to make a change
 
 **Menus and search:** `npm run chrome:generate` also exports the native tab menu, command palette, website permission choices and built-in addresses into `src/bend/generated/actions.json`. Change those definitions in Swift. Bind an action ID to a browser operation when the playground supports it; native-only commands remain visible and disabled. The playground adds a few navigation and showcase actions.

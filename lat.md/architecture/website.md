@@ -66,6 +66,14 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [The address comparison](../../website/scripts/check-address.mjs) exercises the same queries and visits in both implementations, including default Enter and deletion-suppressed completion. [The policy generator](../../website/scripts/swift-policy.mjs) also reads sidebar drag constants, bulk-close membership and favorite capacity from native declarations.
 
+## Reflected SwiftUI views
+
+[[website/src/bend/generated/StartPage.tsx#StartPage]] renders the native Start Page body as React. Its stacks, loops, toggle, hover state and accessibility labels come from [BrowserView.swift](../../Sources/Browse/BrowserView.swift).
+
+[The SwiftUI compiler](../../website/scripts/swiftui.mjs) lowers a selected parse tree to checked-in TSX. [[website/src/macos/swiftui.tsx#GeometryReader]] supplies browser measurements and [[website/src/macos/swiftui.tsx#useSwiftAnimation]] adapts animation transactions to DOM elements. Unsupported constructs fail generation.
+
+[The mutation check](../../website/scripts/check-swiftui.mjs) renders a changed Swift view without editing React. [The native geometry comparison](../../website/scripts/compare-swiftui.mjs) measures the collapsed and expanded row and button frames in both a SwiftUI host and Chromium.
+
 ## Native visual references
 
 [WebsiteReferenceTests.swift](../../Tests/BrowseTests/WebsiteReferenceTests.swift) captures the real browser window and its popup children on a controlled backing, renders isolated controls, and exports pane geometry. The shipping app has no capture hooks or web-specific layout modes.

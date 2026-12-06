@@ -1,6 +1,32 @@
 import { splitRight } from "./workspace-controls.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
+for(const reducedMotion of ["reduce","no-preference"]) {
+  test(`reflected Start Page expands and collapses from the keyboard (${reducedMotion})`,async({page})=>{
+    await page.emulateMedia({reducedMotion});
+    await page.goto("/");
+    const screen=page.getByRole("region",{name:"Bend keyboard shortcuts"});
+    const groups=JSON.parse(fs.readFileSync(new URL("../src/bend/generated/shortcuts.json",import.meta.url)));
+    const row=([label,keys])=>screen.getByRole("group",{name:`${label} ${keys}`,exact:true});
+    for(const entry of groups.slice(0,2).flat()) await expect(row(entry)).toBeVisible();
+    await expect(row(groups.at(-1)[0])).toHaveCount(0);
+    const more=screen.getByRole("button",{name:"See more",exact:true});
+    await more.focus();
+    await more.press("Enter");
+    const less=screen.getByRole("button",{name:"See less",exact:true});
+    await expect(less).toBeFocused();
+    await expect(less).toHaveAttribute("aria-expanded","true");
+    for(const entry of groups.flat()) await expect(row(entry)).toBeVisible();
+    const animated=await less.evaluate(el=>{
+      el.click();
+      return el.closest("section").getAnimations({subtree:true}).some(a=>a.playState==="running");
+    });
+    expect(animated).toBe(reducedMotion==="no-preference");
+    await expect(more).toHaveAttribute("aria-expanded","false");
+    await expect(row(groups.at(-1)[0])).toHaveCount(0);
+    await expect(screen.locator("[data-swift-exit]")).toHaveCount(0);
+  });
+}
 test("three automatic panes share usable width; cancel restores the divider preview", async ({page}) => {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
