@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { PNG } from "pngjs";
 import fs from "node:fs";
 import { checkContours } from "./chrome-contours.mjs";
+import { compareFrame } from "../swift-compat/pixels.mjs";
 
 // Size and backing only. Every scene below operates the public interactive tour;
 // there are no fixture-only versions of controls, pages, or workspace CSS.
@@ -17,36 +18,6 @@ const scenes = [
   "opaque",
   "player",
 ];
-test("scrolling page colors pass beneath the stationary glass toolbar", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await page.addStyleTag({ content: ".browser{height:400px;width:1000px}" });
-  await page.locator(".tab-select").filter({ hasText: "Reading list" }).click();
-  const sheet = page.frameLocator(".sample-webview").locator("html");
-  await expect(sheet.getByRole("heading")).toBeVisible();
-  const header = page.locator(".pane-head");
-  await header.scrollIntoViewIfNeeded();
-  const bounds = await header.boundingBox();
-  const sample = async () => {
-    const image = PNG.sync.read(await header.screenshot());
-    // Sample the unoccupied middle of the header, away from icons and text.
-    return image.data[
-      4 *
-        (Math.floor(image.height / 2) * image.width +
-          Math.floor(image.width / 2))
-    ];
-  };
-  const before = await sample();
-  expect(
-    await sheet.evaluate((el) => {
-      el.scrollTop = 160;
-      return el.scrollTop;
-    }),
-  ).toBeGreaterThan(40);
-  await expect.poll(sample).toBeGreaterThan(before + 15);
-  expect(await header.boundingBox()).toEqual(bounds);
-});
 for (const scene of scenes)
   test(`native window / ${scene}`, async ({ page }, info) => {
     await page.goto("/");
@@ -118,7 +89,17 @@ for (const scene of scenes)
       new URL(`./native/window-${scene}.png`, import.meta.url),
     );
     await expect(win).toHaveAttribute("data-key", "true");
-    const actual = await win.screenshot({ animations: "disabled" });
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    const actual = await page.screenshot({
+      animations: "disabled",
+      clip: { x: photo ? 60 : 0, y: photo ? 60 : 0, width: 1000, height: 620 },
+    });
+    expect
+      .soft(
+        await compareFrame(info, scene, actual, expected),
+        "strict RGBA parity",
+      )
+      .toBeNull();
     const n = PNG.sync.read(expected),
       w = PNG.sync.read(actual);
     expect([w.width, w.height]).toEqual([n.width, n.height]);

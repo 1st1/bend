@@ -1,0 +1,104 @@
+import { test, expect } from "@playwright/test";
+import fs from "node:fs";
+import { createHash } from "node:crypto";
+import { compareFrame } from "../swift-compat/pixels.mjs";
+
+const steps = JSON.parse(
+  fs.readFileSync(new URL("../swift-compat/timeline.json", import.meta.url)),
+);
+test("foreground gesture timeline and crowded sidebar", async ({
+  page,
+}, info) => {
+  test.setTimeout(120000);
+  await page.goto("/");
+  await page.bringToFront();
+  await page.addStyleTag({
+    content:
+      ".stage{position:fixed;inset:0 auto auto 0;width:1000px;height:620px;padding:0;border-radius:0;background:rgb(82,92,99);z-index:100}.stage-grain{display:none}.browser{width:1000px;height:620px}",
+  });
+  const win = page.locator(".browser"),
+    tabs = page.locator(".tablist");
+  await win.focus();
+  const origin = await win.boundingBox();
+  const failures = [];
+  if (process.env.BEND_REPLAY_ONLY !== "1") {
+    const meta = JSON.parse(
+      fs.readFileSync(new URL("./native/platform.json", import.meta.url)),
+    );
+    const digest = createHash("sha256")
+      .update(
+        fs.readFileSync(
+          new URL("../swift-compat/timeline.json", import.meta.url),
+        ),
+      )
+      .digest("hex");
+    if (meta.timelineSHA256 !== digest)
+      failures.push(
+        "Timeline references missing or stale; record the current gesture script on the Golden Gate guest.",
+      );
+  }
+  for (const step of steps) {
+    if (step.x != null)
+      await page.mouse.move(origin.x + step.x, origin.y + step.y);
+    if (step.event === "down") await page.mouse.down();
+    if (step.event === "up") await page.mouse.up();
+    if (step.event === "openTabs") {
+      const count = await tabs.locator("[data-tab-slot]").count();
+      for (let i = 0; i < step.count; i++) {
+        await win.focus();
+        await page.keyboard.press("Meta+t");
+        await page.keyboard.press("Escape");
+      }
+      await expect(tabs.locator("[data-tab-slot]")).toHaveCount(
+        count + step.count,
+      );
+    }
+    if (step.event === "scrollTabs")
+      await tabs.evaluate((el, y) => (el.scrollTop = y), step.offset);
+    if (step.settle) await page.waitForTimeout(step.settle);
+    if (!step.frame) continue;
+    await expect(win).toHaveAttribute("data-key", "true");
+    if (step.frame === "lifted" || step.frame === "reorder-gap")
+      await expect(page.locator(".lifted-row")).toBeVisible();
+    if (step.frame === "join-hover")
+      await expect(
+        page.locator('[data-tab-id="reading"] .tab-select'),
+      ).toHaveAttribute("aria-current", "page");
+    if (step.frame === "pane-edge")
+      await expect(page.locator(".drop-zone.right")).toBeVisible();
+    if (step.frame === "after-drop")
+      await expect(page.locator(".tree-leaf")).toHaveCount(2);
+    if (step.event === "scrollTabs") {
+      await expect(page.locator(".overflow-above")).toHaveCount(
+        step.offset > 0 ? 1 : 0,
+      );
+      await expect(page.locator(".overflow-below")).toHaveCount(
+        step.offset < 100000 ? 1 : 0,
+      );
+      // Read from the pills in the native 26B131 frames: a clipped row is
+      // still visible, so do not include it in either hidden-row count.
+      await expect(page.locator(".overflow-pill")).toHaveText(
+        step.frame === "overflow-partial"
+          ? ["4 more tabs", "10 more tabs"]
+          : ["15 more tabs"],
+      );
+    }
+    const actual = await win.screenshot();
+    if (process.env.BEND_REPLAY_ONLY === "1") {
+      await info.attach(step.frame, { body: actual, contentType: "image/png" });
+      continue;
+    }
+    const ref = new URL(
+      `./native/window-timeline-${step.frame}.png`,
+      import.meta.url,
+    );
+    const error = await compareFrame(
+      info,
+      step.frame,
+      actual,
+      fs.existsSync(ref) ? fs.readFileSync(ref) : null,
+    );
+    if (error) failures.push(error);
+  }
+  expect(failures).toEqual([]);
+});

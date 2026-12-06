@@ -9,6 +9,10 @@
     "preview": "vite preview",
     "test": "playwright test",
     "test:glass": "playwright test -c playwright.glass.config.mjs",
+    "test:swift": "playwright test -c playwright.swift.config.mjs",
+    "swift:replay": "BEND_REPLAY_ONLY=1 playwright test -c playwright.swift.config.mjs timeline",
+    "chrome:generate": "python3 scripts/chrome-metrics.py",
+    "chrome:check": "python3 scripts/chrome-metrics.py --check",
     "references": "python3 scripts/native-references.py"
   },
   "dependencies": {

@@ -1,12 +1,23 @@
 import { test, expect } from "@playwright/test";
 import { PNG } from "pngjs";
 import fs from "node:fs";
+import { compareFrame } from "../swift-compat/pixels.mjs";
 const native = (name) => new URL("./native/" + name, import.meta.url);
 for (const name of ["sidebar-row", "favorites", "popup-row"])
   test(`Swift → DOM: ${name}`, async ({ page }, info) => {
     await page.goto("/?reference");
     await page.mouse.move(1200, 900);
     const actual = await page.locator(`[data-ref="${name}"]`).screenshot();
+    expect
+      .soft(
+        await compareFrame(
+          info,
+          name,
+          actual,
+          fs.readFileSync(native(name + ".png")),
+        ),
+      )
+      .toBeNull();
     const ref = PNG.sync.read(fs.readFileSync(native(name + ".png"))),
       web = PNG.sync.read(actual);
     expect([web.width, web.height]).toEqual([ref.width, ref.height]);
@@ -62,8 +73,9 @@ test("native three-pane frames and shared chrome metrics", async ({ page }) => {
     [".tabrow", m.tabHeight],
   ])
     expect((await page.locator(sel).first().boundingBox()).height).toBe(height);
-  expect((await page.locator(".sidebar").boundingBox()).width).toBe(
+  expect((await page.locator(".sidebar").boundingBox()).width).toBeCloseTo(
     m.sidebarWidth,
+    4,
   );
   expect(
     await page

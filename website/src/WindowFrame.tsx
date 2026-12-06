@@ -37,14 +37,18 @@ export function WindowFrame() {
     >
       <defs>
         <path id="bend-window-silhouette" />
+        <filter id="bend-soft-rim" colorInterpolationFilters="sRGB">
+          <feGaussianBlur stdDeviation=".5" />
+        </filter>
       </defs>
       <use
         href="#bend-window-silhouette"
         stroke="white"
-        strokeOpacity=".21"
-        strokeWidth="3"
+        strokeOpacity=".13"
+        strokeWidth="2.6"
+        filter="url(#bend-soft-rim)"
       />
-      <use href="#bend-window-silhouette" stroke="#0c0908" strokeWidth="1.35" />
+      <use href="#bend-window-silhouette" stroke="#241d18" strokeOpacity=".35" strokeWidth=".9" />
     </svg>
   );
 }

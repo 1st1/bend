@@ -2,9 +2,17 @@ export type Doc = {
   url: string;
   title: string;
   host: string;
-  kind: "journal" | "atlas" | "film" | "index" | "native" | "external";
+  kind: "journal" | "atlas" | "film" | "index" | "news" | "native" | "external";
   eyebrow: string;
   summary: string;
+};
+export const news: Doc = {
+  url: "https://hacker-notes.example/",
+  title: "Hacker Notes",
+  host: "hacker-notes.example",
+  kind: "news",
+  eyebrow: "COMMUNITY / TOP STORIES",
+  summary: "A local feed of field reports, maps, and moving studies.",
 };
 export const docs: Doc[] = [
   {
@@ -43,6 +51,7 @@ export const docs: Doc[] = [
     summary:
       "A small library of notes, maps and moving studies for the north traverse.",
   },
+  news,
   ...[
     ["start", "Start page"],
     ["guide", "Tiling guide"],

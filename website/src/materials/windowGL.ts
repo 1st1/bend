@@ -67,13 +67,14 @@ export function createWindowGL(
     const point = gl.getAttribLocation(program, "point");
     gl.enableVertexAttribArray(point);
     gl.vertexAttribPointer(point, 2, gl.FLOAT, false, 0, 0);
-    // Downsample once, without reading pixels back to JavaScript. NPOT textures
-    // with linear filtering and clamped edges are valid even on WebGL 1.
+    // Power-of-two dimensions allow WebGL 1 to prefilter the desktop once.
+    // UVs use the original photo's aspect ratio, not the texture's dimensions.
     const thumb = document.createElement("canvas");
-    thumb.width = Math.min(1024, image.naturalWidth);
-    thumb.height = Math.max(
-      1,
-      Math.round((thumb.width * image.naturalHeight) / image.naturalWidth),
+    const powerOfTwo = (n: number) =>
+      2 ** Math.round(Math.log2(Math.min(1024, Math.max(1, n))));
+    thumb.width = powerOfTwo(image.naturalWidth);
+    thumb.height = powerOfTwo(
+      (thumb.width * image.naturalHeight) / image.naturalWidth,
     );
     const ctx = thumb.getContext("2d");
     if (!ctx) {
@@ -87,6 +88,12 @@ export function createWindowGL(
     for (const param of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
       gl.texParameteri(gl.TEXTURE_2D, param, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, thumb);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(
+      gl.TEXTURE_2D,
+      gl.TEXTURE_MIN_FILTER,
+      gl.LINEAR_MIPMAP_LINEAR,
+    );
     const uniform = (key: string) => gl.getUniformLocation(program, key);
     const win = uniform("windowSize"),
       buf = uniform("bufferSize"),
@@ -101,6 +108,7 @@ export function createWindowGL(
         stage: DOMRect,
         rect: DOMRect,
         radius: number,
+        tabRadius: number,
         tab?: DOMRect,
         clip?: DOMRect,
       ) {
@@ -164,7 +172,7 @@ export function createWindowGL(
             tab.height,
           );
           gl.uniform1f(kind, 1);
-          gl.uniform1f(r, Math.min(17, tab.height / 2));
+          gl.uniform1f(r, Math.min(tabRadius, tab.height / 2, tab.width / 2));
           gl.scissor(
             Math.floor((x - rect.x) * sx),
             Math.floor((rect.bottom - endY) * sy),

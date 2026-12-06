@@ -13,7 +13,9 @@ float transmittedOffset(vec3 n, float ior) {
   vec3 t = refract(vec3(0.,0.,-1.), n, 1. / ior);
   return mix(40.,16.,control) * length(t.xy) / max(.1, -t.z);
 }
-vec3 desktopAt(vec2 p) { return texture2D(desktop, uvOrigin + p * uvPerPoint).rgb; }
+// The tab sits on frosted sidebar glass: fine bridge cables and rock detail
+// have already been averaged away before the second surface refracts them.
+vec3 desktopAt(vec2 p) { return texture2D(desktop, uvOrigin + p * uvPerPoint, 4.0*control).rgb; }
 float slit(float x) { float a = max(.001,abs(x)); float s=sin(a)/a; return s*s; }
 void main() {
   vec2 p = vec2(gl_FragCoord.x,bufferSize.y-gl_FragCoord.y)*windowSize/bufferSize;
@@ -47,7 +49,7 @@ void main() {
   vec3 diffraction=vec3(slit(angle*.85),slit(angle),slit(angle*1.18));
   // Composite only a LIGHT DIFFERENCE. A uniform sky has nothing to bend:
   // painting a second copy of the wallpaper here would produce a gold tube.
-  vec3 change=(transmission-incident)*mix(.52,.32,control)
+  vec3 change=(transmission-incident)*mix(.52,.12,control)
             +(environment-incident)*(.18*fresnel)
             +glint*.012+diffraction*.006*slope;
   change=clamp(change,-backing,1.-backing);

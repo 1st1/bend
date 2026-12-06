@@ -6,6 +6,10 @@ Run `npm ci && npm run dev` here (Node 22.12+). `npm run build` produces a stati
 
 The five chapters seed the same live workspace. A tab owns a recursive split tree, a focused pane, and a conversation. Pane leaves carry their own navigation stacks. Drag a pane title to another edge or into the sidebar; drag a tab or favorite to reorder it. The address bar knows the local editions and native destinations. External addresses open a clearly marked handoff page. Chat replies are local examples grounded in the current tab’s sample pages. The player uses a real bundled film. Shortcuts act while the workspace has focus; the buttons beneath it also work when a browser reserves a shortcut.
 
+## Shared chrome metrics
+
+Shared sidebar and pane dimensions come from native `Chrome` values. On macOS, run `npm run chrome:generate` after changing those values. Commit `src/generated/chrome.css`; `npm run chrome:check` checks it for drift without taking screenshots. Building or serving the website uses the checked-in CSS and does not require Swift.
+
 ## Glass rendering
 
 The window and selected sidebar item share a WebGL 1 renderer. A same-origin wallpaper texture supplies the scene behind the glass; the page and labels stay live HTML. The [fragment shader](src/materials/window.frag) bends red, green and blue rays using different refractive indices, adds Fresnel reflection and a soft directional highlight, and approximates a weak wavelength-dependent diffraction glint. The window clip owns the silhouette; focus doesn't add a second border.
@@ -16,11 +20,36 @@ If WebGL is unavailable or the context is lost, the CSS material and workspace i
 
 ## Checking fidelity
 
-On a Mac with Chrome installed, `npm test` runs Playwright against checked-in Swift-rendered references at 2×. Or run `npx playwright install chromium` and `BEND_BROWSER_CHANNEL=chromium npm test`. The visual checks target macOS system typography. The Swift test renders actual sidebar tab, favorites grid, and popup result views on the same neutral backing as the web fixtures. The comparisons require matching dimensions, low mean RGB error, and matching foreground pixels within one CSS pixel. Another test compares the web layout to native nested-pane frames and chrome dimensions. Interaction tests cover dragging, chat, switching, playback, and a narrow viewport.
+Compare a web pane's lower lip with `?paneLens=off`. The SVG filter operates on the live backdrop, not the title text. `tests/pane-lens.spec.mjs` compares a diagonal rule to native WKWebView in device pixels.
 
-Whole-window tests drive the public tour at 1000 × 620 points over a controlled backdrop: new tab, split panes, chat, address, commands, recent tabs, a light webpage, and the compact mini-player. The light page is the same local HTML in native WebKit and the browser. Each test checks the entire frame’s RGB error **and** lost/extra contrast edges within individual regions. Open `test-results/comparison.html` after `npm test` for native, web, and amplified difference images. The macOS CI job publishes the same gallery.
+### Workspace motion inventory
 
-To refresh references on a **test desktop** with macOS 27 (Golden Gate) and the Swift toolchain, run `npm run references`. It opens a real Bend window on a temporary profile and captures only the test process’s windows with ScreenCaptureKit. The PNGs and geometry go into `tests/native/`. The gallery records the capture OS and build. On Tahoe, CI smoke-tests the native renderer and checks the layout metrics; visual comparisons use the checked-in Golden Gate captures. The moving film, provider-specific chat replies, and material changes over arbitrary wallpapers aren’t pixel baselines.
+| Native source in `Sources/Browse/` | Interactive counterpart |
+|---|---|
+| `BrowserView`, `ChatHeaderButton` | Sidebar/chat slide 200 ms, floating sidebar 180 ms, chat controls fade in 160 ms and slide out 80 ms. Tab switches skip panel interpolation. |
+| `BrowserView` pane canvas and shortcut sheet | Surviving pane frames and axis-specific insertion masks, 180 ms; shortcut groups, labels and chevron, 280 ms. Divider drags stay immediate. |
+| `ChromeButtonStyle`, `SidebarTabIcon`, `PinCloseButton`, `WebSurfaceHost` | 100 ms hover/selection and title-icon crossfades, stacked site glyph reveal (120 ms), blocked pinned-close pulse (120 + 220 ms). Custom native header-tint preferences aren't exposed in the tour. |
+| `TabReordering`, `SidebarFavorites`, `DetachedDragPreview` | Neighbor rows/tiles slide 150 ms; detached tab thumbnail resizes over 140 ms. The pane's browser-managed drag image cannot resize outside the document. |
+| `SidebarMediaPlayer` | Title hover (100 ms) and overlay controls (150 ms); media position follows the actual video. |
+
+Native-only surfaces include Settings navigation, download progress/spinner and the macOS download-to-Dock animation. OS window creation and SwiftUI system popovers aren't simulated. Reduce Motion suppresses workspace movement; a blocked pin close uses opacity instead of scale.
+
+`npm test` is the fast browser interaction suite; it doesn't read or record Swift screenshots. `npm run test:glass` runs the separate optical checks. The expensive comparison is opt-in:
+
+```sh
+npm ci
+npx playwright install chromium firefox webkit
+npm run swift:replay     # browser-only timeline rehearsal, all three headless engines
+npm run references       # record Swift frames on the unlocked Golden Gate guest
+npm run test:swift       # compare static scenes AND held-gesture checkpoints
+npx playwright show-report swift-compat/report
+```
+
+Use the same Golden Gate build for both sides. The guest needs a logged-in desktop, a 2× backing display, matching appearance settings, and Swift Command Line Tools. The script builds `~/Applications/Bend Website Recorder.app`, which loads the test bundle into a normal AppKit event loop. It dispatches events to its own key window and captures only its own windows. Recording moves the guest pointer; it does not drive the host desktop. `npm run references` writes `tests/native/` only after a complete run. Review new native PNGs before committing them. The dedicated `website-swift-compat.yml` workflow is manual and expects a self-hosted `golden-gate-visual` runner in that guest.
+
+`swift-compat/timeline.json` defines pointer coordinates in points from the upper-left of a 1000×620 window, explicit hold times, releases, tab creation and scroll offsets. Checkpoints cover hover, the five-point drag threshold, the lifted row and gap, a delayed join target, a pane-edge preview, the committed drop, and the top, middle and bottom of a crowded sidebar. They're snapshots of gesture states, not a frame-rate benchmark. A 24-tab overflow step exercises the real tab list. The guest records the script digest alongside the OS build to detect stale captures.
+
+The HTML report retains React, Swift and amplified difference images per comparison. Window and gesture frames require identical dimensions and **zero differing RGBA pixels**; aggregate scores never override that gate. A missing reference is a failure. Browser-only rehearsal checks interactions and produces screenshots, but does not establish native visual parity.
 
 `src/workspace.ts` contains the state transitions; `src/Chrome.tsx` implements the shared widgets and split layout. `src/Bend.tsx` wires the tour to the workspace. `src/catalog.ts` and `src/Pages.tsx` define the small offline publication used to exercise it. The original relief illustration and film are in `public/`; their generation scripts live in `scripts/`.
 

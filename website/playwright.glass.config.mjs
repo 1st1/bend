@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import base from "./playwright.config.mjs";
+import { headlessEngines } from "./scripts/headless-engines.mjs";
 
 export default defineConfig({
   testDir: "./compat",
@@ -7,8 +8,5 @@ export default defineConfig({
   reporter: "list",
   webServer: base.webServer,
   use: { baseURL: base.use.baseURL, viewport: { width: 1280, height: 900 } },
-  projects: ["chromium", "firefox", "webkit"].map((browserName) => ({
-    name: browserName,
-    use: { browserName },
-  })),
+  projects: headlessEngines(),
 });

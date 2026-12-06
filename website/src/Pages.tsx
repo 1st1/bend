@@ -1,8 +1,9 @@
 import { ArrowUpRight, Mountain, Play, MapPin } from "lucide-react";
-import { atlas, docs, journal, library, type Doc } from "./catalog";
+import { atlas, docs, film, journal, library, type Doc } from "./catalog";
 import { Screen, type Film } from "./Player";
 import { StartPage } from "./StartPage";
 import readingList from "./reading-list.html?raw";
+import chromeCSS from "./generated/chrome.css?raw";
 export function PageContent({
   doc,
   go,
@@ -30,9 +31,10 @@ export function PageContent({
         srcDoc={readingList.replace(
           "</head>",
           `<style>
-          html { background:#101012; scroll-padding-top:40px; }
-          html::before { content:""; display:block; height:40px; }
-          body { min-height:calc(100vh - 40px); }
+          ${chromeCSS}
+          html { color-scheme:light; background:transparent; contain:paint; scrollbar-width:none; scroll-padding-top:var(--bend-pane-header-height); }
+          html::before { content:""; display:block; height:var(--bend-pane-header-height); }
+          body { min-height:calc(100vh - var(--bend-pane-header-height)); }
         </style></head>`,
         )}
         onLoad={(e) => {
@@ -48,6 +50,25 @@ export function PageContent({
             };
         }}
       />
+    );
+  if (doc.kind === "news")
+    return (
+      <article className="hacker-notes">
+        <h2>{doc.title}</h2>
+        <ol>
+          {([
+            [atlas, "Show HN: A contour map of the north traverse", "82 points by tess"],
+            [journal, "What a ridge looks like from the valley floor", "46 points by rui"],
+            [film, "Ridgeline: a moving study in eight seconds", "31 points by sam"],
+            [library, "A reading list for the trail", "18 points by jo"],
+          ] as const).map(([{url, host}, headline, byline]) => {
+            return <li key={url}>
+              <a href={url} onClick={e=>{e.preventDefault(); go(url)}}>{headline}</a>{" "}
+              <small>({host})</small><footer>{byline}</footer>
+            </li>;
+          })}
+        </ol>
+      </article>
     );
   if (doc.kind === "external")
     return (

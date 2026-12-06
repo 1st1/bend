@@ -18,6 +18,48 @@ export const ControlLens = memo(function ControlLens() {
     >
       <defs>
         <filter
+          id="bend-header-lens"
+          x="0%"
+          y="0%"
+          width="100%"
+          height="100%"
+          colorInterpolationFilters="sRGB"
+        >
+          <feFlood floodColor="#80ed80" result="normal" />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="normal"
+            xChannelSelector="R"
+            yChannelSelector="G"
+            scale="-23"
+            result="bent"
+          />
+          <feFlood
+            ref={(node) => {
+              if (node)
+                node.setAttribute(
+                  "y",
+                  String(
+                    parseFloat(
+                      getComputedStyle(node).getPropertyValue(
+                        "--bend-pane-header-height",
+                      ),
+                    ) - 3,
+                  ),
+                );
+            }}
+            height="18"
+            floodColor="white"
+            result="lip"
+          />
+          <feGaussianBlur in="lip" stdDeviation="0 2" result="falloff" />
+          <feComposite in="bent" in2="falloff" operator="in" result="rim" />
+          <feMerge>
+            <feMergeNode in="SourceGraphic" />
+            <feMergeNode in="rim" />
+          </feMerge>
+        </filter>
+        <filter
           id="bend-control-lens"
           x="0%"
           y="0%"
@@ -95,10 +137,15 @@ export const WindowLens = memo(function WindowLens({
           getComputedStyle(glass).getPropertyValue("--curve-extent"),
         ) || 20;
       const active = glass.querySelector<HTMLElement>(
-        ".tabrow.selected, .favorite-grid .chosen",
+        ".tabrow.selected:not([data-lifted]):not(.lifted-row), .favorite-grid .chosen",
       );
       const tab = active?.getBoundingClientRect(),
-        clip = active?.parentElement?.getBoundingClientRect();
+        clip = active
+          ?.closest(".tablist,.favorite-grid")
+          ?.getBoundingClientRect();
+      const tabRadius = active
+        ? parseFloat(getComputedStyle(active).borderTopLeftRadius)
+        : 0;
       const next = [
         box.width,
         box.height,
@@ -108,12 +155,13 @@ export const WindowLens = memo(function WindowLens({
         bg.height,
         devicePixelRatio,
         radius,
+        tabRadius,
         tab && [tab.x - box.x, tab.y - box.y, tab.width, tab.height],
         clip && [clip.x - box.x, clip.y - box.y, clip.width, clip.height],
       ].join(",");
       if (geometry === next) return;
       geometry = next;
-      renderer.paint(bg, box, radius, tab, clip);
+      renderer.paint(bg, box, radius, tabRadius, tab, clip);
       canvas.dataset.renderer = "webgl";
     };
     const schedule = () => {
@@ -161,7 +209,7 @@ export const WindowLens = memo(function WindowLens({
           childList: true,
           subtree: true,
           attributes: true,
-          attributeFilter: ["class"],
+          attributeFilter: ["class", "data-lifted"],
         });
         listSize.observe(list);
       }

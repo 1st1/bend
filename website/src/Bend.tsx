@@ -34,17 +34,12 @@ import {
   type Chapter,
   type Action,
 } from "./workspace";
-import {
-  IconButton,
-  Palette,
-  Pane,
-  Sidebar,
-  SplitTree,
-  type Item,
-} from "./Chrome";
+import { Palette, Pane, Sidebar, SplitTree, type Item } from "./Chrome";
 import { PageContent } from "./Pages";
 import { Player, useFilm } from "./Player";
 import { ControlLens, WindowLens, wallpaper } from "./WindowLens";
+import { PaneMotion, SlidingPanel } from "./Motion";
+import { layoutShape } from "./workspace";
 import { WindowFrame } from "./WindowFrame";
 export const chapters: {
   id: Chapter;
@@ -126,6 +121,20 @@ export default function Bend() {
       () => matchMedia("(max-width: 760px)").matches,
     ),
     [drawer, setDrawer] = useState(false);
+  const [peek, setPeek] = useState(false);
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelDismiss = () => {
+    if (peekTimer.current) clearTimeout(peekTimer.current);
+    peekTimer.current = null;
+  };
+  const dismissPeek = () => {
+    cancelDismiss();
+    peekTimer.current = setTimeout(() => setPeek(false), 180);
+  };
+  useEffect(() => {
+    if (s.sidebar || small || !windowKey) setPeek(false);
+    return cancelDismiss;
+  }, [s.sidebar, small, windowKey]);
   useEffect(() => {
     const mq = matchMedia("(max-width: 760px)");
     const cb = () => setSmall(mq.matches);
@@ -139,6 +148,36 @@ export default function Bend() {
   const zoomed = zoom === p.id && leaves(t.tree).length > 1;
   const chapterIndex = chapters.findIndex((c) => c.id === chapter);
   const send: typeof dispatch = (a: Action) => {
+    if (a.type === "closePane" || a.type === "closeTab") {
+      const tab =
+        a.type === "closePane" ? t : s.tabs.find((tab) => tab.id === a.id);
+      if (tab?.pinned) {
+        const pin = shell.current?.querySelector<SVGElement>(
+          `[data-tab-id="${CSS.escape(tab.id)}"] .tab-close svg`,
+        );
+        const fade = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        pin?.getAnimations().forEach((a) => a.cancel());
+        pin?.animate?.(
+          fade
+            ? [
+                { opacity: 1 },
+                { opacity: 0.5, offset: 12 / 34 },
+                { opacity: 1 },
+              ]
+            : [
+                { transform: "scale(1)" },
+                { transform: "scale(1.65)", offset: 12 / 34 },
+                { transform: "scale(1)" },
+              ],
+          { duration: 340, easing: "ease-in-out" },
+        );
+        return;
+      }
+    }
+    if (a.type === "sidebar") {
+      setPeek(false);
+      shell.current?.focus({ preventScroll: true });
+    }
     if (a.type === "sidebar" && small) {
       setDrawer((v) => !v);
       return;
@@ -334,8 +373,8 @@ export default function Bend() {
       : mode === "commands"
         ? commands.filter((i) => fits(q, i.title + " " + i.detail))
         : addressItems;
-  const keyActions = useRef({ s, mode, items, index });
-  keyActions.current = { s, mode, items, index };
+  const keyActions = useRef({ s, mode, items, index, send });
+  keyActions.current = { s, mode, items, index, send };
   useEffect(() => {
     const root = shell.current!;
     const cancel = () => close();
@@ -369,6 +408,17 @@ export default function Bend() {
         if (k === "l" || (k === "p" && e.shiftKey)) {
           e.preventDefault();
           open(k === "l" ? "address" : "commands");
+        } else if (e.shiftKey && k === "s") {
+          e.preventDefault();
+          keyActions.current.send({ type: "sidebar" });
+        } else if (k === "w" && !keyActions.current.mode) {
+          e.preventDefault();
+          const tab = activeTab(keyActions.current.s);
+          keyActions.current.send(
+            e.shiftKey
+              ? { type: "closeTab", id: tab.id }
+              : { type: "closePane", id: tab.focus },
+          );
         } else if (k === "d") {
           e.preventDefault();
           dispatch({
@@ -453,10 +503,26 @@ export default function Bend() {
           <div
             className={`browser${opaque ? " opaque" : ""}`}
             data-key={windowKey}
+            data-pane-lens={
+              new URLSearchParams(location.search).get("paneLens") === "off"
+                ? undefined
+                : "svg"
+            }
             ref={shell}
             role="region"
             aria-label="Bend demo window"
             tabIndex={0}
+            onDragEndCapture={(e) => {
+              delete e.currentTarget.dataset.dragKind;
+              delete e.currentTarget.dataset.dragId;
+            }}
+            onDropCapture={(e) => {
+              const shell = e.currentTarget;
+              queueMicrotask(() => {
+                delete shell.dataset.dragKind;
+                delete shell.dataset.dragId;
+              });
+            }}
             onPointerDown={(e) => {
               if (
                 !shell.current?.contains(document.activeElement) &&
@@ -474,9 +540,38 @@ export default function Bend() {
             <WindowLens opaque={opaque} />
             <ControlLens />
             <WindowFrame />
-            {sidebarVisible && (
-              <>
-                <Sidebar s={s} send={send} small={small} select={showTab}>
+            {!sidebarVisible && !small && (
+              <div
+                className="sidebar-edge"
+                aria-hidden
+                onPointerLeave={dismissPeek}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse" && windowKey) {
+                    cancelDismiss();
+                    setPeek(true);
+                  }
+                }}
+              />
+            )}
+            <SlidingPanel
+              side="sidebar"
+              mode={sidebarVisible ? "dock" : peek ? "float" : null}
+              context={chapter}
+            >
+              {(panelMode) => (
+                <Sidebar
+                  s={s}
+                  send={send}
+                  small={small}
+                  select={showTab}
+                  previewTab={(id) => {
+                    setZoom(null);
+                    dispatch({ type: "select", id });
+                  }}
+                  floating={panelMode === "float"}
+                  onEnter={cancelDismiss}
+                  onLeave={dismissPeek}
+                >
                   {s.player && (
                     <Player
                       s={s}
@@ -489,42 +584,39 @@ export default function Bend() {
                     />
                   )}
                 </Sidebar>
-                <ResizeStrip
-                  label="Resize sidebar"
-                  change={(delta) =>
-                    dispatch({
-                      type: "width",
-                      side: "sidebar",
-                      width: s.sidebarWidth + delta,
-                    })
-                  }
-                />
-              </>
+              )}
+            </SlidingPanel>
+            {sidebarVisible && (
+              <ResizeStrip
+                label="Resize sidebar"
+                change={(delta) =>
+                  dispatch({
+                    type: "width",
+                    side: "sidebar",
+                    width: s.sidebarWidth + delta,
+                  })
+                }
+              />
             )}
             <main className="canvas" aria-label="Browsing panes">
-              {!sidebarVisible && (
-                <div className="reveal-bar">
-                  <IconButton
-                    name="Show sidebar"
-                    onClick={() => send({ type: "sidebar" })}
-                  >
-                    <PanelLeft />
-                  </IconButton>
-                  <span>Bend</span>
-                </div>
-              )}
-              <div className="canvas-scroll">
+              <PaneMotion
+                identity={`${chapter}/${t.id}/${zoomed}`}
+                topology={layoutShape(t.tree)}
+              >
                 <SplitTree
                   tree={zoomed ? p : t.tree}
                   resize={resize}
                   render={(pane) => (
                     <Pane
+                      hostsControls={
+                        !sidebarVisible &&
+                        (zoomed || pane.id === leaves(t.tree)[0].id)
+                      }
                       pane={pane}
                       active={pane.id === p.id}
                       only={leaves(t.tree).length === 1}
                       zoomed={zoomed}
                       toggleZoom={() => setZoom(zoomed ? null : pane.id)}
-                      s={s}
                       send={send}
                       openAddress={() => open("address")}
                     >
@@ -549,20 +641,26 @@ export default function Bend() {
                     </Pane>
                   )}
                 />
-              </div>
+              </PaneMotion>
             </main>
             {t.chat && (
-              <>
-                <ResizeStrip
-                  label="Resize chat"
-                  change={(delta) =>
-                    dispatch({
-                      type: "width",
-                      side: "chat",
-                      width: s.chatWidth - delta,
-                    })
-                  }
-                />
+              <ResizeStrip
+                label="Resize chat"
+                change={(delta) =>
+                  dispatch({
+                    type: "width",
+                    side: "chat",
+                    width: s.chatWidth - delta,
+                  })
+                }
+              />
+            )}
+            <SlidingPanel
+              side="chat"
+              mode={t.chat ? "dock" : null}
+              context={`${chapter}/${t.id}`}
+            >
+              {() => (
                 <aside className="chat" aria-label="Tab chat">
                   <header>
                     <button
@@ -621,6 +719,7 @@ export default function Bend() {
                       }}
                     />
 
+                    <small>Local demo · Sample replies</small>
                     <div>
                       <button
                         type="button"
@@ -645,8 +744,8 @@ export default function Bend() {
                     </div>
                   </form>
                 </aside>
-              </>
-            )}
+              )}
+            </SlidingPanel>
             {mode && (
               <Palette
                 type={mode}

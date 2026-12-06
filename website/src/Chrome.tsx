@@ -23,9 +23,13 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { paneEdge, useTabTracking } from "./tabTracking";
+import { SlidingPanel } from "./Motion";
+import { ScrollRail } from "./ScrollRail";
 import { documentFor } from "./catalog";
 import {
   focused,
+  reorder,
   leaves,
   tabTitle,
   paneTitle,
@@ -38,16 +42,68 @@ import {
   type Action,
 } from "./workspace";
 export type Send = (a: Action) => void;
-export type Cargo = { type: "tab" | "pane" | "favorite"; id: string };
+export type Cargo = { type: "pane" | "favorite"; id: string };
 export function drag(e: DragEvent, cargo: Cargo) {
   e.dataTransfer.setData("application/x-bend", JSON.stringify(cargo));
   e.dataTransfer.effectAllowed = "move";
+  const shell = e.currentTarget.closest<HTMLElement>(".browser");
+  if (shell) {
+    shell.dataset.dragKind = cargo.type;
+    shell.dataset.dragId = cargo.id;
+  }
+}
+
+function paneDragImage(e: DragEvent, title: string) {
+  const pane = e.currentTarget.closest<HTMLElement>(".pane");
+  if (!pane) return;
+  const box = pane.getBoundingClientRect();
+  const scale = Math.min(232 / box.width, 206 / box.height);
+  const card = document.createElement("div");
+  card.className = "pane-drag-card";
+  card.setAttribute("aria-hidden", "true");
+  card.inert = true;
+  card.style.width = `${box.width * scale + 8}px`;
+  card.style.height = `${box.height * scale + 34}px`;
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  const miniature = pane.cloneNode(true) as HTMLElement;
+  // Never mount a second player or browsing context to take a drag snapshot.
+  for (const media of miniature.querySelectorAll("video,iframe")) {
+    const body =
+      media.tagName === "IFRAME" &&
+      pane.querySelector("iframe")?.contentDocument?.body;
+    if (body) media.replaceWith(body.cloneNode(true));
+    else media.remove();
+  }
+  miniature.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+  Object.assign(miniature.style, {
+    position: "absolute",
+    left: "4px",
+    top: "30px",
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    transformOrigin: "top left",
+    transform: `scale(${scale})`,
+  });
+  card.append(heading, miniature);
+  pane.append(card);
+  e.dataTransfer.setDragImage(card, 10, 10);
+  requestAnimationFrame(() => card.remove());
+}
+
+function WindowLights() {
+  return (
+    <span className="lights" aria-hidden>
+      <i />
+      <i />
+      <i />
+    </span>
+  );
 }
 export function cargo(e: DragEvent): Cargo | null {
   try {
     const d = JSON.parse(e.dataTransfer.getData("application/x-bend"));
-    return ["tab", "pane", "favorite"].includes(d.type) &&
-      typeof d.id === "string"
+    return ["pane", "favorite"].includes(d.type) && typeof d.id === "string"
       ? d
       : null;
   } catch {
@@ -111,7 +167,6 @@ export function TabRow({
   onClose,
   onPin,
   onDrop,
-  onDrag,
   onPreview,
 }: {
   tab: Tab;
@@ -120,7 +175,6 @@ export function TabRow({
   onClose?: () => void;
   onPin?: () => void;
   onDrop?: (e: DragEvent) => void;
-  onDrag?: (e: DragEvent) => void;
   onPreview?: (el: HTMLElement | null) => void;
 }) {
   const count = leaves(tab.tree).length;
@@ -129,8 +183,7 @@ export function TabRow({
       className={
         "tabrow " + (selected ? "selected" : "") + (tab.pinned ? " pinned" : "")
       }
-      draggable
-      onDragStart={onDrag}
+      data-tab-id={tab.id}
       onDragOver={(e) => e.preventDefault()}
       onDrop={onDrop}
       onMouseEnter={(e) => onPreview?.(e.currentTarget)}
@@ -141,7 +194,10 @@ export function TabRow({
         onClick={(e) => (e.altKey ? onPin?.() : onSelect?.())}
         aria-current={selected ? "page" : undefined}
       >
-        <span className={"tab-icon " + (count > 1 ? "stacked" : "")}>
+        <span
+          key={count > 1 ? tab.focus : "single"}
+          className={"tab-icon " + (count > 1 ? "stacked" : "")}
+        >
           {count > 1 && (
             <span className="back-icon">
               <TabSiteGlyph
@@ -178,31 +234,69 @@ export function Favorites({
   move?: (from: string, to: string) => void;
   remove?: (u: string) => void;
 }) {
+  const [source, setSource] = useState(""),
+    [target, setTarget] = useState("");
+  const order = source && target ? reorder(urls, source, target) : urls;
+  const clear = () => {
+    setSource("");
+    setTarget("");
+  };
   return (
-    <div className="favorite-grid" aria-label="Favorites">
-      {urls.map((u) => {
+    <div
+      className="favorite-grid"
+      data-moving={!!source}
+      aria-label="Favorites"
+      onDragEnd={clear}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setTarget("");
+      }}
+    >
+      {urls.map((u, index) => {
         const d = documentFor(u),
           label = (
             u.startsWith("bend:") ? u.slice(7) : new URL(u).host
           )[0].toUpperCase();
         return (
-          <button
-            draggable
+          <div
+            className="favorite-slot"
             key={u}
-            className={active === u ? "chosen" : ""}
-            title={d.title + " — Alt-click to remove"}
-            aria-label={"Favorite: " + d.title}
-            onClick={(e) => (e.altKey ? remove?.(u) : select?.(u))}
-            onDragStart={(e) => drag(e, { type: "favorite", id: u })}
-            onDragOver={(e) => e.preventDefault()}
+            onDragOver={(e) => {
+              if (source) {
+                e.preventDefault();
+                setTarget(u);
+              }
+            }}
             onDrop={(e) => {
-              e.preventDefault();
               const c = cargo(e);
-              if (c?.type === "favorite") move?.(c.id, u);
+              if (c?.type === "favorite") {
+                e.preventDefault();
+                move?.(c.id, u);
+                clear();
+              }
             }}
           >
-            {label}
-          </button>
+            <button
+              draggable
+              data-source={source === u}
+              style={
+                {
+                  "--col": (order.indexOf(u) % 3) - (index % 3),
+                  "--row":
+                    Math.floor(order.indexOf(u) / 3) - Math.floor(index / 3),
+                } as React.CSSProperties
+              }
+              className={active === u ? "chosen" : ""}
+              title={d.title + " — Alt-click to remove"}
+              aria-label={"Favorite: " + d.title}
+              onClick={(e) => (e.altKey ? remove?.(u) : select?.(u))}
+              onDragStart={(e) => {
+                drag(e, { type: "favorite", id: u });
+                setSource(u);
+              }}
+            >
+              {label}
+            </button>
+          </div>
         );
       })}
     </div>
@@ -503,7 +597,7 @@ export function Pane({
   only,
   zoomed,
   toggleZoom,
-  s,
+  hostsControls,
   send,
   openAddress,
   children,
@@ -513,7 +607,7 @@ export function Pane({
   only: boolean;
   zoomed: boolean;
   toggleZoom: () => void;
-  s: Workspace;
+  hostsControls: boolean;
   send: Send;
   openAddress: () => void;
   children: ReactNode;
@@ -524,6 +618,16 @@ export function Pane({
   const d = documentFor(urlOf(pane)),
     title = paneTitle(d.url);
   const [reload, setReload] = useState(0);
+  useEffect(() => {
+    if (!zone) return;
+    const clear = () => setZone(null);
+    document.addEventListener("dragend", clear, true);
+    document.addEventListener("drop", clear);
+    return () => {
+      document.removeEventListener("dragend", clear, true);
+      document.removeEventListener("drop", clear);
+    };
+  }, [zone]);
   return (
     <section
       className={
@@ -535,19 +639,21 @@ export function Pane({
       onPointerDown={() => send({ type: "focus", id: pane.id })}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("application/x-bend")) return;
+        const source =
+          e.currentTarget.closest<HTMLElement>(".browser")?.dataset;
+        if (
+          zoomed ||
+          source?.dragKind !== "pane" ||
+          source.dragId === pane.id
+        ) {
+          setZone(null);
+          return;
+        }
         e.preventDefault();
         const r = e.currentTarget.getBoundingClientRect(),
           x = (e.clientX - r.left) / r.width,
           y = (e.clientY - r.top) / r.height;
-        setZone(
-          Math.min(x, 1 - x) < Math.min(y, 1 - y)
-            ? x < 0.5
-              ? "left"
-              : "right"
-            : y < 0.5
-              ? "top"
-              : "bottom",
-        );
+        setZone(paneEdge(x, y));
       }}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setZone(null);
@@ -555,36 +661,51 @@ export function Pane({
       onDrop={(e) => {
         e.preventDefault();
         const c = cargo(e);
-        if (c && zone) {
-          const from =
-            c.type === "pane"
-              ? c.id
-              : c.type === "tab"
-                ? s.tabs.find((t) => t.id === c.id)?.focus
-                : undefined;
-          if (from) send({ type: "movePane", from, to: pane.id, edge: zone });
-        }
+        if (c?.type === "pane" && zone && c.id !== pane.id)
+          send({ type: "movePane", from: c.id, to: pane.id, edge: zone });
         setZone(null);
       }}
     >
       <header className="pane-head">
+        <SlidingPanel
+          side="controls"
+          mode={hostsControls ? "dock" : null}
+          context={pane.id}
+        >
+          {() => (
+            <div className="pane-window-controls">
+              <WindowLights />
+              <IconButton
+                name="Show sidebar"
+                onClick={() => send({ type: "sidebar" })}
+              >
+                <PanelLeft />
+              </IconButton>
+            </div>
+          )}
+        </SlidingPanel>
         <button
           className="pane-name"
           draggable
           title="Drag to move this pane; click to open location"
           aria-label={"Address for " + title}
-          onDragStart={(e) => drag(e, { type: "pane", id: pane.id })}
+          onDragStart={(e) => {
+            drag(e, { type: "pane", id: pane.id });
+            paneDragImage(e, title);
+          }}
           onClick={() => {
             send({ type: "focus", id: pane.id });
             openAddress();
           }}
         >
-          {d.kind === "native" ? (
-            <PageIcon url={d.url} />
-          ) : (
-            <small className="site-monogram">{d.host[0].toUpperCase()}</small>
-          )}
-          <Move size={14} />
+          <span className="pane-title-icons">
+            {d.kind === "native" ? (
+              <PageIcon url={d.url} />
+            ) : (
+              <small className="site-monogram">{d.host[0].toUpperCase()}</small>
+            )}
+            <Move size={14} />
+          </span>
           <span>{title}</span>
         </button>
         <div className="pane-tools">
@@ -636,24 +757,59 @@ export function Pane({
       <div className="page-body" key={reload}>
         {children}
       </div>
+      {d.kind !== "native" && <ScrollRail contentKey={`${d.url}:${reload}`} />}
       {zone && <div aria-hidden className={"drop-zone " + zone} />}
     </section>
   );
 }
 export function Sidebar({
+  previewTab,
   s,
   send,
   children,
   select,
   small,
+  floating = false,
+  onEnter,
+  onLeave,
 }: {
   s: Workspace;
   send: Send;
   children: ReactNode;
   select: (id: string) => void;
+  previewTab: (id: string) => void;
   small: boolean;
+  floating?: boolean;
+  onEnter?: () => void;
+  onLeave?: () => void;
 }) {
   const active = s.tabs.find((t) => t.id === s.active)!;
+  const list = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState({ above: 0, below: 0 });
+  useLayoutEffect(() => {
+    const el = list.current!;
+    function measure() {
+      const bounds = el.getBoundingClientRect();
+      let above = 0,
+        below = 0;
+      for (const slot of el.children) {
+        const r = slot.getBoundingClientRect();
+        if (r.bottom <= bounds.top) above++;
+        if (r.top >= bounds.bottom) below++;
+      }
+      setOverflow((old) =>
+        old.above === above && old.below === below ? old : { above, below },
+      );
+    }
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    el.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", measure);
+      ro.disconnect();
+    };
+  }, [s.tabs, s.favorites]);
   const [preview, setPreview] = useState<{ tab: Tab; y: number } | null>(null),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     warm = useRef(0);
@@ -662,6 +818,7 @@ export function Sidebar({
     timer.current = null;
     setPreview(null);
   };
+  useTabTracking(list, s, send, previewTab, cancel);
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
@@ -670,7 +827,9 @@ export function Sidebar({
   );
   return (
     <aside
-      className="sidebar"
+      className={floating ? "sidebar floating-sidebar" : "sidebar"}
+      onPointerEnter={floating ? onEnter : undefined}
+      onPointerLeave={floating ? onLeave : undefined}
       aria-label="Tab sidebar"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -680,14 +839,10 @@ export function Sidebar({
       }}
     >
       <div className="side-head">
-        <span className="lights" aria-hidden>
-          <i />
-          <i />
-          <i />
-        </span>
+        <WindowLights />
         <span className="grow" />
         <IconButton
-          name="Hide sidebar"
+          name={floating ? "Keep sidebar open" : "Hide sidebar"}
           onClick={() => send({ type: "sidebar" })}
         >
           <PanelLeft />
@@ -705,58 +860,71 @@ export function Sidebar({
           send({ type: "reorder", kind: "favorite", from, to })
         }
       />
-      <div className="tablist">
-        {s.tabs
-          .filter(
-            (t) =>
-              leaves(t.tree).length !== 1 ||
-              !s.favorites.includes(urlOf(focused(t))),
-          )
-          .map((tab) => (
-            <TabRow
-              key={tab.id}
-              tab={tab}
-              selected={tab.id === s.active}
-              onSelect={() => {
-                cancel();
-                select(tab.id);
-              }}
-              onClose={() => send({ type: "closeTab", id: tab.id })}
-              onPin={() => send({ type: "pin", id: tab.id })}
-              onDrag={(e) => {
-                cancel();
-                drag(e, { type: "tab", id: tab.id });
-              }}
-              onDrop={(e) => {
-                e.stopPropagation();
-                const c = cargo(e);
-                if (c?.type === "tab")
-                  send({
-                    type: "reorder",
-                    kind: "tab",
-                    from: c.id,
-                    to: tab.id,
-                  });
-                if (c?.type === "pane")
-                  send({
-                    type: "movePane",
-                    from: c.id,
-                    to: tab.focus,
-                    edge: "right",
-                  });
-              }}
-              onPreview={(el) => {
-                if (preview) warm.current = performance.now() + 1500;
-                cancel();
-                if (!el) return;
-                const y = el.offsetTop;
-                timer.current = setTimeout(
-                  () => setPreview({ tab, y }),
-                  performance.now() < warm.current ? 0 : 1000,
-                );
-              }}
-            />
-          ))}
+      <div className="tab-viewport">
+        <div
+          className="tablist"
+          ref={list}
+          data-above={overflow.above > 0}
+          data-below={overflow.below > 0}
+        >
+          {s.tabs
+            .filter(
+              (t) =>
+                leaves(t.tree).length !== 1 ||
+                !s.favorites.includes(urlOf(focused(t))),
+            )
+            .map((tab) => (
+              <div data-tab-slot={tab.id} key={tab.id}>
+                <TabRow
+                  tab={tab}
+                  selected={tab.id === s.active}
+                  onSelect={() => {
+                    cancel();
+                    select(tab.id);
+                  }}
+                  onClose={() => send({ type: "closeTab", id: tab.id })}
+                  onPin={() => send({ type: "pin", id: tab.id })}
+                  onDrop={(e) => {
+                    const c = cargo(e);
+                    e.stopPropagation();
+                    if (c?.type === "pane")
+                      send({
+                        type: "movePane",
+                        from: c.id,
+                        to: tab.focus,
+                        edge: "right",
+                      });
+                  }}
+                  onPreview={(el) => {
+                    if (preview) warm.current = performance.now() + 1500;
+                    cancel();
+                    if (!el || el.closest(".browser[data-drag-kind]")) return;
+                    const y = el.offsetTop;
+                    timer.current = setTimeout(
+                      () => setPreview({ tab, y }),
+                      performance.now() < warm.current ? 0 : 1000,
+                    );
+                  }}
+                />
+              </div>
+            ))}
+        </div>
+        <ScrollRail
+          sidebar
+          contentKey={`${s.tabs.length}:${s.favorites.length}`}
+        />
+        {(["above", "below"] as const).map(
+          (side) =>
+            overflow[side] > 0 && (
+              <span
+                className={`overflow-pill overflow-${side}`}
+                key={side}
+                aria-label={`${overflow[side]} more ${overflow[side] === 1 ? "tab" : "tabs"} ${side}`}
+              >
+                {overflow[side]} more {overflow[side] === 1 ? "tab" : "tabs"}
+              </span>
+            ),
+        )}
       </div>
       <div className="grow" />
       {children}

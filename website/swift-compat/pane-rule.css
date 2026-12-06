@@ -1,0 +1,8 @@
+/* The same stationary source for WKWebView and the demo iframe. The stripe
+   continues diagonally beneath the bar, so vertical refraction is measurable
+   as a horizontal shift without needing to see through the tint. */
+body {
+  min-height: 1800px !important;
+  background: repeating-linear-gradient(45deg, #242424 0 52px, #f8f8f8 52px 110px) !important;
+}
+body > * { visibility: hidden }

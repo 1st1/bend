@@ -1,4 +1,4 @@
-import { atlas, documentFor, film, journal, library } from "./catalog";
+import { atlas, documentFor, film, journal, library, news } from "./catalog";
 export type Axis = "horizontal" | "vertical";
 export type Leaf = { id: string; history: string[]; cursor: number };
 export type Tree =
@@ -26,6 +26,36 @@ export type Workspace = {
   visited: string[];
 };
 export type Chapter = "workspace" | "panes" | "chat" | "media" | "keys";
+type Edge = "left" | "right" | "top" | "bottom";
+export function layoutShape(tree: Tree): string {
+  return "axis" in tree
+    ? `${tree.axis}(${layoutShape(tree.a)},${layoutShape(tree.b)})`
+    : tree.id;
+}
+// Resolve insertion relative to the target *after* removing the source.
+// Favorites use the target's old slot; tab rows specify an explicit side.
+export function reorder<T>(
+  list: T[],
+  source: T,
+  target: T,
+  after = list.indexOf(source) < list.indexOf(target),
+): T[] {
+  if (source === target || !list.includes(source) || !list.includes(target))
+    return list;
+  const next = list.filter((item) => item !== source);
+  next.splice(next.indexOf(target) + Number(after), 0, source);
+  return next;
+}
+function pair(current: Tree, incoming: Tree, edge: Edge, serial: number): Tree {
+  const before = edge === "left" || edge === "top";
+  return {
+    id: `split-${serial}`,
+    axis: edge === "left" || edge === "right" ? "horizontal" : "vertical",
+    ratio: 0.5,
+    a: before ? incoming : current,
+    b: before ? current : incoming,
+  };
+}
 export const leaf = (id: string, url: string): Leaf => ({
   id,
   history: [url],
@@ -87,7 +117,7 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
     tabs,
     active: "field",
     mru: ["field", "reading", "screen"],
-    favorites: [atlas.url, "bend://log", "bend://guide"],
+    favorites: [atlas.url, "bend://log", "bend://guide", news.url],
     sidebar: true,
     sidebarWidth: 250,
     chatWidth: 360,
@@ -128,7 +158,14 @@ export type Action =
         | "clearChat";
     }
   | { type: "ask"; text: string }
-  | { type: "reorder"; from: string; to: string; kind: "tab" | "favorite" }
+  | {
+      type: "reorder";
+      from: string;
+      to: string;
+      kind: "tab" | "favorite";
+      after?: boolean;
+    }
+  | { type: "joinTabs"; from: string; to: string; pane?: string; edge?: Edge }
   | {
       type: "movePane";
       from: string;
@@ -293,21 +330,41 @@ export function reducer(s: Workspace, a: Action): Workspace {
       );
     }
     case "reorder": {
-      const order = (x: string[]) => {
-        const list = [...x],
-          i = list.indexOf(a.from),
-          j = list.indexOf(a.to);
-        if (i >= 0 && j >= 0) list.splice(j, 0, ...list.splice(i, 1));
-        return list;
-      };
-      return a.kind === "favorite"
-        ? { ...s, favorites: order(s.favorites) }
-        : {
-            ...s,
-            tabs: order(s.tabs.map((t) => t.id)).map(
-              (id) => s.tabs.find((t) => t.id === id)!,
+      if (a.kind === "favorite")
+        return { ...s, favorites: reorder(s.favorites, a.from, a.to, a.after) };
+      const source = s.tabs.find((t) => t.id === a.from),
+        dest = s.tabs.find((t) => t.id === a.to);
+      return source && dest
+        ? { ...s, tabs: reorder(s.tabs, source, dest, a.after) }
+        : s;
+    }
+    case "joinTabs": {
+      const source = s.tabs.find((t) => t.id === a.from),
+        dest = s.tabs.find((t) => t.id === a.to);
+      if (
+        !source ||
+        !dest ||
+        source === dest ||
+        (a.pane && !leaves(dest.tree).some((p) => p.id === a.pane))
+      )
+        return s;
+      const serial = s.serial + 1,
+        join = (node: Tree) =>
+          pair(node, source.tree, a.edge ?? "right", serial);
+      const tree = a.pane ? replace(dest.tree, a.pane, join) : join(dest.tree);
+      return select(
+        {
+          ...s,
+          serial,
+          mru: s.mru.filter((id) => id !== source.id),
+          tabs: s.tabs
+            .filter((tab) => tab !== source)
+            .map((tab) =>
+              tab === dest ? { ...dest, tree, focus: source.focus } : tab,
             ),
-          };
+        },
+        dest.id,
+      );
     }
     case "movePane": {
       const owner = s.tabs.find((t) =>
@@ -320,14 +377,7 @@ export function reducer(s: Workspace, a: Action): Workspace {
         n = s.serial + 1;
       const base = owner === dest ? rest : dest.tree;
       if (!base) return s;
-      const tree = replace(base, a.to, (x) => ({
-        id: `split-${n}`,
-        axis:
-          a.edge === "top" || a.edge === "bottom" ? "vertical" : "horizontal",
-        ratio: 0.5,
-        a: ["top", "left"].includes(a.edge) ? moving : x,
-        b: ["top", "left"].includes(a.edge) ? x : moving,
-      }));
+      const tree = replace(base, a.to, (x) => pair(x, moving, a.edge, n));
       const tabs = s.tabs.flatMap((v) =>
         v === dest
           ? [{ ...v, tree, focus: moving.id }]
