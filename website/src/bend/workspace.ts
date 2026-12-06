@@ -1,3 +1,4 @@
+import { splitting, removing as remove, replacingNode, inserting, joinRoot, type Edge } from "./generated/pane-ops";
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
 import native from "./generated/actions.json";
 export type Axis = "horizontal" | "vertical";
@@ -33,7 +34,7 @@ export type Workspace = {
   visited: string[];
 };
 export type Chapter = "workspace" | "panes" | "chat" | "media" | "keys";
-type Edge = "left" | "right" | "top" | "bottom";
+
 export function layoutShape(tree: Tree): string {
   return "axis" in tree
     ? `${tree.axis}(${layoutShape(tree.a)},${layoutShape(tree.b)})`
@@ -52,16 +53,6 @@ export function reorder<T>(
   const next = list.filter((item) => item !== source);
   next.splice(next.indexOf(target) + Number(after), 0, source);
   return next;
-}
-function pair(current: Tree, incoming: Tree, edge: Edge, serial: number): Tree {
-  const before = edge === "left" || edge === "top";
-  return {
-    id: `split-${serial}`,
-    axis: edge === "left" || edge === "right" ? "horizontal" : "vertical",
-    ratio: 0.5,
-    a: before ? incoming : current,
-    b: before ? current : incoming,
-  };
 }
 export const leaf = (id: string, url: string): Leaf => ({
   id,
@@ -105,18 +96,7 @@ export function recent(s: Workspace) {
   });
 }
 function replace(t: Tree, id: string, fn: (x: Tree) => Tree): Tree {
-  return t.id === id
-    ? fn(t)
-    : "axis" in t
-      ? { ...t, a: replace(t.a, id, fn), b: replace(t.b, id, fn) }
-      : t;
-}
-function remove(t: Tree, id: string): Tree | null {
-  if (t.id === id) return null;
-  if (!("axis" in t)) return t;
-  const a = remove(t.a, id),
-    b = remove(t.b, id);
-  return !a ? b : !b ? a : { ...t, a, b };
+  return replacingNode(t,id,fn) ?? t;
 }
 export function makeTab(id: string, p: Leaf): Tab {
   return { id, tree: p, focus: p.id, chat: false, messages: [] };
@@ -338,13 +318,7 @@ export function reducer(s: Workspace, a: Action): Workspace {
         ...edit({
           ...t,
           focus: added.id,
-          tree: replace(t.tree, p.id, (x) => ({
-            id: `split-${n}`,
-            axis: a.axis,
-            ratio: 0.5,
-            a: x,
-            b: added,
-          })),
+          tree: splitting(t.tree,p.id,added,a.axis,`split-${n}`),
         }),
         serial: n,
       };
@@ -470,10 +444,10 @@ export function reducer(s: Workspace, a: Action): Workspace {
         (a.pane && !leaves(dest.tree).some((p) => p.id === a.pane))
       )
         return s;
-      const serial = s.serial + 1,
-        join = (node: Tree) =>
-          pair(node, source.tree, a.edge ?? "right", serial);
-      const tree = a.pane ? replace(dest.tree, a.pane, join) : join(dest.tree);
+      const serial = s.serial + 1, edge = a.edge ?? "right", splitID = `split-${serial}`;
+      const tree = a.pane ? inserting(dest.tree,source.tree,a.pane,edge,splitID)
+        : joinRoot({layout:dest.tree},{layout:source.tree},edge,splitID);
+      if (!tree) return s;
       return select(
         {
           ...s,
@@ -499,7 +473,8 @@ export function reducer(s: Workspace, a: Action): Workspace {
         n = s.serial + 1;
       const base = owner === dest ? rest : dest.tree;
       if (!base) return s;
-      const tree = replace(base, a.to, (x) => pair(x, moving, a.edge, n));
+      const tree = inserting(base,moving,a.to,a.edge,`split-${n}`);
+      if (!tree) return s;
       const tabs = s.tabs.flatMap((v) =>
         v === dest
           ? [{ ...v, tree, focus: moving.id }]

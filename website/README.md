@@ -14,9 +14,9 @@ The tiling demo cursor starts at the toolbar control and follows a gently curved
 
 Shared sidebar and pane dimensions come from native `Chrome` values. On macOS, run `npm run chrome:generate` after changing those values. Commit `src/bend/generated/chrome.css`; `npm run chrome:check` checks it for drift without taking screenshots. Building or serving the website uses the checked-in CSS and does not require Swift.
 
-Pane and divider placement, automatic split sizing, and resize fractions come from [PaneGeometry.swift](../Sources/BrowseCore/PaneGeometry.swift) and [Session.swift](../Sources/BrowseCore/Session.swift). Run `npm run layout:generate` on macOS and commit `src/bend/generated/pane-layout.ts`. The generator reads selected declarations from `swiftc`’s JSON parse tree; it needs no Swift annotations or extra compiler packages. Handle unsupported syntax or compiler format changes in the generator rather than tailoring native code to it.
+Pane placement, sizing and overflow grouping come from [PaneGeometry.swift](../Sources/BrowseCore/PaneGeometry.swift); drop targets and preview rectangles come from [PaneDropEdge.swift](../Sources/BrowseCore/PaneDropEdge.swift). Split, remove, replace, and insert operations use [Session.swift](../Sources/BrowseCore/Session.swift). Run `npm run layout:generate` on macOS and commit `src/bend/generated/pane-{layout,ops}.ts`. The generator reads native declarations without annotations. Adapt it to Swift syntax changes rather than tailoring native code to it.
 
-`npm run layout:check` checks for drift and compares frames, bounds, and resized trees against compiled `BrowseCore` for one through four panes in constrained and spacious viewports. React measures the viewport, renders the frames, and handles input and overflow recovery.
+`npm run layout:check` checks for drift and compares frames, divider edits, edge ties, clipped groups and tree edits against compiled BrowseCore. The browser supplies measured frames, pointer input, and new split IDs; it keeps its mobile single-pane exception and a reachable recovery button for fully offscreen groups.
 
 ## Where to make a change
 

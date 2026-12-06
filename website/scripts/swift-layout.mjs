@@ -13,7 +13,8 @@ function ast(file) {
 function only(list) { assert.equal(list.length,1); return list[0]; }
 const member = (nodes, key) => only(nodes.filter(n => name(n) === key));
 const native = ast('PaneGeometry.swift'), geometry = member(native,'PaneGeometry').members;
-const layout = member(ast('Session.swift'),'PaneLayout').members;
+const session = ast('Session.swift'), layout = member(session,'PaneLayout').members;
+const edges = member(ast('PaneDropEdge.swift'),'PaneDropEdge').members;
 const cases = layout.filter(n => n._kind === 'enum_element_decl');
 assert.deepEqual(cases.map(name),['pane','split']);
 const fields = {id:'id',axis:'axis',fraction:'ratio',first:'a',second:'b',isAutomatic:'isAutomatic'};
@@ -22,41 +23,87 @@ function unsupported(n) { throw Error(`Unsupported Swift layout syntax: ${n._kin
 
 function expr(n) {
   switch(n._kind) {
+    case 'nil_literal_expr': return 'null';
+    case 'array_expr': return `[${(n.elements??[]).map(expr).join(', ')}]`;
+    case 'tuple_expr': return `[${n.elements.map(expr).join(', ')}] as const`;
+    case 'declref_expr': {
+      const m=n.decl.match(/\.([\w$]+)@/); assert(m); return m[1];
+    }
+    case 'closure_expr': {
+      const params=n.params.params.map(name).join(', '), nodes=n.body.elements;
+      return `(${params}) => ${n.single_expression ? `(${expr(only(nodes))})` : `{ ${statements(nodes).join(' ')} }`}`;
+    }
+    case 'prefix_unary_expr': assert.equal(n.fn.name,'!'); return `!(${expr(only(n.args.args).expr)})`;
+    case 'keypath_expr': assert.equal(n.parsed_path.base._kind,'key_path_dot_expr'); return `p => p.${n.parsed_path.field}`;
     case 'boolean_literal_expr': case 'integer_literal_expr': case 'float_literal_expr': return n.value;
     case 'paren_expr': return `(${expr(n.sub_expr)})`;
     case 'unresolved_decl_ref_expr':
       if(n.name === 'self') return 'layout';
       if(n.name === 'usesAutomaticSizing') return 'usesAutomaticSizing(layout)';
       if(n.name === '==') return '===';
-      if (/^(?:[a-zA-Z_]\w*|[+*/-]|\?\?|\+=)$/.test(n.name)) return n.name;
+      if(n.name === 'paneIDs') return 'paneIDs(layout)';
+      if (/^(?:[a-zA-Z_]\w*|[<>+*/-]|\|\||&&|\?\?|\+=)$/.test(n.name)) return n.name;
       break;
     case 'unresolved_dot_expr': {
+      if(n.base._kind==='bind_optional_expr') {
+        assert.equal(n.field,'0'); return `(${expr(n.base.sub_expr)}?.[0] ?? null)`;
+      }
+      if (/^\d+$/.test(n.field)) return `${expr(n.base)}[${n.field}]`;
+      if(n.base.name==='edge' && ['axis','isBefore'].includes(n.field)) return `${n.field}(edge)`;
+      if(n.field==='paneIDs' && n.base.name==='source') return 'paneIDs(source)';
+      if(n.base.name==='CGRect' && n.field==='null') return 'nullRect';
+      if(n.field==='count') return `${expr(n.base)}.length`;
+      if(n.field==='isNull') return `(${expr(n.base)}.x === Infinity)`;
+      if(n.field==='isEmpty') return n.base.field==='frame' ? `emptyRect(${expr(n.base)})` : `(!${expr(n.base)}.length)`;
+      if(n.field==='contains' && n.base.name==='hidden') return 'id => hidden.has(id)';
       if(n.base.name === 'Self' && ['gap','minimumSize'].includes(n.field)) return n.field;
       const base = ['origin','size'].includes(n.base.field) ? n.base.base : n.base;
       return n.field === 'usesAutomaticSizing' ? `usesAutomaticSizing(${expr(base)})` : `${expr(base)}.${n.field}`;
     }
     case 'unresolved_member_expr': return JSON.stringify(n.name);
-    case 'sequence_expr': return `(${n.elements.map(expr).join(' ')})`;
+    case 'sequence_expr': {
+      const [a,op,b]=n.elements;
+      if(n.elements.length===3 && op.name==='+' && ['ids','regions'].includes(a.fn?.name)) return `${expr(a)}.concat(${expr(b)})`;
+      if(op?.name==='+=' && a.field==='paneIDs') return `${expr(a)}.push(...${expr(b)})`;
+      return `(${n.elements.map(expr).join(' ')})`;
+    }
     case 'assign_expr': return '=';
     case 'ternary_expr':
       assert(n.cond_expr._kind === '<null expr>' && n.else_expr._kind === '<null expr>');
       return `? ${expr(n.then_expr)} :`;
-    case 'subscript_expr': return `${expr(n.base)}.get(${expr(only(n.args.args).expr)})`;
+    case 'subscript_expr': return n.base.name==='result' ? `result[${expr(only(n.args.args).expr)}]` : `${expr(n.base)}.get(${expr(only(n.args.args).expr)})`;
     case 'call_expr': {
-      const fn = n.fn, args = n.args.args, values = args.map(a=>expr(a.expr));
+      const fn = n.fn, args = n.args.args ?? [], values = args.map(a=>expr(a.expr));
+      const receiver=fn.base && expr(fn.base);
+      if(fn.field==='contains') return fn.base.fn?.name==='CGRect' ? `containsPoint(${receiver}, ${only(values)})` : `${receiver}.includes(${only(values)})`;
+      if(fn.field==='isDisjoint') return `isDisjoint(${receiver}, ${only(values)})`;
+      if(['union','intersection'].includes(fn.field)) return `${fn.field}(${receiver}, ${only(values)})`;
+      if(fn.field==='min') return `swiftMin(${receiver}, ${only(values)})`;
+      if(['filter','map','flatMap','allSatisfy'].includes(fn.field)) return `${receiver}.${fn.field==='allSatisfy'?'every':fn.field}(${only(values)})`;
+      if(fn.field==='reduce') return `${receiver}.reduce(${values[1]}, ${values[0]})`;
+      if(fn.name==='Set') return `new Set(${only(values)})`;
+      if(fn.name==='UUID') return 'splitID';
+      if(fn.name==='replacingNode') return `replacingNode(layout, ${values.join(', ')})`;
+      if(fn.field==='splitting') return `splitting(${receiver}, ${values.join(', ')}, splitID)`;
+      if(['replacingNode','removing'].includes(fn.field)) return `${fn.field}(${receiver}, ${values.join(', ')})`;
+      if(fn._kind==='unresolved_member_expr' && fn.name==='pane') return only(values); // JS leaves already carry their page.
       if (fn._kind === 'unresolved_dot_expr' && ['automaticUnits','fixingSizes'].includes(fn.field))
         return `${fn.field}(${[expr(fn.base), ...values].join(', ')})`;
       if (fn.field === 'append') return `${expr(fn.base)}.push(${only(values)})`;
       const f = expr(fn);
       if (f === 'Double' || f === 'CGFloat') return only(values);
-      if (['min','max','minimumSize','place'].includes(f)) return `${['min','max'].includes(f)?'Math.':''}${f}(${values.join(', ')})`;
+      if (['min','max','minimumSize','place','transform','regions','ids','clippedPaneIDs'].includes(f)) return `${['min','max'].includes(f)?'Math.':''}${f}(${values.join(', ')})`;
+      if(f==='CGRect' && args[0].label==='x') return `{ ${args.map((a,i)=>`${a.label}: ${values[i]}`).join(', ')} }`;
       if (f === 'CGRect') {
         assert.deepEqual(args.map(a=>a.label),['origin','size']); assert.equal(values[0],'"zero"');
         return `{ x: 0, y: 0, ...${values[1]} }`;
       }
-      if (['CGSize','DividerPlacement','PanePlacement','"split"'].includes(f)) {
+      if (['CGSize','DividerPlacement','PanePlacement','OverflowRegion','"split"'].includes(f)) {
         const labels = args.map(a=>a.label);
-        if(f === '"split"') assert.deepEqual(labels,cases[1].name.args);
+        if(f === '"split"') {
+          assert(labels.length===5 || labels.length===6);
+          assert.deepEqual(labels,cases[1].name.args.slice(0,labels.length));
+        }
         return `{ ${args.map((a,i)=>`${f==='"split"'?fields[a.label]:a.label}: ${values[i]}`).join(', ')} }`;
       }
     }
@@ -82,13 +129,15 @@ function statements(nodes) {
       case 'return_stmt': return `return ${expr(n.result)};`;
       case 'var_decl': return []; // companion of a pattern_binding_decl
       case 'pattern_binding_decl': return n.pattern_entries.map(p=>{
-        assert.equal(p.pattern._kind,'pattern_named'); const v=expr(p.original_init);
+        const pat=p.pattern.sub_pattern ?? p.pattern;
+        assert.equal(pat._kind,'pattern_named'); const v=expr(p.original_init);
         // The only mutable locals in place() are independent copies of a CGRect.
-        const decl = member(nodes,name(p.pattern)); assert(decl.let || v==='rect');
-        return `const ${name(p.pattern)} = ${decl.let?v:`{ ...${v} }`};`;
+        const decl = member(nodes,name(pat)); assert(decl.let || v==='rect' || name(pat)==='result');
+        return `const ${name(pat)} = ${!decl.let && v==='rect'?`{ ...${v} }`:v};`;
       });
       case 'guard_stmt': {
         const [test,...rest]=n.conditions, pat=test.pattern?.sub_expr;
+        if (!pat) return `if (!(${n.conditions.map(expr).join(' && ')})) ${only(statements(n.body.elements))}`;
         assert.equal(pat?.fn?.name,'split'); const subject=expr(test.initializer);
         const fail=only(statements(n.body.elements)); assert(fail.startsWith('return '));
         return [`if (!("axis" in ${subject})) ${fail}`, ...bindings(pat,subject), ...rest.map(c=>`if (!(${expr(c)})) ${fail}`)];
@@ -102,7 +151,24 @@ function statements(nodes) {
         });
         assert.equal(n.cases.length,2); assert.deepEqual(seen,new Set(['pane','split'])); return [...branches,'}'];
       }
-      case 'if_stmt': return [`if (${expr(only(n.conditions))}) {`,...statements(n.then_stmt.elements),'} else {',...statements(n.else_stmt.elements),'}'];
+      case 'func_decl': {
+        const ret={UUID:'string',OverflowRegion:'Region'}[n.result.element_type.id]; assert(ret);
+        return [`function ${name(n)}(${name(only(n.params.params))}: Tree): ${ret}[] {`,...statements(n.body.elements),'}'];
+      }
+      case 'if_stmt': {
+        const pre=[], binds=[], conditions=n.conditions.map(c=>{
+          if(c._kind!=='pattern') return expr(c);
+          if(c.pattern.sub_expr) {
+            const sub=expr(c.initializer); assert.equal(c.pattern.sub_expr.fn.name,'split');
+            binds.push(...bindings(c.pattern.sub_expr,sub)); return `"axis" in ${sub}`;
+          }
+          const local=name(c.pattern.sub_pattern);
+          if(c.initializer && expr(c.initializer)!==local) pre.push(`const ${local} = ${expr(c.initializer)};`);
+          return `${local} != null`;
+        });
+        return [...(pre.length?['{',...pre]:[]),`if (${conditions.join(' && ')}) {`,...binds,...statements(n.then_stmt.elements),
+          ...(n.else_stmt?['} else {',...statements(n.else_stmt.elements)]:[]),'}',...(pre.length?['}']:[])];
+      }
       case 'call_expr': case 'sequence_expr': return `${expr(n)};`;
       default: return unsupported(n);
     }
@@ -126,7 +192,48 @@ const lines = [
   'function place(layout: Tree, rect: Rect, insertionAxis: Axis) {', ...body(member(geometry,'place')), '}',
   ...body(only(geometry.filter(n=>n._kind==='constructor_decl'))), 'return {size, panes, dividers};', '}',
 ];
-let indent=0;
-const text=lines.map(line=>{if(line.startsWith('}')) indent--; const out='  '.repeat(indent)+line; if(line.endsWith('{')) indent++; return out;}).join('\n')+'\n';
-if(process.argv.includes('--check')) assert.equal(fs.readFileSync(output,'utf8'),text,'Stale pane-layout.ts; run npm run layout:generate');
-else fs.writeFileSync(output,text);
+function emit(path, lines) {
+  let indent=0;
+  const text=lines.map(line=>{if(line.startsWith('}')) indent--; const out='  '.repeat(indent)+line; if(line.endsWith('{')) indent++; return out;}).join('\n')+'\n';
+  if(process.argv.includes('--check')) assert.equal(fs.readFileSync(path,'utf8'),text,'Stale layout output; run npm run layout:generate');
+  else fs.writeFileSync(path,text);
+}
+const edgeCases=edges.filter(n=>n._kind==='enum_element_decl').map(name);
+const preview=only(member(edges,'preview').body.elements);
+assert.equal(preview._kind,'switch_stmt');
+assert.equal(preview.subject_expr.name,'self');
+const sessionSource=fs.readFileSync(new URL('Session.swift',core));
+const inserting=only(layout.filter(n=>name(n)==='inserting' && /source:\s*Self\b/.test(sessionSource.subarray(n.range.start,n.body.range.start).toString())));
+const overflow=member(geometry,'overflowRegions');
+const ids=member(overflow.body.elements.filter(n=>n._kind==='func_decl'),'ids');
+// A row-center join wraps the whole tree; the selected branch lives in BrowserSession.
+const join=member(member(session,'BrowserSession').members,'joinTabs').body.elements;
+const whole=only(only(join.filter(n=>n._kind==='if_stmt' && n.else_stmt)).else_stmt.elements);
+assert.equal(whole.elements[0].name,'layout');
+assert.equal(whole.elements[1]._kind,'assign_expr');
+assert.equal(whole.elements[2].fn.name,'split');
+const ops=[
+  '// Generated from BrowseCore/{Session,PaneDropEdge,PaneGeometry}.swift by npm run layout:generate.',
+  'import type { Axis, Tree, Leaf } from "../workspace";',
+  'import { containsPoint, emptyRect, intersection, isDisjoint, nullRect, swiftMin, union, type Rect, type Size } from "../geometry-primitives";',
+  `export type Edge = ${edgeCases.map(s=>JSON.stringify(s)).join(' | ')};`,
+  ...['axis','isBefore'].flatMap(key=>[
+    `function ${key}(layout: Edge): ${key==='axis'?'Axis':'boolean'} {`,
+    `return ${expr(only(only(member(edges,key).accessors).body.elements))};`,'}']),
+  'export function edgeAt(point: {x:number;y:number}, size: Size): Edge | null {',...body(member(edges,'at')),'}',
+  'export function previewRect(edge: Edge, size: Size): Rect {','switch (edge) {',
+  ...preview.cases.map(c=>`case ${expr(only(c.case_label_items).pattern.sub_expr)}: return ${expr(only(c.body.elements))};`),'}','}',
+  'export function splitting(layout: Tree, target: string, newID: Leaf, axis: Axis, splitID: string): Tree {',...body(member(layout,'splitting')),'}',
+  'export function removing(layout: Tree, target: string): Tree | null {',...body(member(layout,'removing')),'}',
+  'export function replacingNode(layout: Tree, target: string, transform: (node: Tree)=>Tree): Tree | null {',...body(member(layout,'replacingNode')),'}',
+  'function ids(node: Tree): string[] {',...body(ids),'}','const paneIDs = ids;',
+  'export function inserting(layout: Tree, source: Tree, target: string, edge: Edge, splitID: string): Tree | null {',...body(inserting),'}',
+  'export function joinRoot(destination: {layout:Tree}, source: {layout:Tree}, edge: Edge, splitID: string): Tree {',`return ${expr(whole.elements[2])};`,'}',
+  'type Region = {paneIDs:string[], frame:Rect};',
+  'export function overflowPlacement(layout: Tree, panes: {id:string;frame:Rect}[], viewport: Size) {',
+  'function clippedPaneIDs(viewport: Size): string[] {',`return ${expr(only(member(geometry,'clippedPaneIDs').body.elements))};`,'}',
+  'function overflowRegions(): Region[] {',...statements(overflow.body.elements.filter(n=>n!==ids)),'}',
+  'return {clipped:clippedPaneIDs(viewport), regions:overflowRegions()};','}',
+];
+emit(output,lines);
+emit(new URL('pane-ops.ts',output),ops);

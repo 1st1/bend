@@ -124,15 +124,23 @@ test("a divider drag crosses selectable text without selecting it", async ({page
   const divider = page.getByRole("separator",{name:"Resize panes"});
   const text = page.locator(".canvas .web-pane .page-body").first();
   await expect(text).toHaveCSS("user-select","text");
+  // A previously keyboard-focused separator must not retain a blue ring after a mouse drag.
+  await page.keyboard.press("Tab");
+  await divider.focus();
+  await expect(divider).toHaveCSS("outline-style","solid");
+  await expect(page.locator(".pane-name span").first()).toHaveCSS("user-select","none");
   await divider.hover();
   const r = await divider.boundingBox(), initial = await divider.getAttribute("aria-valuenow");
   await page.mouse.down();
   await page.mouse.move(r.x+100,r.y+r.height*.7,{steps:6});
   await expect(text).toHaveCSS("user-select","none");
   await page.mouse.up();
+  await expect(divider).toHaveCSS("outline-style","none");
   await expect(divider).not.toHaveAttribute("aria-valuenow",initial);
   await expect(text).toHaveCSS("user-select","text");
   expect(await page.evaluate(()=>getSelection().toString())).toBe("");
+  await divider.press("ArrowLeft");
+  await expect(divider).toHaveCSS("outline-style","solid");
 });
 test("lifted tab keeps its grab point, opens a slot, and previews the join destination", async ({
   page,

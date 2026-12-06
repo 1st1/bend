@@ -14,17 +14,13 @@ import {
   type Workspace,
 } from "./workspace";
 
-type Edge = "left" | "right" | "top" | "bottom";
+import type { Edge } from "./generated/pane-ops";
+import { hitEdge, paintPlacement } from "./dropPlacement";
 export function floatDragPreview(el: HTMLElement) {
   if (el.showPopover) {
     el.popover = "manual";
     el.showPopover();
   }
-}
-export function paneEdge(x: number, y: number): Edge {
-  if (Math.min(x, 1 - x) <= Math.min(y, 1 - y))
-    return x <= 0.5 ? "left" : "right";
-  return y <= 0.5 ? "top" : "bottom";
 }
 function thumbnail(tree: Tree): HTMLElement {
   const node = document.createElement("div");
@@ -107,8 +103,7 @@ export function useTabTracking(
       function mark(host: HTMLElement | null, edge: Edge) {
         if (!host) { paneMarker?.remove(); return; }
         paneMarker ??= document.createElement("div");
-        paneMarker.className = `drop-zone ${edge}`;
-        if (paneMarker.parentElement !== host) host.append(paneMarker);
+        paintPlacement(paneMarker,host,edge);
       }
       const slots = () =>
         Array.from(rows!.querySelectorAll<HTMLElement>("[data-tab-slot]"));
@@ -287,12 +282,8 @@ export function useTabTracking(
           inside &&
           (replayPane ?? hit());
         if (pane && shell!.contains(pane) && live.current.s.active !== id) {
-          const r = pane.getBoundingClientRect();
-          if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) {
-            paneMarker?.remove();
-            return;
-          }
-          const edge = paneEdge((x - r.left) / r.width, (y - r.top) / r.height);
+          const edge = hitEdge(pane,x,y);
+          if (!edge) { paneMarker?.remove(); return; }
           action = {
             type: "joinTabs",
             from: id,

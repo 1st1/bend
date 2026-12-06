@@ -1,5 +1,6 @@
 import { followPointer } from "../macos/drag";
-import { floatDragPreview, paneEdge } from "./tabTracking";
+import { floatDragPreview } from "./tabTracking";
+import { hitEdge, paintPlacement } from "./dropPlacement";
 import type { Action } from "./workspace";
 
 export function trackPane(
@@ -181,19 +182,16 @@ export function trackPane(
       const pane = (
         wasBorrowed ? document.elementFromPoint(x, y) : hit
       )?.closest<HTMLElement>(".canvas .tree-leaf");
+      const edge = pane && hitEdge(pane,x,y);
       if (
-        pane &&
+        pane && edge &&
         pane.dataset.pane !== id &&
         !shell.querySelector(".pane-tools [aria-label='Restore split layout']")
       ) {
-        const r = pane.getBoundingClientRect(),
-          edge = paneEdge((x - r.left) / r.width, (y - r.top) / r.height);
         action = { type: "movePane", from: id, to: pane.dataset.pane!, edge };
         marker ??= document.createElement("div");
-        if (marker.className !== `drop-zone ${edge}`)
-          marker.className = `drop-zone ${edge}`;
-        const host = pane.querySelector(".pane");
-        if (marker.parentElement !== host) host?.append(marker);
+        const host = pane.querySelector<HTMLElement>(".pane");
+        if (host) paintPlacement(marker,host,edge);
       } else if (marker?.isConnected) marker.remove();
     }
     placement(nextJoin, nextShift);

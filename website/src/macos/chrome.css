@@ -1,6 +1,9 @@
 [data-macos-window][data-initial-focus]:focus-visible {
   outline: none;
 }
+[data-macos-window] [data-pointer-resize]:focus {
+  outline: none;
+}
 
 [data-macos-window] {
   position: relative;

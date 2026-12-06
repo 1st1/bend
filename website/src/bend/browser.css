@@ -19,23 +19,18 @@
 .bend-surface button {
   text-align: left;
 }
-.bend-surface,
-.detached-tab-card {
+:where(.bend-surface, .detached-tab-card, .workspace-menu),
+:where(.bend-surface, .detached-tab-card, .workspace-menu) * {
   -webkit-user-select: none;
   user-select: none;
 }
-.browser
-  :is(
-    .web-pane .page-body,
-    .bubble,
-    input:not([type="range"]),
-    textarea,
-    [contenteditable="true"]
-  ) {
+.browser :where(.web-pane .page-body, .bubble, [contenteditable="true"]),
+.browser :where(.web-pane .page-body, .bubble, [contenteditable="true"]) *,
+.browser :where(input:not([type="range"]), textarea) {
   -webkit-user-select: text;
   user-select: text;
 }
-.browser button {
+.browser button, .browser button * {
   -webkit-user-select: none;
   user-select: none;
 }
@@ -489,18 +484,6 @@
   border: 2px solid var(--accent);
   border-radius: 7px;
   inset: 0;
-}
-.drop-zone.left {
-  right: 50%;
-}
-.drop-zone.right {
-  left: 50%;
-}
-.drop-zone.top {
-  bottom: 50%;
-}
-.drop-zone.bottom {
-  top: 50%;
 }
 .tab-preview,
 .frost,

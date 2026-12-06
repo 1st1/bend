@@ -22,6 +22,8 @@ The lifted row retains the grab offset and neighboring rows slide into preview s
 
 Tabs, panes, favorites, dividers and window nudges share [[website/src/macos/drag.ts#followPointer|one pointer tracker]]. It coalesces moves per frame, delivers the release position before committing, and cancels on Escape or lost capture. Each gesture owns its preview and drop rules.
 
+Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] temporarily suppresses selection inside page content too; pointer resizing hides the separator’s focus ring while keyboard resizing keeps it visible.
+
 [[website/src/bend/paneTracking.ts#trackPane]] previews a pane as a centered sidebar row, inserts at row boundaries, and joins at row centers. [[website/src/bend/PaneOverflow.tsx#PaneOverflow]] groups clipped panes and exposes the same separate-tabs recovery as [[lat.md/architecture/pane-layout#Layouts that do not fit]].
 
 ## Glass rendering
@@ -41,6 +43,10 @@ Tab switches and divider resizes do not animate pane layout. [motion.spec.mjs](.
 [[website/src/bend/SplitTree.tsx#SplitTree]] measures its viewport and renders the frames from [[website/src/bend/generated/pane-layout.ts#paneGeometry]]. Automatic splits share space equally along their axis; dragging freezes the measured fractions, and Escape discards the preview.
 
 [swift-layout.mjs](../../website/scripts/swift-layout.mjs) translates selected placement and resize declarations from BrowseCore, mapping split payloads onto web tree fields. [check-pane-size.mjs](../../website/scripts/check-pane-size.mjs) compares generated geometry and edits with [compiled Swift samples](../../Tests/BrowseCoreTests/WebsiteMinimumSizeTests.swift); the web build consumes the checked-in output.
+
+Tab and pane drags use [[website/src/bend/generated/pane-ops.ts#edgeAt]] to choose a destination and [[website/src/bend/generated/pane-ops.ts#previewRect]] to paint it. [[website/src/bend/workspace.ts#reducer]] applies generated tree edits, retaining the web leaf’s navigation history and pin while supplying the new split identity.
+
+[[website/src/bend/PaneOverflow.tsx#PaneOverflow]] passes measured frames to [[website/src/bend/generated/pane-ops.ts#overflowPlacement]] for clipping and grouping. It owns the mobile single-pane exception and offscreen recovery button. [The comparison](../../website/scripts/check-layout-ops.mjs) verifies drop, overflow and edit results against compiled BrowseCore.
 
 ## Shared actions and address matching
 
