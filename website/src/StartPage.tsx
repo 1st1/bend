@@ -1,38 +1,8 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
-// Bend's native bend://start and bend://guide both mount the shortcut sheet.
-const groups = [
-  [
-    ["Open location", "⌘L"],
-    ["New tab", "⌘T"],
-    ["New window", "⌘N"],
-    ["Close pane", "⌘W"],
-    ["Close tab", "⇧⌘W"],
-    ["Reopen closed pane or tab", "⇧⌘T"],
-  ],
-  [
-    ["Split right", "⌘D"],
-    ["Split below", "⇧⌘D"],
-    ["Zoom pane", "⇧⌘↩"],
-    ["Toggle sidebar", "⇧⌘S"],
-  ],
-  [
-    ["Back", "⌘["],
-    ["Forward", "⌘]"],
-    ["Reload page", "⌘R"],
-    ["Find in page", "⌘F"],
-    ["Find next", "⌘G"],
-    ["Find previous", "⇧⌘G"],
-    ["Zoom in", "⌘+"],
-    ["Zoom out", "⌘−"],
-    ["Actual size", "⌘0"],
-  ],
-  [
-    ["Show history", "⌘Y"],
-    ["Settings", "⌘,"],
-  ],
-];
+import groups from "./generated/shortcuts.json";
+
 export function StartPage() {
   const [more, setMore] = useState(false);
   const groupList = (group: string[][], i: number) => (

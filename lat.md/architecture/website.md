@@ -30,6 +30,8 @@ Tab switches and divider resizes do not animate pane layout. [[website/tests/mot
 
 Workspace captures require the native app to be frontmost and the window or its popup to be key before and after sampling. [[website/scripts/native-references.py]] stages the run separately so an interrupted capture cannot replace the reference set.
 
-[parity.spec.mjs](../../website/tests/parity.spec.mjs) compares isolated instances of the production web widgets with the native PNGs at double resolution. It checks dimensions, RGB error and foreground coverage; nested pane frames are compared exactly. [[.github/workflows/website-swift-compat.yml]] runs the expensive comparisons only on explicit dispatch.
+[parity.spec.mjs](../../website/tests/parity.spec.mjs) compares production widgets with the native PNGs at double resolution. Both isolated widgets and full windows require identical RGBA pixels; nested pane frames are compared exactly. [[.github/workflows/website-swift-compat.yml]] runs the expensive comparisons only on explicit dispatch.
+
+The native start page owns shortcut labels and key combinations. [[website/scripts/chrome-metrics.py]] exports them with the chrome dimensions so the web build can use both without requiring Swift.
 
 [[website/swift-compat/timeline.json]] drives native and browser captures at matching pointer coordinates and hold times, including lifted rows, pane-edge joins, and a crowded sidebar at three scroll offsets. [[website/swift-compat/pixels.mjs]] compares RGBA pixels and attaches native, browser and difference images to the opt-in report. The ordinary browser suite does not load these references.

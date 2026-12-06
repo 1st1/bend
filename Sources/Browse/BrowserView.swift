@@ -1042,12 +1042,12 @@ private struct WebSurface: NSViewRepresentable {
 }
 
 // @lat: [[lat.md/architecture/windows#Application shell]]
-private struct StartPage: View {
+struct StartPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var showsMore = false
     @ViewState private var moreButtonHovered = false
 
-    private static let shortcutGroups: [[(String, String)]] = [
+    static let shortcutGroups: [[(String, String)]] = [
         [
             ("Open location", "⌘L"),
             ("New tab", "⌘T"),

@@ -1,3 +1,4 @@
+import { frameWorkspace } from "../swift-compat/stage.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
@@ -12,10 +13,7 @@ test("foreground gesture timeline and crowded sidebar", async ({
   test.setTimeout(120000);
   await page.goto("/");
   await page.bringToFront();
-  await page.addStyleTag({
-    content:
-      ".stage{position:fixed;inset:0 auto auto 0;width:1000px;height:620px;padding:0;border-radius:0;background:rgb(82,92,99);z-index:100}.stage-grain{display:none}.browser{width:1000px;height:620px}",
-  });
+  const snap = await frameWorkspace(page);
   const win = page.locator(".browser"),
     tabs = page.locator(".tablist");
   await win.focus();
@@ -83,7 +81,7 @@ test("foreground gesture timeline and crowded sidebar", async ({
           : ["15 more tabs"],
       );
     }
-    const actual = await win.screenshot();
+    const actual = await snap();
     if (process.env.BEND_REPLAY_ONLY === "1") {
       await info.attach(step.frame, { body: actual, contentType: "image/png" });
       continue;

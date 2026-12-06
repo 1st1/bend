@@ -1,3 +1,4 @@
+import { frameWorkspace } from "../swift-compat/stage.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { PNG } from "pngjs";
@@ -28,10 +29,7 @@ test("scrolled diagonal rule under the pane title bevel", async ({
 }, info) => {
   await page.goto("/");
   await page.bringToFront();
-  await page.addStyleTag({
-    content:
-      ".stage{position:fixed;inset:0 auto auto 0;width:1000px;height:620px;padding:0;z-index:100;background:rgb(82,92,99)}.stage-grain{display:none}.browser{width:1000px;height:620px}",
-  });
+  const snap = await frameWorkspace(page);
   const win = page.locator(".browser");
   await page.locator(".tab-select").filter({ hasText: "Reading list" }).click();
   const frame = await (
@@ -41,9 +39,6 @@ test("scrolled diagonal rule under the pane title bevel", async ({
   await frame.evaluate(() => scrollTo(0, 160));
   await win.focus();
   await page.mouse.move(0, 0);
-  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-  const snap = () =>
-    page.screenshot({ clip: { x: 0, y: 0, width: 1000, height: 620 } });
   const native = fs.readFileSync(
       new URL("./native/window-reading-probe.png", import.meta.url),
     ),
