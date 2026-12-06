@@ -34,8 +34,10 @@ import {
   type Chapter,
   type Action,
   type Axis,
+  type Tree,
 } from "./workspace";
-import { Palette, Pane, Sidebar, SplitTree, type Item } from "./Chrome";
+import { Palette, Pane, Sidebar, type Item } from "./Chrome";
+import {SplitTree} from "./SplitTree";
 import { PageContent } from "./Pages";
 import { Player, useFilm } from "./Player";
 import { PaneMotion, SlidingPanel } from "./Motion";
@@ -390,7 +392,7 @@ export default function Bend({
       lastMessage.current.scrollTop = lastMessage.current.scrollHeight;
   }, [t.messages, t.chat]);
   const resize = useCallback(
-    (id: string, ratio: number) => dispatch({ type: "resize", id, ratio }),
+    (base: Tree, next: Tree) => dispatch({ type: "resize", base, next }),
     [],
   );
   const sidebarVisible = small ? drawer : s.sidebar;

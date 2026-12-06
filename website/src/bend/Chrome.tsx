@@ -1,6 +1,6 @@
-import { useDrag, useResizeDrag } from "../macos/drag";
+import { useDrag } from "../macos/drag";
 import { revealRow } from "../macos/scrollList";
-import { gap, minimumSize } from "./generated/pane-size";
+import { SplitTree } from "./SplitTree";
 import {
   useEffect,
   useLayoutEffect,
@@ -42,7 +42,6 @@ import {
   paneTitle,
   urlOf,
   type Leaf,
-  type Tree,
   type Tab,
   type Workspace,
   type Action,
@@ -507,87 +506,6 @@ export function Palette({
           </footer>
         )}
       </section>
-    </div>
-  );
-}
-export function SplitTree({
-  tree,
-  render,
-  resize,
-}: {
-  tree: Tree;
-  render: (p: Leaf) => ReactNode;
-  resize: (id: string, r: number) => void;
-}) {
-  const drag = useResizeDrag();
-  if (!("axis" in tree))
-    return (
-      <div className="tree-leaf" data-pane={tree.id}>
-        {render(tree)}
-      </div>
-    );
-  const horizontal = tree.axis === "horizontal";
-  const dimension = horizontal ? "width" : "height";
-  const first = minimumSize(tree.a)[dimension], second = minimumSize(tree.b)[dimension];
-  const minimum = minimumSize(tree);
-  const columns = `clamp(${first}px, calc(${100 * tree.ratio}% - ${gap * tree.ratio}px), calc(100% - ${second + gap}px)) ${gap}px minmax(${second}px,1fr)`;
-  return (
-    <div
-      className={"split " + tree.axis}
-      style={{
-        [horizontal ? "gridTemplateColumns" : "gridTemplateRows"]: columns,
-        minWidth: minimum.width,
-        minHeight: minimum.height,
-      }}
-    >
-      <SplitTree tree={tree.a} render={render} resize={resize} />
-      <div
-        className="divider"
-        role="separator"
-        tabIndex={0}
-        aria-label="Resize panes"
-        aria-valuenow={Math.round(tree.ratio * 100)}
-        aria-orientation={horizontal ? "vertical" : "horizontal"}
-        onPointerDown={(e) => {
-          const r = e.currentTarget.parentElement!.getBoundingClientRect();
-          drag(e, {
-            onMove: ({ x, y }) =>
-              resize(
-                tree.id,
-                Math.max(
-                  0.05,
-                  Math.min(
-                    0.95,
-                    ((horizontal ? x - r.left : y - r.top) - gap / 2) /
-                      ((horizontal ? r.width : r.height) - gap),
-                  ),
-                ),
-              ),
-            onEnd: (_, canceled) => {
-              if (canceled) resize(tree.id, tree.ratio);
-            },
-          });
-        }}
-        onKeyDown={(e) => {
-          if (
-            ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(e.key)
-          ) {
-            e.preventDefault();
-            resize(
-              tree.id,
-              Math.max(
-                0.05,
-                Math.min(
-                  0.95,
-                  tree.ratio +
-                    (["ArrowLeft", "ArrowUp"].includes(e.key) ? -0.05 : 0.05),
-                ),
-              ),
-            );
-          }
-        }}
-      />
-      <SplitTree tree={tree.b} render={render} resize={resize} />
     </div>
   );
 }

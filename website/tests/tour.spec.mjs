@@ -1,5 +1,35 @@
 import { splitRight } from "./workspace-controls.mjs";
 import { test, expect } from "@playwright/test";
+test("three automatic panes share usable width; cancel restores the divider preview", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/");
+  // Make spare space explicit so minimum-width clamping can't mask a 1:2 split.
+  await page.setViewportSize({width:2000,height:1000});
+  await page.locator(".window-seat").evaluate(el => el.style.maxWidth = "none");
+  await splitRight(page);
+  await page.keyboard.press("Escape");
+  await splitRight(page);
+  await page.keyboard.press("Escape");
+  const panes = page.locator(".canvas .tree-leaf");
+  await expect(panes).toHaveCount(3);
+  const widths = () => panes.evaluateAll(els => els.map(el => el.getBoundingClientRect().width));
+  const before = await widths();
+  expect(Math.min(...before)).toBeGreaterThan(350);
+  expect(Math.max(...before)-Math.min(...before)).toBeLessThan(0.05);
+  const divider = page.locator(".canvas .divider").last();
+  const r = await divider.boundingBox(), x = r.x+r.width/2, y = r.y+r.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x+40,y,{steps:4});
+  await expect.poll(widths).not.toEqual(before);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect.poll(widths).toEqual(before);
+  await divider.press("ArrowRight");
+  await expect.poll(widths).not.toEqual(before);
+  const after = await widths();
+  expect(after.filter((w,i) => Math.abs(w-before[i]) < .05)).toHaveLength(1);
+});
 test("showcases leave even an offscreen window in place throughout playback", async ({page}) => {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");

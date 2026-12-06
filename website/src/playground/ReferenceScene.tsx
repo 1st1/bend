@@ -1,7 +1,8 @@
+import {SplitTree} from "../bend/SplitTree";
 import "../bend/app.css";
 import "./reference.css";
 import { PanelsLeftRight } from "lucide-react";
-import { Favorites, ResultRow, SplitTree, TabRow } from "../bend/Chrome";
+import { Favorites, ResultRow, TabRow } from "../bend/Chrome";
 import { leaf, makeTab, type Tree } from "../bend/workspace";
 // Isolated real components, just as the AppKit exporter isolates native views.
 export function ReferenceScene() {

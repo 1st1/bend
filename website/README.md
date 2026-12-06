@@ -14,9 +14,9 @@ The tiling demo cursor starts at the toolbar control and follows a gently curved
 
 Shared sidebar and pane dimensions come from native `Chrome` values. On macOS, run `npm run chrome:generate` after changing those values. Commit `src/bend/generated/chrome.css`; `npm run chrome:check` checks it for drift without taking screenshots. Building or serving the website uses the checked-in CSS and does not require Swift.
 
-For pane minimum sizes, the source of truth is `PaneGeometry.minimumSize` and `PaneGeometry.gap` in [PaneGeometry.swift](../Sources/BrowseCore/PaneGeometry.swift). Run `npm run layout:generate` on macOS and commit `src/bend/generated/pane-size.ts`. The generator reads `swiftc`’s JSON parse tree and maps `PaneLayout` case bindings onto the web tree; it requires no annotations or extra compiler packages. It handles this rule’s switch, local bindings, arithmetic, size constructors, and recursive calls. Unsupported syntax or a changed compiler dump format should be addressed in the generator, not by rewriting native code for JavaScript.
+Pane and divider placement, automatic split sizing, and resize fractions come from [PaneGeometry.swift](../Sources/BrowseCore/PaneGeometry.swift) and [Session.swift](../Sources/BrowseCore/Session.swift). Run `npm run layout:generate` on macOS and commit `src/bend/generated/pane-layout.ts`. The generator reads selected declarations from `swiftc`’s JSON parse tree; it needs no Swift annotations or extra compiler packages. Handle unsupported syntax or compiler format changes in the generator rather than tailoring native code to it.
 
-`npm run layout:check` checks the generated file for drift, then compares its results to compiled `BrowseCore` for all 51 tree shapes and axis assignments with one through four panes. It does not launch the app. Fraction allocation, overflow recovery, and DOM measurement are **not** translated by this pilot.
+`npm run layout:check` checks for drift and compares frames, bounds, and resized trees against compiled `BrowseCore` for one through four panes in constrained and spacious viewports. React measures the viewport, renders the frames, and handles input and overflow recovery.
 
 ## Where to make a change
 

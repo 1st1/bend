@@ -148,7 +148,7 @@ export class PaneMotion extends Component<LayoutProps> {
           opts,
         );
       } else {
-        const vertical = el.parentElement?.classList.contains("vertical");
+        const vertical = el.dataset.insertionAxis === "vertical";
         el.animate(
           [
             {

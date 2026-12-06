@@ -8,7 +8,7 @@ export type Leaf = {
 };
 export type Tree =
   | Leaf
-  | { id: string; axis: Axis; ratio: number; a: Tree; b: Tree };
+  | { id: string; axis: Axis; ratio: number; isAutomatic?: boolean; a: Tree; b: Tree };
 export type Tab = {
   id: string;
   tree: Tree;
@@ -171,7 +171,7 @@ export type Action =
   | { type: "duplicate"; id: string }
   | { type: "separate"; ids: string[] }
   | { type: "split"; axis: Axis; url: string }
-  | { type: "resize"; id: string; ratio: number }
+  | { type: "resize"; base: Tree; next: Tree }
   | { type: "width"; side: "chat" | "sidebar"; width: number }
   | {
       type:
@@ -402,12 +402,7 @@ export function reducer(s: Workspace, a: Action): Workspace {
       return first ? select(next, first) : s;
     }
     case "resize":
-      return edit({
-        ...t,
-        tree: replace(t.tree, a.id, (x) =>
-          "axis" in x ? { ...x, ratio: a.ratio } : x,
-        ),
-      });
+      return a.base === t.tree ? edit({ ...t, tree: a.next }) : s;
     case "width":
       return a.side === "chat"
         ? { ...s, chatWidth: Math.max(200, Math.min(600, a.width)) }
