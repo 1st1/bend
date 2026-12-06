@@ -1,6 +1,11 @@
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
 export type Axis = "horizontal" | "vertical";
-export type Leaf = { id: string; history: string[]; cursor: number };
+export type Leaf = {
+  id: string;
+  history: string[];
+  cursor: number;
+  pinned?: boolean;
+};
 export type Tree =
   | Leaf
   | { id: string; axis: Axis; ratio: number; a: Tree; b: Tree };
@@ -10,7 +15,6 @@ export type Tab = {
   focus: string;
   chat: boolean;
   messages: { role: "user" | "assistant"; text: string; url?: string }[];
-  pinned: boolean;
 };
 export type Workspace = {
   tabs: Tab[];
@@ -64,6 +68,12 @@ export const leaf = (id: string, url: string): Leaf => ({
 });
 export const leaves = (t: Tree): Leaf[] =>
   "axis" in t ? [...leaves(t.a), ...leaves(t.b)] : [t];
+export const tabPinned = (t: Tab) => leaves(t.tree).some((p) => p.pinned);
+function pinTree(tree: Tree, pinned: boolean): Tree {
+  return "axis" in tree
+    ? { ...tree, a: pinTree(tree.a, pinned), b: pinTree(tree.b, pinned) }
+    : { ...tree, pinned };
+}
 export const urlOf = (p: Leaf) => p.history[p.cursor];
 export const focused = (t: Tab) =>
   leaves(t.tree).find((p) => p.id === t.focus)!;
@@ -107,7 +117,7 @@ function remove(t: Tree, id: string): Tree | null {
   return !a ? b : !b ? a : { ...t, a, b };
 }
 export function makeTab(id: string, p: Leaf): Tab {
-  return { id, tree: p, focus: p.id, chat: false, messages: [], pinned: false };
+  return { id, tree: p, focus: p.id, chat: false, messages: [] };
 }
 export function initial(chapter: Chapter = "workspace"): Workspace {
   const tabs = [
@@ -152,7 +162,10 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
 }
 export type Action =
   | { type: "reset"; chapter: Chapter }
-  | { type: "select" | "closeTab" | "focus" | "closePane" | "pin"; id: string }
+  | {
+      type: "select" | "closeTab" | "focus" | "closePane" | "pin" | "pinPane";
+      id: string;
+    }
   | { type: "new" | "navigate" | "openFavorite" | "clearSite"; url: string }
   | { type: "favorite"; url: string; pane?: string; add?: boolean }
   | { type: "duplicate"; id: string }
@@ -238,7 +251,6 @@ export function reducer(s: Workspace, a: Action): Workspace {
         focus: prefix + source.focus,
         chat: false,
         messages: [],
-        pinned: false,
       };
       return select(
         {
@@ -265,11 +277,18 @@ export function reducer(s: Workspace, a: Action): Workspace {
     }
     case "pin": {
       const v = s.tabs.find((t) => t.id === a.id);
-      return v ? edit({ ...v, pinned: !v.pinned }) : s;
+      return v ? edit({ ...v, tree: pinTree(v.tree, !tabPinned(v)) }) : s;
     }
+    case "pinPane":
+      return edit({
+        ...t,
+        tree: replace(t.tree, a.id, (node) =>
+          "axis" in node ? node : { ...node, pinned: !node.pinned },
+        ),
+      });
     case "closeTab": {
       const doomed = s.tabs.find((t) => t.id === a.id);
-      if (!doomed || doomed.pinned) return s;
+      if (!doomed || tabPinned(doomed)) return s;
       const tabs = s.tabs.filter((x) => x !== doomed),
         mru = s.mru.filter((id) => id !== doomed.id);
       const next = { ...s, tabs, mru };
@@ -329,7 +348,7 @@ export function reducer(s: Workspace, a: Action): Workspace {
       };
     }
     case "closePane": {
-      if (t.pinned) return s;
+      if (leaves(t.tree).find((p) => p.id === a.id)?.pinned) return s;
       const tree = remove(t.tree, a.id);
       return tree
         ? edit({

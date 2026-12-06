@@ -18,6 +18,7 @@ test("workspace uses CSS blur without a WebGL context and can switch to opaque",
   await expect(
     page.frameLocator(".sample-webview").getByRole("heading"),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Experiments" }).click();
   await page.getByRole("button", { name: "Opaque chrome" }).click();
   await expect(win).toHaveCSS("backdrop-filter", "none");
   expect(await page.evaluate(() => window.webGLRequests)).toBe(0);

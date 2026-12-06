@@ -1,3 +1,4 @@
+import { splitRight } from "./workspace-controls.mjs";
 import { frameWorkspace } from "../swift-compat/stage.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
@@ -32,16 +33,12 @@ for (const scene of scenes)
       page.locator(".tab-select").filter({ hasText: title }).click();
     if (scene === "split") {
       await win.focus();
-      await page.keyboard.press("Meta+d");
+      await splitRight(page);
     }
-    if (scene === "chat")
-      await page
-        .locator(".demo-access")
-        .getByRole("button", { name: "Chat", exact: true })
-        .click();
+    if (scene === "chat") await page.getByRole("tab", {name:"AI",exact:true}).click();
     if (scene === "address") {
       await win.focus();
-      await page.keyboard.press("Meta+l");
+      await page.getByRole("button",{name:"Address",exact:true}).click();
       await page.getByLabel("Address or search").fill("What's new");
     }
     if (scene === "commands") {
@@ -59,15 +56,17 @@ for (const scene of scenes)
       ).toBeVisible();
       if (scene === "recent") {
         await select("New tab");
-        await page.keyboard.down("Control");
-        await page.keyboard.press("Tab");
+        await page.getByRole("button",{name:"Recent tabs",exact:true}).click();
+        await page.keyboard.press("ArrowDown");
         await expect(
           page.getByRole("dialog", { name: "Recent tabs" }),
         ).toBeVisible();
       }
     }
-    if (scene === "opaque")
+    if (scene === "opaque") {
+      await page.getByRole("button", { name: "Experiments" }).click();
       await page.getByRole("button", { name: "Opaque chrome" }).click();
+    }
     if (scene === "player") {
       await select("Screening room");
       await page.getByLabel("Play film").click();

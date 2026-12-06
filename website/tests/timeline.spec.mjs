@@ -94,8 +94,8 @@ test("foreground gesture timeline and crowded sidebar", async ({
       const count = await tabs.locator("[data-tab-slot]").count();
       for (let i = 0; i < step.count; i++) {
         await win.focus();
-        await page.keyboard.press("Meta+t");
-        await page.keyboard.press("Escape");
+        await tabs.locator(".tab-select").last().click({button:"right"});
+        await page.getByRole("menuitem",{name:"New tab",exact:true}).click();
       }
       await expect(tabs.locator("[data-tab-slot]")).toHaveCount(
         count + step.count,

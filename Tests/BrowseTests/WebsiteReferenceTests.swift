@@ -176,7 +176,7 @@ import BrowseCore
         let steps=try JSONDecoder().decode([Step].self,from:Data(contentsOf:root.appendingPathComponent("website/swift-compat/timeline.json")))
         store.select(reading.id)
         let publication=store.controller(for:reading.pages[0]).webView
-        let edition=try String(contentsOf:root.appendingPathComponent("website/src/reading-list.html"),encoding:.utf8)
+        let edition=try String(contentsOf:root.appendingPathComponent("website/src/bend/reading-list.html"),encoding:.utf8)
         publication.loadHTMLString(edition,baseURL:URL(string:"https://field.example/library"))
         for _ in 0..<100 where publication.title != "Reading list" {try await settle(40)}
         try #require(publication.title=="Reading list")
@@ -256,7 +256,7 @@ import BrowseCore
     context.addressPanel.dismiss(restoreFocus: true)
     let page = store.controller(for: reading.pages[0])
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let edition = try String(contentsOf: root.appendingPathComponent("website/src/reading-list.html"), encoding: .utf8)
+    let edition = try String(contentsOf: root.appendingPathComponent("website/src/bend/reading-list.html"), encoding: .utf8)
     store.select(reading.id)
     page.webView.loadHTMLString(edition, baseURL: URL(string: "https://field.example/library"))
     for _ in 0..<100 where page.webView.title != "Reading list" { try await Task.sleep(for: .milliseconds(40)) }

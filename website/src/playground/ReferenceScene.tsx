@@ -1,6 +1,8 @@
+import "../bend/app.css";
+import "./reference.css";
 import { PanelsLeftRight } from "lucide-react";
-import { Favorites, ResultRow, SplitTree, TabRow } from "./Chrome";
-import { leaf, makeTab, type Tree } from "./workspace";
+import { Favorites, ResultRow, SplitTree, TabRow } from "../bend/Chrome";
+import { leaf, makeTab, type Tree } from "../bend/workspace";
 // Isolated real components, just as the AppKit exporter isolates native views.
 export function ReferenceScene() {
   const tree: Tree = {
@@ -17,7 +19,7 @@ export function ReferenceScene() {
     },
   };
   return (
-    <div className="reference-scene">
+    <div className="reference-scene bend-surface">
       <div data-ref="sidebar-row">
         <TabRow
           tab={makeTab("field", leaf("p", "https://field.example/notes"))}

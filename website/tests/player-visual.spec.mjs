@@ -71,6 +71,7 @@ test("inline video fits the card with native overlay sizes", async ({
   page,
 }, info) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Experiments" }).click();
   await page.getByRole("button", { name: /04 Mini-player/ }).click();
   const card = page.getByRole("region", { name: "Now playing" });
   await card.hover();
@@ -93,4 +94,42 @@ test("inline video fits the card with native overlay sizes", async ({
     body: await card.screenshot(),
     contentType: "image/png",
   });
+  const video = card.locator("video");
+  await video.evaluate(async (v) => {
+    await v.play();
+    v.pause();
+    v.currentTime = v.duration / 2;
+  });
+  const slider = card.getByRole("slider", { name: "Playback position" });
+  await expect.poll(() => slider.inputValue().then(Number)).toBeGreaterThan(2);
+  const track = PNG.sync.read(await slider.screenshot());
+  const x = Math.floor(track.width / 4),
+    y = Math.floor(track.height / 2);
+  const rgb = (x, y) =>
+    Array.from(
+      track.data.subarray(
+        4 * (y * track.width + x),
+        4 * (y * track.width + x) + 3,
+      ),
+    );
+  const fill = rgb(x, y);
+  expect(Math.min(...fill), "light progress fill").toBeGreaterThan(195);
+  expect(
+    Math.max(...fill) - Math.min(...fill),
+    "neutral, not accent blue",
+  ).toBeLessThan(20);
+  expect(
+    Math.max(...rgb(x, y - 6)),
+    "track stays four points tall at 2×",
+  ).toBeLessThan(Math.min(...fill) - 30);
+  await card.getByRole("button", { name: "Video options" }).click();
+  const menu = page.getByRole("menu", { name: "Video options" });
+  await expect(menu.getByRole("menuitem")).toHaveCount(2);
+  await expect(menu.locator("svg")).toHaveCount(0);
+  await info.attach("video-options", {
+    body: await menu.screenshot(),
+    contentType: "image/png",
+  });
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
 });

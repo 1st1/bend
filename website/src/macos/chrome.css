@@ -1,0 +1,219 @@
+[data-macos-window][data-initial-focus]:focus-visible {
+  outline: none;
+}
+
+[data-macos-window] {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  --accent: var(--accent-dark);
+  accent-color: var(--accent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.workspace-menu {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.chrome-button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 26px;
+  border-radius: 7px;
+  padding: 4px;
+}
+.chrome-button svg {
+  width: 15px;
+  height: 15px;
+}
+.chrome-button:hover {
+  background: #ffffff12;
+}
+.lights {
+  display: flex;
+}
+.lights i {
+  border-radius: 50%;
+  background: #ff5f57;
+}
+.lights i:nth-child(2) {
+  background: #febc2e;
+}
+.lights i:nth-child(3) {
+  background: #28c840;
+}
+.workspace-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 222px;
+  max-width: 95vw;
+  max-height: 95vh;
+  overflow: auto;
+  padding: 5px;
+  outline: 0 !important;
+  border-radius: 12px;
+  color: #ffffffe0;
+  box-shadow:
+    inset 0 0 0 0.5px #ffffff40,
+    inset 0 1px 6px #ffffff08,
+    0 0 0 0.5px #0006,
+    0 6px 24px #0005;
+  font:
+    13px/18px -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+}
+.menu-material {
+  position: fixed;
+  z-index: 1000;
+  border-radius: 12px;
+  pointer-events: none;
+  background: rgb(83 83 83 / 65%);
+  mix-blend-mode: luminosity;
+  backdrop-filter: blur(13px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .menu-material {
+    background: #474749;
+    mix-blend-mode: normal;
+    backdrop-filter: none;
+  }
+}
+.workspace-menu button,
+.workspace-menu strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  padding: 3px 11px;
+  text-align: left;
+  border-radius: 6px;
+  cursor: default;
+}
+.workspace-menu strong,
+.workspace-menu kbd {
+  color: #ffffff96;
+  font: inherit;
+}
+.workspace-menu kbd {
+  letter-spacing: 2px;
+  background: none;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.workspace-menu hr {
+  margin: 5px 11px;
+  border: 0;
+  border-top: 1px solid #ffffff26;
+}
+.workspace-menu.submenu {
+  min-width: 108px;
+}
+.workspace-menu.submenu button {
+  position: relative;
+  padding-left: 22px;
+}
+.workspace-menu [aria-checked="true"]::before {
+  content: "✓";
+  position: absolute;
+  left: 5px;
+}
+.workspace-menu button:is(:focus, [data-expanded]):enabled {
+  outline: none;
+  background: #1265c7;
+  color: white;
+}
+.workspace-menu button:focus kbd {
+  color: inherit;
+}
+[data-macos-window] {
+  border-radius: var(--curve-extent);
+  corner-shape: superellipse(1.12);
+}
+.lights {
+  padding-left: 9px;
+  gap: 9px;
+}
+.lights i {
+  width: 14px;
+  height: 14px;
+}
+[data-macos-window] {
+  background:
+    linear-gradient(118deg, #ffffff02, transparent 30%, #00000003),
+    rgba(49, 50, 52, 0.79);
+}
+[data-macos-window][data-key="false"] .lights i {
+  background: linear-gradient(#ffffff24, #ffffff31);
+  box-shadow:
+    inset 0 0.8px #ffffff45,
+    inset 0 -0.65px #ffffff30;
+}
+.window-seat {
+  position: relative;
+  --curve-extent: 21px;
+  --curve-handle: 15px;
+  border-radius: var(--curve-extent);
+  box-shadow:
+    0 12px 30px #130e0b59,
+    0 2px 7px #100c0a44;
+}
+.window-frame {
+  position: absolute;
+  overflow: visible;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  pointer-events: none;
+  z-index: 12;
+}
+[data-macos-window].opaque + .window-frame {
+  opacity: 0.2;
+}
+[data-macos-window][data-key="true"] .lights i {
+  box-shadow:
+    inset 0 -0.8px 1px #ffffff68,
+    inset 0 1px 2px #70200034;
+}
+.pane-scroll-rail {
+  overscroll-behavior: contain;
+  position: absolute;
+  inset: var(--scroll-rail-inset, 0px) 0 0 auto;
+  width: 12px;
+  overflow: hidden scroll;
+  z-index: 1;
+}
+.pane-scroll-rail::-webkit-scrollbar {
+  width: 12px;
+}
+.pane-scroll-rail::-webkit-scrollbar-thumb {
+  background: #8889;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 10px;
+}
+
+.resize-strip {
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.resize-strip {
+  flex: 0 0 8px;
+  margin-inline: -4px;
+  position: relative;
+  z-index: 5;
+}
+
+[data-macos-window][data-resizing] * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+[data-macos-window][data-resizing] iframe {
+  pointer-events: none;
+}

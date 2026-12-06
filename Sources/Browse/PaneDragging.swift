@@ -511,6 +511,12 @@ struct PaneSidebarTarget: NSViewRepresentable {
     var destination: PaneSidebarDestination = .workspace(UUID())
     private let preview = CAShapeLayer()
     private var previewRect: NSRect = .zero
+    static func joinOutline(in bounds: NSRect) -> CGPath {
+        // Center the one-point stroke inside the row's existing capsule.
+        let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let radius = max(0, min(Chrome.sidebarItemCornerRadius - 0.5, rect.height / 2))
+        return CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -527,13 +533,12 @@ struct PaneSidebarTarget: NSViewRepresentable {
         // a standalone tab over workspace space.
         let outline: Bool
         if case .tab = destination { outline = visible } else { outline = false }
-        let rect = bounds.insetBy(dx: 1, dy: 1)
         if !outline, preview.isHidden { return }
-        if outline, !preview.isHidden, rect == previewRect { return }
-        previewRect = rect
+        if outline, !preview.isHidden, bounds == previewRect { return }
+        previewRect = bounds
         CATransaction.begin(); CATransaction.setDisableActions(true)
         preview.isHidden = !outline
-        if outline { preview.path = CGPath(roundedRect: rect, cornerWidth: 12, cornerHeight: 12, transform: nil) }
+        if outline { preview.path = Self.joinOutline(in: bounds) }
         CATransaction.commit()
     }
 }

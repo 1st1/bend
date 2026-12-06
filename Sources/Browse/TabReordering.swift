@@ -342,8 +342,7 @@ final class TabDragSurface: NSView {
             badge.isHidden = window !== sourceWindow
             badge.stringValue = "Join tabs"
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            marker.path = CGPath(roundedRect: row.1.insetBy(dx: 1, dy: 1),
-                                 cornerWidth: 12, cornerHeight: 12, transform: nil)
+            marker.path = PaneSidebarTargetView.joinOutline(in: row.1)
             marker.isHidden = false
             CATransaction.commit()
             return

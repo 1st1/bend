@@ -1,7 +1,10 @@
+import { revealRow } from "../macos/scrollList";
+import { followPointer } from "../macos/drag";
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
 import {
   paneTitle,
+  tabPinned,
   reorder,
   tabTitle,
   urlOf,
@@ -38,6 +41,19 @@ function thumbnail(tree: Tree): HTMLElement {
   return node;
 }
 
+export type TabGesture = {
+  move(x: number, y: number, replayPane?: HTMLElement): void;
+  end(cancel?: boolean): void;
+};
+export type TabDragSurface = {
+  rows(): HTMLElement[];
+  reveal(row: HTMLElement): void;
+  begin(row: HTMLElement, x: number, y: number): TabGesture;
+  paneTarget():
+    | { element: HTMLElement; left: number; right: number; bottom: number }
+    | undefined;
+};
+
 // Pointer capture, not HTML drag-and-drop: the system drag ghost cannot
 // change from a grabbed row into a join badge or a detached thumbnail.
 export function useTabTracking(
@@ -46,38 +62,26 @@ export function useTabTracking(
   send: (a: Action) => void,
   previewTab: (id: string) => void,
   cancelTooltip: () => void,
+  replay: RefObject<TabDragSurface | null>,
 ) {
   const live = useRef({ s, send, previewTab, cancelTooltip });
   live.current = { s, send, previewTab, cancelTooltip };
-  const suppress = useRef(false);
   useEffect(() => {
     const rows = list.current,
       shell = rows?.closest<HTMLElement>(".browser");
     if (!rows || !shell) return;
     const sidebar = rows.closest("aside")!;
     let stop: (() => void) | undefined;
-    function press(event: PointerEvent) {
-      if (
-        event.button !== 0 ||
-        !event.isPrimary ||
-        event.pointerType === "touch"
-      )
-        return;
-      const row = (event.target as Element)
-        .closest<HTMLElement>(".tab-select")
-        ?.closest<HTMLElement>("[data-tab-id]");
-      if (!row) return;
+    function begin(
+      row: HTMLElement,
+      startX: number,
+      startY: number,
+    ): TabGesture {
       stop?.();
-      suppress.current = false;
       const id = row.dataset.tabId!,
-        pointer = event.pointerId,
-        startX = event.clientX,
-        startY = event.clientY,
         box = row.getBoundingClientRect(),
         gx = startX - box.left,
         gy = startY - box.top;
-      const controller = new AbortController(),
-        opts = { signal: controller.signal, capture: true };
       let floating: HTMLElement | undefined,
         outside: HTMLElement | undefined,
         badge: HTMLElement | undefined;
@@ -107,12 +111,9 @@ export function useTabTracking(
           );
       }
       function finish() {
-        controller.abort();
         clearTimeout(timer);
         stop = undefined;
         if (!floating) return;
-        if (rows!.hasPointerCapture(pointer))
-          rows!.releasePointerCapture(pointer);
         floating.remove();
         outside?.remove();
         badge?.remove();
@@ -123,17 +124,12 @@ export function useTabTracking(
         delete shell!.dataset.dragKind;
         delete shell!.dataset.dragId;
       }
-      stop = finish;
-      function update(e: PointerEvent) {
-        if (e.pointerId !== pointer) return;
+      function move(x: number, y: number, replayPane?: HTMLElement) {
         if (!row!.isConnected) {
           finish();
           return;
         }
-        const x = e.clientX,
-          y = e.clientY;
         if (!floating) {
-          if (Math.hypot(x - startX, y - startY) < 5) return;
           const source = live.current.s.tabs.find((t) => t.id === id);
           if (!source) {
             finish();
@@ -141,12 +137,10 @@ export function useTabTracking(
           }
           live.current.cancelTooltip();
           live.current.send({ type: "select", id });
-          suppress.current = true;
-          rows!.setPointerCapture(pointer);
           floating = row!.cloneNode(true) as HTMLElement;
           floating.removeAttribute("data-tab-id");
           floating.className = "tabrow selected lifted-row";
-          floating.classList.toggle("pinned",source.pinned);
+          floating.classList.toggle("pinned", tabPinned(source));
           floating.style.width = `${box.width}px`;
           floating.inert = true;
           floating.ariaHidden = "true";
@@ -180,7 +174,11 @@ export function useTabTracking(
           x - gx - (floating.popover ? 0 : win.left),
           y - gy - (floating.popover ? 0 : win.top),
         );
-        position(badge!, x - win.left + 12, y - win.top + 12);
+        position(
+          badge!,
+          x - win.left + 12,
+          y - win.top + Math.max(32, box.height - gy + 12),
+        );
         const nearWindow =
           x >= win.left - 12 &&
           x <= win.right + 12 &&
@@ -272,10 +270,14 @@ export function useTabTracking(
         arm("");
         const pane =
           inside &&
-          document.elementFromPoint(x, y)?.closest<HTMLElement>(".tree-leaf");
+          (replayPane ??
+            document
+              .elementFromPoint(x, y)
+              ?.closest<HTMLElement>(".tree-leaf"));
         if (pane && shell!.contains(pane) && live.current.s.active !== id) {
-          const r = pane.getBoundingClientRect(),
-            edge = paneEdge((x - r.left) / r.width, (y - r.top) / r.height);
+          const r = pane.getBoundingClientRect();
+          if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) return;
+          const edge = paneEdge((x - r.left) / r.width, (y - r.top) / r.height);
           action = {
             type: "joinTabs",
             from: id,
@@ -289,43 +291,59 @@ export function useTabTracking(
           badge!.hidden = false;
         }
       }
-      window.addEventListener("pointermove", update, opts);
-      window.addEventListener(
-        "pointerup",
-        (e) => {
-          if (e.pointerId !== pointer) return;
-          if (floating) update(e);
-          finish();
+      const end = (canceled = false) => {
+        finish();
+        if (!canceled) {
           if (returned) live.current.send({ type: "select", id });
           if (action) live.current.send(action);
-        },
-        opts,
-      );
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (e.key === "Escape") {
-            finish();
-          }
-        },
-        opts,
-      );
-      window.addEventListener("pointercancel", finish, opts);
-      window.addEventListener("blur", finish, { signal: controller.signal });
+        }
+      };
+      stop = () => end(true);
+      return { move, end };
+    }
+    replay.current = {
+      rows: () =>
+        Array.from(rows.querySelectorAll<HTMLElement>("[data-tab-id]")),
+      reveal: (row) => revealRow(rows, row),
+      begin,
+      paneTarget() {
+        const element = shell.querySelector<HTMLElement>(
+          ".canvas .tree-leaf:not([data-clipped])",
+        );
+        if (!element) return;
+        const frame = shell.getBoundingClientRect(),
+          pane = element.getBoundingClientRect();
+        return {
+          element,
+          left: Math.max(sidebar.getBoundingClientRect().right, pane.left),
+          right: Math.min(frame.right, pane.right),
+          bottom: Math.min(frame.bottom, pane.bottom),
+        };
+      },
+    };
+    function press(event: PointerEvent) {
+      if (
+        event.button !== 0 ||
+        !event.isPrimary ||
+        event.pointerType === "touch"
+      )
+        return;
+      const row = (event.target as Element)
+        .closest<HTMLElement>(".tab-select")
+        ?.closest<HTMLElement>("[data-tab-id]");
+      if (!row) return;
+      const gesture = begin(row, event.clientX, event.clientY);
+      stop = followPointer(rows!, event, {
+        threshold: 5,
+        onMove: (e) => gesture.move(e.clientX, e.clientY),
+        onEnd: (_, canceled) => gesture.end(canceled),
+      });
     }
     rows.addEventListener("pointerdown", press);
-    const click = (e: MouseEvent) => {
-      if (suppress.current && e.detail) {
-        suppress.current = false;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
-    };
-    rows.addEventListener("click", click, true);
     return () => {
       stop?.();
+      replay.current = null;
       rows.removeEventListener("pointerdown", press);
-      rows.removeEventListener("click", click, true);
     };
-  }, [list]);
+  }, [list, replay]);
 }

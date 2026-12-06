@@ -1,4 +1,109 @@
+import { splitRight } from "./workspace-controls.mjs";
 import { test, expect } from "@playwright/test";
+test("showcases leave even an offscreen window in place throughout playback", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/");
+  const seat = page.locator(".window-seat");
+  const header = await page.locator(".side-head").boundingBox();
+  await page.mouse.move(header.x + 110, header.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(header.x + 146, header.y + 37);
+  await page.mouse.up();
+  const moved = await seat.boundingBox();
+  await page.getByRole("tab",{name:"Tiling browser"}).click();
+  const play = () => page.getByRole("button",{name:"Split vertically",exact:true}).click();
+  await play();
+  await expect(page.locator(".demo-pointer")).toBeVisible();
+  expect(await seat.boundingBox()).toEqual(moved);
+  await expect(page.locator(".canvas .split.horizontal .tree-leaf")).toHaveCount(2);
+  await expect(page.locator(".demo-pointer")).not.toBeVisible();
+  await seat.evaluate(el => { el.style.translate = "-2000px 1600px"; });
+  const parked = await seat.boundingBox();
+  await play();
+  await expect(page.locator('.drop-zone.right')).toBeVisible();
+  expect(await seat.boundingBox()).toEqual(parked);
+  await expect(page.locator(".canvas .split.horizontal .tree-leaf")).toHaveCount(2);
+  await expect.poll(() => seat.boundingBox()).toEqual(parked);
+  await page.getByRole("button",{name:"Show Split below shortcut"}).click();
+  await expect(page.getByLabel("Address or search")).toBeFocused();
+  await expect(page.getByLabel("Address or search")).not.toBeInViewport();
+  expect(await seat.boundingBox()).toEqual(parked);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => seat.boundingBox()).toEqual(parked);
+});
+test("keyboard showcases split, type the address and open it in the new pane", async ({page}) => {
+  await page.goto("/");
+  await page.getByRole("tab",{name:"Tiling browser"}).click();
+  for (const [label, axis, keys] of [
+    ["Split right","horizontal",["⌘","D"]],
+    ["Split below","vertical",["⇧","⌘","D"]],
+  ]) {
+    await page.getByRole("button",{name:`Show ${label} shortcut`}).click();
+    await expect(page.locator(".keycast kbd")).toHaveText(keys);
+    const input = page.getByLabel("Address or search");
+    await expect(input).toHaveValue(/^atlas/);
+    await expect(page.locator(`.canvas .split.${axis} .pane.active .pane-name`)).toHaveText("ARidge survey");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await expect(page.getByRole("checkbox",{name:"Enable shortcuts"})).toHaveCount(0);
+});
+test("a live site navigates inside its pane and retains an external fallback", async ({page}) => {
+  const url = "https://live-site.example.test:8443/";
+  await page.route(url+"**", route => route.fulfill({
+    contentType:"text/html",
+    body: route.request().url() === url ? '<a href="/next">Next page</a>' : '<h1>Second page</h1>',
+  }));
+  await page.goto("/");
+  await page.getByRole("button",{name:"Address",exact:true}).click();
+  await page.getByLabel("Address or search").fill(url.slice(8));
+  await page.keyboard.press("Enter");
+  const site = page.frameLocator(".live-site iframe");
+  const link = site.getByRole("link",{name:"Next page"});
+  // Wait for the cross-origin surface to receive pointer input, not just for
+  // its accessibility tree to be published by the renderer.
+  await expect.poll(async () => {
+    await link.hover();
+    return link.evaluate(el => el.matches(":hover"));
+  }).toBe(true);
+  await link.click();
+  await expect(site.getByRole("heading")).toHaveText("Second page");
+  await expect(page.getByRole("link",{name:/Open in new tab/})).toHaveAttribute("href",url);
+});
+
+test("tiling demos drag, highlight and drop live tabs, and AI chats about the result", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/");
+  await page.getByRole("tab",{name:"Tiling browser"}).click();
+  for (const [label,axis] of [["Split vertically","horizontal"],["Split horizontally","vertical"],["Join tabs","horizontal"]]) {
+    await page.getByRole("button",{name:label}).click();
+    await expect(page.locator(".demo-pointer")).toBeVisible();
+    await expect(page.locator('.tabrow[data-placement="join"]')).toBeVisible();
+    await expect(page.getByRole("status")).toHaveText(`${label} complete`);
+    await expect(page.locator(`.canvas .split.${axis} .tree-leaf`)).toHaveCount(2);
+  }
+  await page.getByRole("tab",{name:"AI",exact:true}).click();
+  await expect(page.getByRole("textbox",{name:"Chat message"})).toBeVisible();
+  await page.getByRole("button",{name:"Compare open panes"}).click();
+  await expect(page.locator(".bubble.assistant").last()).toContainText("Ridge survey");
+});
+
+test("a divider drag crosses selectable text without selecting it", async ({page}) => {
+  await page.goto("/");
+  await page.getByRole("button",{name:"Experiments"}).click();
+  await page.getByRole("button",{name:/02 Split panes/}).click();
+  const divider = page.getByRole("separator",{name:"Resize panes"});
+  const text = page.locator(".canvas .web-pane .page-body").first();
+  await expect(text).toHaveCSS("user-select","text");
+  await divider.hover();
+  const r = await divider.boundingBox(), initial = await divider.getAttribute("aria-valuenow");
+  await page.mouse.down();
+  await page.mouse.move(r.x+100,r.y+r.height*.7,{steps:6});
+  await expect(text).toHaveCSS("user-select","none");
+  await page.mouse.up();
+  await expect(divider).not.toHaveAttribute("aria-valuenow",initial);
+  await expect(text).toHaveCSS("user-select","text");
+  expect(await page.evaluate(()=>getSelection().toString())).toBe("");
+});
 test("lifted tab keeps its grab point, opens a slot, and previews the join destination", async ({
   page,
 }, info) => {
@@ -69,7 +174,7 @@ test("dragging a pane over itself supplies a miniature but never offers a split"
   await expect(page.locator(".pane-drag-card .pane")).toBeVisible();
   await expect(page.locator(".drop-zone")).toHaveCount(0);
   const win = await page.locator(".browser").boundingBox();
-  await page.mouse.move(win.x + win.width / 2, win.y - 30);
+  await page.mouse.move(win.x + win.width + 12, win.y + win.height / 2);
   const card = page.locator(".pane-drag-card");
   await expect(card).toBeVisible();
   expect(
@@ -101,7 +206,7 @@ test("row edges reorder in both directions; joining a split tab keeps its entire
   });
   await expect(rows).toHaveText(["New tab", "Reading list", "Screening room"]);
   await page.locator(".browser").focus();
-  await page.keyboard.press("Meta+d");
+  await splitRight(page);
   await row("field").dragTo(row("reading"), {
     targetPosition: { x: 70, y: 17 },
   });
@@ -117,10 +222,10 @@ test("collapsed sidebar shares the first pane header and peeks without resizing 
 }) => {
   await page.goto("/");
   const pane = page.locator(".pane").first();
-  await page.locator(".browser").focus();
-  await page.keyboard.press("Meta+d");
+  await page.locator(".browser").scrollIntoViewIfNeeded();
+  await splitRight(page);
   const top = (await pane.boundingBox()).y;
-  await page.keyboard.press("Meta+Shift+s");
+  await page.getByRole("button",{name:"Hide sidebar",exact:true}).click();
   await expect(
     pane.getByRole("button", { name: "Show sidebar" }),
   ).toBeVisible();
@@ -140,12 +245,16 @@ test("address lookup, command split, drag and keyboard switching", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.locator(".browser").focus();
+  await expect(page.locator(".browser")).toBeFocused();
+  await expect(page.locator(".browser")).toHaveAttribute("data-key", "true");
+  expect(await page.evaluate(() => scrollY)).toBe(0);
   await page.keyboard.press("Meta+l");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button",{name:"Address",exact:true}).click();
   await page.getByLabel("Address or search").fill("What's New");
   await page.keyboard.press("Enter");
   await expect(page.locator(".nativepage h2")).toHaveText("What’s New");
-  await page.keyboard.press("Meta+Shift+p");
+  await page.getByRole("button",{name:"Commands",exact:true}).click();
   await page.getByLabel("Filter commands").fill("Split Right");
   await page.keyboard.press("Enter");
   await expect(page.locator(".pane")).toHaveCount(2);
@@ -166,10 +275,10 @@ test("address lookup, command split, drag and keyboard switching", async ({
   await expect(page.locator(".tabrow")).toHaveCount(4);
   await expect(page.locator(".pane")).toHaveCount(1);
   await page.locator(".browser").focus();
-  await page.keyboard.down("Control");
-  await page.keyboard.press("Tab");
+  await page.getByRole("button",{name:"Recent tabs",exact:true}).click();
+  await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("dialog", { name: "Recent tabs" })).toBeVisible();
-  await page.keyboard.up("Control");
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".nativepage h2")).toHaveText("What’s New");
 });
@@ -177,6 +286,7 @@ test("chat persists per tab; local film plays in the sidebar", async ({
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "Experiments" }).click();
   await page.getByRole("button", { name: /03 Tab chat/ }).click();
   await page.getByLabel("Chat message").fill("Summarize this page");
   await page.getByLabel("Send message").click();
@@ -185,6 +295,7 @@ test("chat persists per tab; local film plays in the sidebar", async ({
   await expect(page.locator(".chat")).toHaveCount(0);
   await page.locator(".tab-select").first().click();
   await expect(page.locator(".bubble.assistant")).toHaveCount(2);
+  await page.getByRole("button", { name: "Experiments" }).click();
   await page.getByRole("button", { name: /04 Mini-player/ }).click();
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect
@@ -194,7 +305,7 @@ test("chat persists per tab; local film plays in the sidebar", async ({
     .poll(() => page.locator(".sidebar video").evaluate((v) => v.duration))
     .toBeGreaterThan(7);
   await page.getByLabel("Video options").click();
-  await page.getByRole("button", { name: "Return Video to Tab" }).click();
+  await page.getByRole("menuitem", { name: "Return Video to Tab" }).click();
   await expect(page.locator(".theater video")).toHaveCount(1);
 });
 test("small viewport has usable sidebar and pointer-accessible menus", async ({
@@ -269,8 +380,9 @@ test("pane drag opens a sidebar slot without clipping the displaced last row", a
   page,
 }) => {
   await page.goto("/");
+  await page.locator(".browser").scrollIntoViewIfNeeded();
   await page.locator(".browser").focus();
-  await page.keyboard.press("Meta+d");
+  await splitRight(page);
   const title = page.locator(".canvas .pane-name").last();
   await title.hover();
   const slots = page.locator("[data-tab-slot]"),
@@ -300,6 +412,100 @@ test("pane drag opens a sidebar slot without clipping the displaced last row", a
   await expect(slots.first()).not.toHaveAttribute("data-tab-slot", "field");
 });
 
+for (const waitForPreview of [false, true])
+  test(`pane title merges onto a tab after crossing its insertion edge (hover=${waitForPreview})`, async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.locator(".browser").focus();
+    await splitRight(page);
+    const handle = page.locator(".canvas .pane-name").last();
+    await handle.hover();
+    const source = await handle
+      .locator("xpath=ancestor::*[@data-pane][1]")
+      .getAttribute("data-pane");
+    const target = page.locator('[data-tab-slot="reading"]'),
+      row = target.locator(".tabrow"),
+      radius = await row.evaluate((el) => getComputedStyle(el).borderRadius),
+      r = await target.boundingBox(),
+      x = r.x + r.width / 2;
+    await page.mouse.down();
+    await page.mouse.move(x, r.y + 1, { steps: 6 });
+    await page.mouse.move(x, r.y + r.height / 2, { steps: 4 });
+    await expect(target.locator(".tabrow")).toHaveAttribute(
+      "data-placement",
+      "join",
+    );
+    await expect(row).toHaveCSS("border-radius", radius);
+    if (waitForPreview)
+      await expect(page.locator(".browser")).toHaveAttribute(
+        "data-tab",
+        "reading",
+      );
+    await page.mouse.up();
+    await expect(page.locator(".browser")).toHaveAttribute(
+      "data-tab",
+      "reading",
+    );
+    await expect(page.locator(".canvas .tree-leaf")).toHaveCount(2);
+    await expect(page.locator(".canvas .tree-leaf").last()).toHaveAttribute(
+      "data-pane",
+      source,
+    );
+    await expect(page.locator("[data-tab-slot]")).toHaveCount(3);
+  });
+
+test("pane drag keeps the live preview and edge marker mounted between pointer moves", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const win = page.locator(".browser");
+  await win.scrollIntoViewIfNeeded();
+  await win.focus();
+  await splitRight(page);
+  await page.locator(".canvas .pane-name").last().hover();
+  const sidebar = await page.locator(".sidebar").boundingBox(),
+    x = sidebar.x + 40,
+    y = sidebar.y + sidebar.height - 40;
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 8 });
+  const preview = page.locator(".canvas [data-borrowed]");
+  await expect(preview).toHaveCount(1);
+  await preview.evaluate((el) => {
+    window.borrowCount = 0;
+    window.borrowChanges = new MutationObserver(
+      (records) => (window.borrowCount += records.length),
+    );
+    window.borrowChanges.observe(el, {
+      attributes: true,
+      attributeFilter: ["data-borrowed"],
+    });
+  });
+  await page.mouse.move(x + 30, y - 5, { steps: 12 });
+  expect(await page.evaluate(() => window.borrowCount)).toBe(0);
+  const canvas = await page.locator(".canvas").boundingBox(),
+    cx = canvas.x + 40,
+    cy = canvas.y + canvas.height / 2;
+  await page.mouse.move(cx, cy);
+  const marker = page.locator(".canvas .drop-zone.left");
+  await expect(marker).toBeVisible();
+  await marker.evaluate((el) => {
+    window.markerRemovals = 0;
+    new MutationObserver((records) => {
+      window.markerRemovals += records.filter((r) =>
+        [...r.removedNodes].includes(el),
+      ).length;
+    }).observe(el.parentElement, { childList: true });
+  });
+  await page.mouse.move(cx + 20, cy + 4, { steps: 12 });
+  expect(await page.evaluate(() => window.markerRemovals)).toBe(0);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(
+    page.locator(".canvas [data-borrowed],.canvas .drop-zone"),
+  ).toHaveCount(0);
+});
+
 test("the lifted tab stays painted past the window edge while the pointer is inside", async ({
   page,
 }) => {
@@ -327,32 +533,45 @@ test("the lifted tab stays painted past the window edge while the pointer is ins
   await page.mouse.up();
 });
 
-test("sidebar and chat resize edges retain their blue indicator during drag", async ({
+test("sidebar and chat resize on an invisible drag handle", async ({
   page,
 }) => {
   await page.goto("/");
   await page.locator(".browser").focus();
-  await page.keyboard.press("Meta+Shift+c");
+  await page.getByRole("tab",{name:"AI",exact:true}).click();
   for (const side of ["sidebar", "chat"]) {
     const strip = page.getByRole("separator", { name: `Resize ${side}` });
     await strip.hover();
     const box = await strip.boundingBox();
+    const width = async () =>
+      (await page.locator(`.${side}-slot`).boundingBox()).width;
+    const before = await width();
     await page.mouse.down();
     await page.mouse.move(box.x + 30, box.y + 35);
-    await expect(strip).toHaveAttribute("data-resizing", "true");
+    await expect
+      .poll(width)
+      [side === "sidebar" ? "toBeGreaterThan" : "toBeLessThan"](before);
+    await expect(strip).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     expect(
-      await strip.evaluate(
-        (el) => getComputedStyle(el, "::before").backgroundColor,
-      ),
-    ).toBe("rgb(10, 132, 255)");
+      await strip.evaluate((el) => getComputedStyle(el, "::before").content),
+    ).toBe("none");
+    await page.keyboard.press("Escape");
+    await expect.poll(width).toBe(before);
+    await page.mouse.move(box.x + 60, box.y + 35);
     await page.mouse.up();
-    await expect(strip).not.toHaveAttribute("data-resizing", "true");
+    expect(await width()).toBe(before);
   }
 });
 
 test("tab and domain menus act on their own targets", async ({ page }) => {
   await page.goto("/");
   const row = page.getByRole("button", { name: "Reading list", exact: true });
+  await row.focus();
+  await row.press("Shift+F10");
+  await expect(page.getByRole("menu", { name: "Tab actions" })).toBeVisible();
+  await page.keyboard.type("dup");
+  await expect(page.getByRole("menuitem", { name: "Duplicate tab" })).toBeFocused();
+  await page.keyboard.press("Escape");
   await row.click({ button: "right" });
   // 2× AppKit capture on 27.2.1: 444 × 426 device pixels for these eight commands.
   const menu = await page
@@ -373,6 +592,9 @@ test("tab and domain menus act on their own targets", async ({ page }) => {
   await row.click();
   const site = page.getByRole("button", { name: "Website permissions" });
   await site.click();
+  await expect(
+    page.getByRole("menu", { name: "Website permissions" }).locator("strong"),
+  ).toHaveCSS("letter-spacing", "normal");
   await page.getByRole("menuitem", { name: "Camera" }).hover();
   await page.getByRole("menuitemradio", { name: "Block" }).click();
   await site.click({ button: "right" });
@@ -382,11 +604,66 @@ test("tab and domain menus act on their own targets", async ({ page }) => {
   ).toBeChecked();
 });
 
+test("pinning a tab pins every pane; each header can unpin its own pane", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator(".browser").focus();
+  await splitRight(page);
+  const row = page.locator("[data-tab-id=field]");
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Pin tab", exact: true }).click();
+  const pins = page
+    .locator(".canvas")
+    .getByRole("button", { name: "Unpin pane" });
+  await expect(pins).toHaveCount(2);
+  await expect(pins.first().locator("svg")).toHaveCSS(
+    "color",
+    "rgb(10, 132, 255)",
+  );
+  await pins.first().click();
+  await expect(pins).toHaveCount(1);
+  await expect(row.getByRole("button", { name: "Unpin tab" })).toHaveCount(1);
+  await page
+    .locator(".canvas")
+    .getByRole("button", { name: "Close pane" })
+    .click();
+  await expect(page.locator(".canvas .tree-leaf")).toHaveCount(1);
+  await expect(pins).toHaveCount(1);
+  await pins.click();
+  await expect(row.getByRole("button", { name: "Unpin tab" })).toHaveCount(0);
+});
+
+test("the workspace suppresses browser menus, including inside its publication", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const canceled = (locator) =>
+    locator.evaluate(
+      (el) =>
+        !el.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+        ),
+    );
+  for (const selector of [".stage", ".pane-head", ".demo-access button"])
+    expect(await canceled(page.locator(selector).first())).toBe(true);
+  expect(await canceled(page.locator("body"))).toBe(false);
+  await page.locator("[data-tab-id=reading] .tab-select").click();
+  const heading = page
+    .frameLocator(".sample-webview")
+    .getByRole("heading")
+    .first();
+  expect(await canceled(heading)).toBe(true);
+  await page.locator("[data-tab-id=reading]").click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Tab actions" })).toBeVisible();
+});
+
 test("chat replaces clipped panes with a reachable native recovery action", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1100, height: 900 });
   await page.goto("/");
+  await page.getByRole("button", { name: "Experiments" }).click();
   await page.getByRole("button", { name: /03 Tab chat/ }).click();
   await expect(page.locator(".pane-overflow")).toContainText(
     "1 pane doesn’t fit.",
@@ -403,7 +680,7 @@ test("address and command rows emphasize matched text, not chrome selection", as
 }) => {
   await page.goto("/");
   await page.locator(".browser").focus();
-  await page.keyboard.press("Meta+l");
+  await page.getByRole("button",{name:"Address",exact:true}).click();
   const address = page.getByLabel("Address or search");
   await address.fill("ri");
   const option = page.getByRole("option").filter({ hasText: "Ridge survey" });
@@ -412,7 +689,7 @@ test("address and command rows emphasize matched text, not chrome selection", as
   await expect(option).toHaveCSS("user-select", "none");
   await expect(address).toHaveCSS("user-select", "text");
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Meta+Shift+p");
+  await page.getByRole("button",{name:"Commands",exact:true}).click();
   await page.getByLabel("Filter commands").fill("split");
   await expect(
     page.getByRole("option").first().locator("strong mark"),

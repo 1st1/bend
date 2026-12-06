@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Camera,
+  Video,
   Music2,
   SkipBack,
   SkipForward,
@@ -9,9 +9,9 @@ import {
   RotateCcw,
   RotateCw,
   X,
-  PictureInPicture2,
 } from "lucide-react";
 import { film } from "./catalog";
+import { ContextMenu } from "../macos/ContextMenu";
 import type { Action, Workspace } from "./workspace";
 export function useFilm() {
   const [el] = useState(() => {
@@ -93,7 +93,7 @@ export function Player({
   movie: Film;
   reveal: () => void;
 }) {
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [notice, setNotice] = useState("");
   const bar = (
     <div className="timebar">
@@ -105,6 +105,21 @@ export function Player({
         max={movie.duration || 1}
         step="0.05"
         value={movie.time}
+        style={{
+          backgroundSize: `100% 4px`,
+          backgroundImage: `linear-gradient(to right,#ffffffe6 ${movie.duration ? (100 * movie.time) / movie.duration : 0}%,#ffffff1f 0)`,
+        }}
+        onKeyDown={(e) => {
+          if (
+            ["ArrowLeft", "ArrowDown", "ArrowRight", "ArrowUp"].includes(e.key)
+          ) {
+            e.preventDefault();
+            movie.seek(
+              movie.time +
+                (["ArrowLeft", "ArrowDown"].includes(e.key) ? -5 : 5),
+            );
+          }
+        }}
         onChange={(e) => movie.seek(+e.target.value)}
       />
       <span>
@@ -124,8 +139,16 @@ export function Player({
         <button className="player-title" onClick={reveal}>
           <Music2 size={14} /> Ridgeline
         </button>
-        <button aria-label="Video options" onClick={() => setMenu(!menu)}>
-          <Camera size={14} />
+        <button
+          aria-label="Video options"
+          aria-haspopup="menu"
+          aria-expanded={!!menu}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: r.left, y: r.bottom + 3 });
+          }}
+        >
+          <Video size={14} />
         </button>
         <button
           aria-label="Dismiss player"
@@ -138,30 +161,28 @@ export function Player({
         </button>
       </header>
       {menu && (
-        <div className="video-menu">
-          <button
-            onClick={() => {
-              send({ type: "inline" });
-              setMenu(false);
-            }}
-          >
-            <PictureInPicture2 size={15} />
-            {s.inline ? "Return Video to Tab" : "Move Video to Sidebar"}
-          </button>
-          <button
-            disabled={!document.pictureInPictureEnabled}
-            onClick={async () => {
-              setMenu(false);
-              try {
-                await movie.el.requestPictureInPicture();
-              } catch {
-                setNotice("Picture in Picture is unavailable here.");
-              }
-            }}
-          >
-            Pop Out Video
-          </button>
-        </div>
+        <ContextMenu
+          at={menu}
+          label="Video options"
+          onClose={() => setMenu(null)}
+          entries={[
+            {
+              label: s.inline ? "Return Video to Tab" : "Move Video to Sidebar",
+              run: () => send({ type: "inline" }),
+            },
+            {
+              label: "Pop Out Video",
+              disabled: !document.pictureInPictureEnabled,
+              run: async () => {
+                try {
+                  await movie.el.requestPictureInPicture();
+                } catch {
+                  setNotice("Picture in Picture is unavailable here.");
+                }
+              },
+            },
+          ]}
+        />
       )}
       {!s.inline && <small>Moving studies · {film.host}</small>}
       {!s.inline && bar}
@@ -170,7 +191,14 @@ export function Player({
           aria-label="Back 10 seconds"
           onClick={() => movie.seek(movie.time - 10)}
         >
-          {s.inline ? <RotateCcw /> : <SkipBack />}
+          {s.inline ? (
+            <>
+              <RotateCcw />
+              <small aria-hidden="true">10</small>
+            </>
+          ) : (
+            <SkipBack />
+          )}
         </button>
         <button
           aria-label={movie.playing ? "Pause" : "Play"}
@@ -186,7 +214,14 @@ export function Player({
           aria-label="Forward 10 seconds"
           onClick={() => movie.seek(movie.time + 10)}
         >
-          {s.inline ? <RotateCw /> : <SkipForward />}
+          {s.inline ? (
+            <>
+              <RotateCw />
+              <small aria-hidden="true">10</small>
+            </>
+          ) : (
+            <SkipForward />
+          )}
         </button>
       </div>
       {s.inline && bar}

@@ -1,5 +1,28 @@
 import { test, expect } from "@playwright/test";
 import { PNG } from "pngjs";
+test("a wheel gesture stays in the pane when the reading list reaches its boundary", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Reading list", exact: true }).click();
+  // Give escaped wheel deltas a real scrollable ancestor and a control gutter.
+  await page.addStyleTag({ content: `
+    .browser {height:400px}
+    .canvas-scroll {overflow:auto;padding-right:30px}
+    .canvas-scroll::after {content:"";display:block;height:600px}
+  ` });
+  const canvas = page.locator(".canvas-scroll");
+  const sheet = page.frameLocator(".sample-webview").locator("html");
+  await page.locator("iframe.sample-webview").hover();
+  await page.mouse.wheel(0, 160);
+  await expect.poll(() => sheet.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await sheet.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await page.mouse.wheel(0, 300);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await canvas.evaluate(el => el.scrollTop)).toBe(0);
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + box.width - 20, box.y + box.height / 2);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+});
 test("scrolling page colors pass beneath the stationary glass toolbar", async ({
   page,
 }, info) => {

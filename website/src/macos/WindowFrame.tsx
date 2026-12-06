@@ -1,8 +1,12 @@
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 
 // Use the same cubic as the window clip, including on resize. A second
 // rounded-rect border would turn away from the silhouette at the corners.
 export function WindowFrame() {
+  const id = useId(),
+    silhouette = `${id}-frame`,
+    clip = `${id}-clip`,
+    light = `${id}-light`;
   const ref = useRef<SVGSVGElement>(null);
   useLayoutEffect(() => {
     const svg = ref.current!,
@@ -36,19 +40,26 @@ export function WindowFrame() {
       focusable="false"
     >
       <defs>
-        <path id="bend-window-silhouette" />
-        <filter id="bend-soft-rim" colorInterpolationFilters="sRGB">
-          <feGaussianBlur stdDeviation=".5" />
-        </filter>
+        <path id={silhouette} />
+        <clipPath id={clip}>
+          <use href={`#${silhouette}`} />
+        </clipPath>
+        <linearGradient
+          id={light}
+          x2="0"
+          y2="16"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop stopColor="white" stopOpacity=".14" />
+          <stop offset="1" stopColor="white" stopOpacity=".045" />
+        </linearGradient>
       </defs>
       <use
-        href="#bend-window-silhouette"
-        stroke="white"
-        strokeOpacity=".13"
-        strokeWidth="2.6"
-        filter="url(#bend-soft-rim)"
+        href={`#${silhouette}`}
+        stroke={`url(#${light})`}
+        strokeWidth="1.8"
+        clipPath={`url(#${clip})`}
       />
-      <use href="#bend-window-silhouette" stroke="#241d18" strokeOpacity=".35" strokeWidth=".9" />
     </svg>
   );
 }

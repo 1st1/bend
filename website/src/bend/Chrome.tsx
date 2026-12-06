@@ -1,3 +1,5 @@
+import { useDrag, useResizeDrag } from "../macos/drag";
+import { revealRow } from "../macos/scrollList";
 import {
   useEffect,
   useLayoutEffect,
@@ -21,12 +23,13 @@ import {
   X,
 } from "lucide-react";
 import { trackPane } from "./paneTracking";
-import { useTabTracking } from "./tabTracking";
+import { useTabTracking, type TabDragSurface } from "./tabTracking";
 import { SlidingPanel } from "./Motion";
-import { SiteMenu, TabMenu } from "./ContextMenu";
+import {SiteMenu,TabMenu} from "./Menus";
+import {IconButton,WindowLights} from "../macos/Controls";
 import { PageContent } from "./Pages";
 import { matchParts } from "./searchMatch";
-import { ScrollRail } from "./ScrollRail";
+import { ScrollRail } from "../macos/ScrollRail";
 import { documentFor } from "./catalog";
 import {
   focused,
@@ -34,6 +37,7 @@ import {
   reorder,
   leaves,
   tabTitle,
+  tabPinned,
   paneTitle,
   urlOf,
   type Axis,
@@ -78,38 +82,6 @@ function paneDragImage(pane: HTMLElement, title: string) {
   return card;
 }
 
-function WindowLights() {
-  return (
-    <span className="lights" aria-hidden>
-      <i />
-      <i />
-      <i />
-    </span>
-  );
-}
-export function IconButton({
-  name,
-  onClick,
-  children,
-  disabled = false,
-}: {
-  name: string;
-  onClick: () => void;
-  children: ReactNode;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      className="chrome-button"
-      title={name}
-      aria-label={name}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {children}
-    </button>
-  );
-}
 function PageIcon({ url }: { url: string }) {
   const Icon =
     url === "bend://history"
@@ -137,6 +109,24 @@ function TabSiteGlyph({ url }: { url: string }) {
     </svg>
   );
 }
+function PinGlyph({ filled }: { filled: boolean }) {
+  return (
+    <svg className="pin-glyph" viewBox="0 0 16 22" aria-hidden="true">
+      <path
+        fill={filled ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeLinejoin="round"
+        d="M2.5 1h11c.8 0 1.1 1 .5 1.6L11 5.5v3.2l3.2 3.1c.55.55.8 1.15.8 2V15H1v-1.2c0-.85.25-1.45.8-2L5 8.7V5.5L2 2.6C1.4 2 1.7 1 2.5 1Z"
+      />
+      <path
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        d="M8 15v5.5"
+      />
+    </svg>
+  );
+}
 export function TabRow({
   tab,
   selected = false,
@@ -158,7 +148,9 @@ export function TabRow({
   return (
     <div
       className={
-        "tabrow " + (selected ? "selected" : "") + (tab.pinned ? " pinned" : "")
+        "tabrow " +
+        (selected ? "selected" : "") +
+        (tabPinned(tab) ? " pinned" : "")
       }
       data-tab-id={tab.id}
       onMouseEnter={(e) => onPreview?.(e.currentTarget)}
@@ -187,25 +179,14 @@ export function TabRow({
       </button>
       <button
         className="tab-close"
-        title={tab.pinned ? "Unpin tab" : "Close tab (Alt-click to pin)"}
-        aria-label={tab.pinned ? "Unpin tab" : option ? "Pin tab" : "Close tab"}
-        onClick={(e) => (tab.pinned || e.altKey ? onPin?.() : onClose?.())}
+        title={tabPinned(tab) ? "Unpin tab" : "Close tab (Alt-click to pin)"}
+        aria-label={
+          tabPinned(tab) ? "Unpin tab" : option ? "Pin tab" : "Close tab"
+        }
+        onClick={(e) => (tabPinned(tab) || e.altKey ? onPin?.() : onClose?.())}
       >
-        {tab.pinned || option ? (
-          <svg className="pin-glyph" viewBox="0 0 16 22" aria-hidden="true">
-            <path
-              fill={tab.pinned ? "currentColor" : "none"}
-              stroke="currentColor"
-              strokeLinejoin="round"
-              d="M2.5 1h11c.8 0 1.1 1 .5 1.6L11 5.5v3.2l3.2 3.1c.55.55.8 1.15.8 2V15H1v-1.2c0-.85.25-1.45.8-2L5 8.7V5.5L2 2.6C1.4 2 1.7 1 2.5 1Z"
-            />
-            <path
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              d="M8 15v5.5"
-            />
-          </svg>
+        {tabPinned(tab) || option ? (
+          <PinGlyph filled={tabPinned(tab)} />
         ) : (
           <X />
         )}
@@ -228,14 +209,7 @@ export function Favorites({
   remove?: (u: string) => void;
   preview?: (url: string, el: HTMLElement | null) => void;
 }) {
-  const press = useRef<{
-    url: string;
-    id: number;
-    x: number;
-    y: number;
-    tile: DOMRect;
-    grid: DOMRect;
-  } | null>(null);
+  const drag = useDrag();
   const [lift, setLift] = useState<{
     source: string;
     target: string;
@@ -243,25 +217,8 @@ export function Favorites({
     y: number;
     width: number;
   } | null>(null);
-  const suppressClick = useRef(false);
   const { source = "", target = "" } = lift ?? {};
   const order = source && target ? reorder(urls, source, target) : urls;
-  const clear = () => {
-    press.current = null;
-    setLift(null);
-  };
-  useEffect(() => {
-    if (!source) return;
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") clear();
-    };
-    window.addEventListener("keydown", escape);
-    window.addEventListener("blur", clear);
-    return () => {
-      window.removeEventListener("keydown", escape);
-      window.removeEventListener("blur", clear);
-    };
-  }, [source]);
   const destination = (x: number, y: number) =>
     document.elementFromPoint(x, y)?.closest<HTMLElement>(".favorite-slot")
       ?.dataset.url ?? "";
@@ -272,38 +229,6 @@ export function Favorites({
       className="favorite-grid"
       data-moving={!!source}
       aria-label="Favorites"
-      onPointerMove={(e) => {
-        const p = press.current;
-        if (
-          !p ||
-          e.pointerId !== p.id ||
-          (!suppressClick.current &&
-            Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5)
-        )
-          return;
-        suppressClick.current = true;
-        setLift({
-          source: p.url,
-          target: destination(e.clientX, e.clientY),
-          width: p.tile.width,
-          x: p.tile.left - p.grid.left + e.clientX - p.x,
-          y: p.tile.top - p.grid.top + e.clientY - p.y,
-        });
-      }}
-      onPointerUp={(e) => {
-        if (press.current?.id !== e.pointerId) return;
-        const dest = destination(e.clientX, e.clientY);
-        if (suppressClick.current && dest) move?.(press.current.url, dest);
-        clear();
-      }}
-      onPointerCancel={clear}
-      onLostPointerCapture={clear}
-      onClickCapture={(e) => {
-        if (e.detail && suppressClick.current) {
-          e.stopPropagation();
-          suppressClick.current = false;
-        }
-      }}
     >
       {urls.map((u, index) => {
         const d = documentFor(u);
@@ -326,18 +251,31 @@ export function Favorites({
               onPointerDown={(e) => {
                 if (!e.isPrimary || e.button !== 0) return;
                 preview?.(u, null);
-                suppressClick.current = false;
                 if (!move) return;
-                const el = e.currentTarget;
-                press.current = {
-                  url: u,
-                  id: e.pointerId,
-                  x: e.clientX,
-                  y: e.clientY,
-                  tile: el.getBoundingClientRect(),
-                  grid: el.closest(".favorite-grid")!.getBoundingClientRect(),
-                };
-                el.setPointerCapture(e.pointerId);
+                const el = e.currentTarget,
+                  tile = el.getBoundingClientRect(),
+                  grid = el.closest(".favorite-grid")!.getBoundingClientRect(),
+                  startX = e.clientX,
+                  startY = e.clientY;
+                let lifted = false;
+                drag(e, {
+                  threshold: 5,
+                  onMove: ({ x, y }) => {
+                    lifted = true;
+                    setLift({
+                      source: u,
+                      target: destination(x, y),
+                      width: tile.width,
+                      x: tile.left - grid.left + x - startX,
+                      y: tile.top - grid.top + y - startY,
+                    });
+                  },
+                  onEnd: (ev, canceled) => {
+                    const dest = destination(ev.clientX, ev.clientY);
+                    if (!canceled && lifted && dest) move(u, dest);
+                    setLift(null);
+                  },
+                });
               }}
               aria-label={"Favorite: " + d.title}
               onClick={(e) => (e.altKey ? remove?.(u) : select?.(u))}
@@ -471,9 +409,8 @@ export function Palette({
   }, []);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ref.current
-      ?.querySelector("[aria-selected=true]")
-      ?.scrollIntoView({ block: "nearest" });
+    const list = ref.current, row = list?.querySelector("[aria-selected=true]");
+    if (list && row) revealRow(list, row);
   }, [index]);
   useEffect(() => {
     const before = document.activeElement as HTMLElement;
@@ -582,6 +519,7 @@ export function SplitTree({
   render: (p: Leaf) => ReactNode;
   resize: (id: string, r: number) => void;
 }) {
+  const drag = useResizeDrag();
   if (!("axis" in tree))
     return (
       <div className="tree-leaf" data-pane={tree.id}>
@@ -617,23 +555,24 @@ export function SplitTree({
         aria-valuenow={Math.round(tree.ratio * 100)}
         aria-orientation={horizontal ? "vertical" : "horizontal"}
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          e.preventDefault();
-        }}
-        onPointerMove={(e) => {
-          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
           const r = e.currentTarget.parentElement!.getBoundingClientRect();
-          resize(
-            tree.id,
-            Math.max(
-              0.05,
-              Math.min(
-                0.95,
-                ((horizontal ? e.clientX - r.left : e.clientY - r.top) - 3) /
-                  ((horizontal ? r.width : r.height) - 6),
+          drag(e, {
+            onMove: ({ x, y }) =>
+              resize(
+                tree.id,
+                Math.max(
+                  0.05,
+                  Math.min(
+                    0.95,
+                    ((horizontal ? x - r.left : y - r.top) - 3) /
+                      ((horizontal ? r.width : r.height) - 6),
+                  ),
+                ),
               ),
-            ),
-          );
+            onEnd: (_, canceled) => {
+              if (canceled) resize(tree.id, tree.ratio);
+            },
+          });
         }}
         onKeyDown={(e) => {
           if (
@@ -659,6 +598,7 @@ export function SplitTree({
   );
 }
 export function Pane({
+  option,
   pane,
   active,
   only,
@@ -670,6 +610,7 @@ export function Pane({
   children,
 }: {
   pane: Leaf;
+  option: boolean;
   active: boolean;
   only: boolean;
   zoomed: boolean;
@@ -683,13 +624,14 @@ export function Pane({
     title = paneTitle(d.url);
   const [reload, setReload] = useState(0);
   return (
-    <section
+    <section data-continuous-corners=""
       className={
         "pane " +
         (active ? "active " : "") +
         (d.kind === "native" ? "builtin" : "web-pane")
       }
       onFocusCapture={() => send({ type: "focus", id: pane.id })}
+      onWheel={(e) => e.stopPropagation()}
       onPointerDown={() => send({ type: "focus", id: pane.id })}
     >
       <header className="pane-head">
@@ -764,22 +706,41 @@ export function Pane({
               {zoomed ? <Minimize2 /> : <Maximize2 />}
             </IconButton>
           )}
-          <IconButton
-            name="Close pane"
-            onClick={() => send({ type: "closePane", id: pane.id })}
+          <button
+            className="chrome-button pane-pin-close"
+            aria-label={
+              pane.pinned ? "Unpin pane" : option ? "Pin pane" : "Close pane"
+            }
+            title={
+              pane.pinned ? "Unpin pane" : "Close pane · Option-click to pin"
+            }
+            onClick={(e) =>
+              send({
+                type: pane.pinned || e.altKey ? "pinPane" : "closePane",
+                id: pane.id,
+              })
+            }
           >
-            <X />
-          </IconButton>
+            {pane.pinned || option ? (
+              <PinGlyph filled={!!pane.pinned} />
+            ) : (
+              <X />
+            )}
+          </button>
         </div>
       </header>
       <div className="page-body" key={reload}>
         {children}
       </div>
-      {d.kind !== "native" && <ScrollRail contentKey={`${d.url}:${reload}`} />}
+      {d.kind !== "native" && d.kind !== "external" && (
+        <ScrollRail contentKey={`${d.url}:${reload}`} />
+      )}
     </section>
   );
 }
 export function Sidebar({
+  replay,
+  option,
   previewTab,
   s,
   send,
@@ -795,25 +756,14 @@ export function Sidebar({
   children: ReactNode;
   select: (id: string) => void;
   previewTab: (id: string) => void;
+  replay: React.RefObject<TabDragSurface | null>;
   small: boolean;
+  option: boolean;
   floating?: boolean;
   onEnter?: () => void;
   onLeave?: () => void;
 }) {
   const active = s.tabs.find((t) => t.id === s.active)!;
-  const [option, setOption] = useState(false);
-  useEffect(() => {
-    const update = (e: KeyboardEvent) => setOption(e.altKey),
-      reset = () => setOption(false);
-    window.addEventListener("keydown", update);
-    window.addEventListener("keyup", update);
-    window.addEventListener("blur", reset);
-    return () => {
-      window.removeEventListener("keydown", update);
-      window.removeEventListener("keyup", update);
-      window.removeEventListener("blur", reset);
-    };
-  }, []);
   const targets = s.favorites.map((url) => ({
     url,
     target: favoriteTarget(s, url),
@@ -863,7 +813,7 @@ export function Sidebar({
     timer.current = null;
     setPreview(null);
   };
-  useTabTracking(list, s, send, previewTab, cancel);
+  useTabTracking(list, s, send, previewTab, cancel, replay);
   const hover = (tab: Tab | undefined, el: HTMLElement | null) => {
     if (preview) warm.current = performance.now() + 1500;
     cancel();
@@ -969,10 +919,6 @@ export function Sidebar({
             </div>
           ))}
         </div>
-        <ScrollRail
-          sidebar
-          contentKey={`${s.tabs.length}:${s.favorites.length}`}
-        />
         {(["above", "below"] as const).map(
           (side) =>
             overflow[side] > 0 && (
@@ -1011,6 +957,7 @@ export function Sidebar({
               render={(p) => (
                 <div className={"preview-page " + documentFor(urlOf(p)).kind}>
                   <PageContent
+                    preview
                     doc={documentFor(urlOf(p))}
                     go={() => {}}
                     mediaVisible={false}

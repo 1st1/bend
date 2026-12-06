@@ -1,7 +1,6 @@
 @import "./generated/chrome.css";
 
-.browser,
-.reference-scene {
+.bend-surface {
   font:
     12px/1.3 -apple-system,
     BlinkMacSystemFont,
@@ -10,28 +9,18 @@
   color: #f4f4f5;
   color-scheme: dark;
 }
+
 .browser {
-  position: relative;
   display: flex;
-  height: clamp(500px, 48vw, 680px);
-  min-width: 0;
-  overflow: hidden;
-  --accent: var(--accent-dark);
-  --pane-radius: 12px;
-  accent-color: var(--accent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  height: min(clamp(500px, 48vw, 680px), var(--window-height-limit, 100dvh));
+  --pane-radius: 14px;
+  --scroll-rail-inset: var(--bend-pane-header-height);
 }
-.browser button,
-.reference-scene button {
+.bend-surface button {
   text-align: left;
 }
-.browser,
-.workspace-menu,
-.detached-tab-card,
-.reference-scene,
-.demo-access,
-.chapter-nav {
+.bend-surface,
+.detached-tab-card {
   -webkit-user-select: none;
   user-select: none;
 }
@@ -53,19 +42,6 @@
 .grow {
   flex: 1;
 }
-.chrome-button {
-  display: grid;
-  place-items: center;
-  width: 25px;
-  height: 26px;
-  border-radius: 7px;
-  padding: 4px;
-}
-.chrome-button svg {
-  width: 15px;
-  height: 15px;
-}
-.chrome-button:hover,
 .pane-name:hover,
 .add-tab:hover {
   background: #ffffff12;
@@ -93,19 +69,6 @@
   height: 52px;
   flex: none;
   gap: 2px;
-}
-.lights {
-  display: flex;
-}
-.lights i {
-  border-radius: 50%;
-  background: #ff5f57;
-}
-.lights i:nth-child(2) {
-  background: #febc2e;
-}
-.lights i:nth-child(3) {
-  background: #28c840;
 }
 .favorite-grid {
   position: relative;
@@ -147,7 +110,6 @@
   outline: 1px solid #0a84ff;
   outline-offset: -1px;
   background: rgb(10 132 255 / 22%) !important;
-  border-radius: 12px;
 }
 .browser[data-drag-kind] [data-tab-slot] > .tabrow {
   transform: translateY(
@@ -279,6 +241,9 @@
   opacity: 0.55;
 }
 .tab-close {
+  position: absolute;
+  right: 11px;
+  visibility: hidden;
   opacity: 0;
   width: 16px;
   height: 22px;
@@ -291,8 +256,23 @@
   height: 12px;
   stroke-width: 1.4;
 }
-.tabrow:is(:hover, :focus-within, .pinned) .tab-close {
+.tabrow:is(:hover, :focus-within, .pinned, .selected) .tab-select {
+  /* Native row: 11pt inset, 16pt pin/close control, 8pt gap. */
+  padding-right: 35px;
+}
+.tabrow:is(:hover, :focus-within, .pinned, .selected) .tab-close {
+  visibility: visible;
   opacity: 0.8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tab-select {
+    transition: padding-right 0.1s ease-out;
+  }
+  .browser .tabrow .tab-close {
+    transition:
+      opacity 0.1s ease-out,
+      visibility 0.1s;
+  }
 }
 .add-tab,
 .player-title {
@@ -302,27 +282,10 @@
   padding: 8px 10px;
   color: #b4b8b4;
 }
-.resize-strip,
 .divider {
   cursor: col-resize;
   touch-action: none;
   z-index: 2;
-}
-.resize-strip {
-  flex: 0 0 8px;
-  margin-inline: -4px;
-  position: relative;
-  z-index: 5;
-}
-.resize-strip:is(:hover, :active, [data-resizing])::before {
-  content: "";
-  position: absolute;
-  inset: 0 3px;
-  background: var(--accent-dark);
-  pointer-events: none;
-}
-.divider:hover {
-  background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .canvas {
   display: flex;
@@ -355,97 +318,8 @@
   padding: 0;
   text-align: center;
 }
-.workspace-menu {
-  position: fixed;
-  z-index: 1000;
-  min-width: 222px;
-  max-width: 95vw;
-  max-height: 95vh;
-  overflow: auto;
-  padding: 5px;
-  outline: 0 !important;
-  border-radius: 12px;
-  color: #ffffffe0;
-  box-shadow:
-    inset 0 0 0 0.5px #ffffff40,
-    inset 0 1px 6px #ffffff08,
-    0 0 0 0.5px #0006,
-    0 6px 24px #0005;
-  font:
-    13px/18px -apple-system,
-    BlinkMacSystemFont,
-    system-ui,
-    sans-serif;
-}
-.menu-material {
-  position: fixed;
-  z-index: 1000;
-  border-radius: 12px;
-  pointer-events: none;
-  background: rgb(83 83 83 / 65%);
-  mix-blend-mode: luminosity;
-  backdrop-filter: blur(13px);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .menu-material {
-    background: #474749;
-    mix-blend-mode: normal;
-    backdrop-filter: none;
-  }
-}
-.workspace-menu button,
-.workspace-menu strong {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  width: 100%;
-  padding: 3px 11px;
-  text-align: left;
-  border-radius: 6px;
-  cursor: default;
-}
-.workspace-menu strong,
-.workspace-menu kbd {
-  letter-spacing: 2px;
-  color: #ffffff54;
-  color: #ffffff96;
-  font: inherit;
-}
-.workspace-menu kbd {
-  background: none;
-  padding: 0;
-  border: 0;
-  box-shadow: none;
-}
-.workspace-menu hr {
-  margin: 5px 11px;
-  border: 0;
-  border-top: 1px solid #ffffff26;
-}
-.workspace-menu.submenu {
-  min-width: 108px;
-}
-.workspace-menu.submenu button {
-  position: relative;
-  padding-left: 22px;
-}
-.workspace-menu [aria-checked="true"]::before {
-  content: "✓";
-  position: absolute;
-  left: 5px;
-}
-.workspace-menu button:is(:focus, [data-expanded]):enabled {
-  outline: none;
-  background: #1265c7;
-  color: white;
-}
-.workspace-menu button:focus kbd {
-  color: inherit;
-}
 .canvas-scroll > .split,
-.canvas-scroll > .tree-leaf,
-.reference-scene .split {
+.canvas-scroll > .tree-leaf {
   height: 100%;
 }
 .split {
@@ -460,6 +334,10 @@
 .tree-leaf {
   min-width: 0;
   min-height: 0;
+}
+.pane,
+.page-body {
+  overscroll-behavior: contain;
 }
 .pane {
   position: relative;
@@ -808,8 +686,7 @@
 }
 .chat-empty button,
 .bubble button,
-.returned button,
-.video-menu button {
+.returned button {
   padding: 6px 9px;
   background: #ffffff12;
   border-radius: 7px;
@@ -874,19 +751,6 @@
   width: 0;
   flex: 1;
   accent-color: var(--accent);
-}
-.video-menu {
-  position: absolute;
-  right: 5px;
-  bottom: 64px;
-  display: grid;
-  padding: 5px;
-  background: #36383b;
-  border-radius: 8px;
-}
-.video-menu button {
-  display: flex;
-  gap: 6px;
 }
 .screen video,
 .theater img {
@@ -1044,21 +908,6 @@
   border-bottom: 1px solid #b7c3b3;
   padding: 13px 0;
 }
-.reference-scene {
-  background: #202124;
-  min-height: 100vh;
-}
-.reference-scene > [data-ref] {
-  background: #202124;
-  width: 236px;
-}
-.reference-scene > [data-ref="popup-row"] {
-  width: 420px;
-}
-.reference-scene > [data-ref="panes"] {
-  width: 900px;
-  height: 560px;
-}
 .pane-name {
   height: 24px;
   gap: 7px;
@@ -1089,10 +938,6 @@
   visibility: hidden;
 }
 /* WindowServer references: docked workspace and native new-tab sheet. */
-.browser {
-  border-radius: 20px;
-  corner-shape: superellipse(1.12);
-}
 .sidebar {
   padding: 0 4px 6px 10px;
 }
@@ -1100,14 +945,6 @@
   width: 28px;
   margin-left: auto;
   color: #aaa;
-}
-.lights {
-  padding-left: 9px;
-  gap: 9px;
-}
-.lights i {
-  width: 14px;
-  height: 14px;
 }
 .sidebar > .favorite-grid {
   margin-top: 3.75px;
@@ -1121,7 +958,7 @@
 }
 .tab-viewport .tablist {
   flex: 1;
-  scrollbar-width: none;
+  overscroll-behavior: contain;
   padding-top: 20px;
   padding-bottom: 24px;
 }
@@ -1177,14 +1014,23 @@
   translate: 0 0.5px;
   stroke-width: 1;
 }
-.tab-close {
-  margin-right: 11px;
+.pane-pin-close .pin-glyph {
+  width: 10px;
+  height: 13px;
+  stroke-width: 1;
+}
+.pane-pin-close[aria-label="Unpin pane"] .pin-glyph {
+  color: var(--accent-dark);
 }
 .tab-icon svg {
   flex: none;
 }
 .tab-select small {
   margin-left: auto;
+  flex: none;
+  font:
+    9px ui-monospace,
+    monospace;
 }
 .pane {
   border-radius: var(--pane-radius);
@@ -1564,8 +1410,12 @@
   font-weight: 500;
 }
 .player.inline {
+  width: calc(100% + 8px);
   aspect-ratio: 16/9;
+  flex: none;
   isolation: isolate;
+  overflow: hidden;
+  background: #000;
 }
 .player.inline .screen {
   position: absolute;
@@ -1617,44 +1467,17 @@
 .player:not(.inline) .timebar {
   padding: 0 10px;
 }
-.video-menu {
-  z-index: 5;
-  min-width: 140px;
-}
 .browser .favorite-grid button {
   text-align: center;
-}
-.browser {
-  background:
-    linear-gradient(118deg, #ffffff02, transparent 30%, #00000003),
-    rgba(49, 50, 52, 0.79);
-}
-.browser[data-key="false"] .lights i {
-  background: linear-gradient(#ffffff24, #ffffff31);
-  box-shadow:
-    inset 0 0.8px #ffffff45,
-    inset 0 -0.65px #ffffff30;
 }
 /* Golden Gate lifts the selected glass above its backing; hover stays flatter. */
 :is(.tabrow.selected, .favorite-grid .chosen) {
   background: rgba(255, 255, 255, 0.078);
   box-shadow: 0 0 0 0.5px #0006;
 }
-.window-seat {
-  position: relative;
-  border-radius: 20px;
-  box-shadow:
-    0 12px 30px #130e0b59,
-    0 2px 7px #100c0a44;
-}
-.window-frame {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  fill: none;
-  pointer-events: none;
-  z-index: 12;
+.side-head,
+.pane-head {
+  touch-action: none;
 }
 .browser[data-key="true"]:not(.opaque)
   :is(.tabrow.selected, .favorite-grid .chosen) {
@@ -1665,11 +1488,6 @@
     inset 0 1px 5px 1px rgb(255 226 212 / 14%),
     inset 0 -1px 4px rgb(255 226 212 / 6%),
     0 1px 2px #18110c25;
-}
-.browser[data-key="true"] .lights i {
-  box-shadow:
-    inset 0 -0.8px 1px #ffffff68,
-    inset 0 1px 2px #70200034;
 }
 .browser .tree-leaf {
   border-radius: var(--pane-radius);
@@ -1756,6 +1574,7 @@
   margin: 0 8px 0 2px;
 }
 .player.inline .transport button {
+  position: relative;
   background: #24242470;
   border: 1px solid #ffffff33;
   backdrop-filter: blur(6px);
@@ -1764,6 +1583,12 @@
   height: 34px;
   display: grid;
   place-items: center;
+}
+.player.inline .transport small {
+  position: absolute;
+  font: 600 7px system-ui;
+  opacity: 1;
+  pointer-events: none;
 }
 .player.inline .transport button:nth-child(2) {
   width: 46px;
@@ -1869,46 +1694,6 @@
   background: transparent;
   scroll-padding-top: var(--bend-pane-header-height);
 }
-.pane-scroll-rail {
-  position: absolute;
-  inset: var(--bend-pane-header-height) 0 0 auto;
-  width: 12px;
-  overflow: hidden scroll;
-  z-index: 1;
-}
-.sidebar-scroll-rail {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 11px;
-  overflow: hidden scroll;
-  z-index: 1;
-  border-radius: 8px;
-}
-.sidebar-scroll-rail {
-  scrollbar-width: none;
-  background: #ffffff40;
-  touch-action: none;
-}
-.sidebar-scroll-rail::-webkit-scrollbar {
-  display: none;
-}
-.sidebar-scroll-rail > div::before {
-  content: "";
-  display: block;
-  height: var(--thumb-height);
-  transform: translateY(var(--thumb-y));
-  border-radius: 8px;
-  background: #ffffff85;
-}
-.pane-scroll-rail::-webkit-scrollbar {
-  width: 12px;
-}
-.pane-scroll-rail::-webkit-scrollbar-thumb {
-  background: #8889;
-  border: 3px solid transparent;
-  background-clip: padding-box;
-  border-radius: 10px;
-}
 .web-pane .page-body:not(:has(.sample-webview))::before {
   content: "";
   display: block;
@@ -1916,6 +1701,36 @@
 }
 .web-pane .sample-webview {
   background: transparent;
+}
+.web-pane .page-body:has(> .live-site) {
+  margin-top: 0;
+  overflow: hidden;
+}
+.web-pane .page-body:has(> .live-site)::before {
+  display: none;
+}
+.live-site {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: white;
+}
+.live-site iframe {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border: 0;
+}
+.live-site footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #f4f4ef;
+  color: #414843;
+}
+.live-site a {
+  text-decoration: underline;
 }
 .pane-name:active {
   cursor: grabbing;
@@ -2014,19 +1829,35 @@
   transform: translateY(2px);
   height: 8px;
   margin: 0;
+}
+.player .timebar input {
   appearance: none;
+  height: 16px;
+  margin: 0;
+  border: 0;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+.player .timebar input::-webkit-slider-runnable-track {
   background: transparent;
 }
-.player:not(.inline) input::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: #414145;
-}
-.player:not(.inline) input::-webkit-slider-thumb {
+.player .timebar input::-webkit-slider-thumb {
   appearance: none;
-  background: #aaa;
-  width: 2px;
-  height: 4px;
+  width: 1px;
+  height: 16px;
+  background: transparent;
+}
+.player .timebar input::-moz-range-track,
+.player .timebar input::-moz-range-progress {
+  background: transparent;
+}
+.player .timebar input::-moz-range-thumb {
+  width: 1px;
+  height: 16px;
+  border: 0;
+  background: transparent;
 }
 .player:not(.inline) .timebar span:last-child {
   text-align: right;
@@ -2057,7 +1888,7 @@
 }
 @media (max-width: 760px) {
   .browser {
-    height: 545px;
+    height: min(545px, var(--window-height-limit, 100dvh));
   }
   .sidebar,
   .chat {
@@ -2150,41 +1981,9 @@
 
 /* Clip the composited subtree, not just its painted background: WKWebView's
    equivalent on the web is an iframe, which can have its own compositor layer. */
-.browser {
-  --curve-extent: 20px;
-  --curve-handle: 14.1px;
-}
 .pane {
-  --curve-extent: 12px;
-  --curve-handle: 7.2px;
-}
-.browser,
-.pane {
-  clip-path: inset(0 round var(--curve-extent));
-}
-@supports (clip-path: shape(from 0 0, line to 1px 0, close)) {
-  .browser,
-  .pane {
-    border-radius: 0;
-    --r: var(--curve-extent);
-    --k: var(--curve-handle);
-    clip-path: shape(
-      from var(--r) 0,
-      hline to calc(100% - var(--r)),
-      curve by var(--r) var(--r) with var(--k) 0 / var(--r)
-        calc(var(--r) - var(--k)),
-      vline to calc(100% - var(--r)),
-      curve by calc(0px - var(--r)) var(--r) with 0 var(--k) /
-        calc(var(--k) - var(--r)) var(--r),
-      hline to var(--r),
-      curve by calc(0px - var(--r)) calc(0px - var(--r)) with
-        calc(0px - var(--k)) 0 / calc(0px - var(--r)) calc(var(--k) - var(--r)),
-      vline to var(--r),
-      curve to var(--r) 0 with 0 calc(var(--r) - var(--k)) /
-        calc(var(--r) - var(--k)) 0,
-      close
-    );
-  }
+  --curve-extent: var(--pane-radius, 14px);
+  --curve-handle: 9px;
 }
 .browser.opaque {
   background: black;
@@ -2192,6 +1991,17 @@
   -webkit-backdrop-filter: none;
   box-shadow: none;
 }
+/* Chromium can deliver clicks to the iframe element instead of its document
+   under a rounded ancestor clip. Round the chrome, not the browsing context. */
+.browser:has(.live-site),
+.pane:has(.live-site) {
+  clip-path: none;
+  overflow: visible;
+  border-radius: var(--curve-extent);
+}
+.live-site { background: transparent; }
+.live-site iframe { background: white; }
+.live-site footer { border-radius: 0 0 var(--pane-radius) var(--pane-radius); }
 .browser.opaque .pane-head {
   background: linear-gradient(#363636, #2b2b2b);
   backdrop-filter: none;
@@ -2243,4 +2053,12 @@
 
 .browser.opaque .builtin .page-body {
   background: linear-gradient(#141414, #0a0a0a 34px);
+}
+
+
+.kicker {
+  font:
+    10px/1.6 ui-monospace,
+    monospace;
+  letter-spacing: 0.12em;
 }

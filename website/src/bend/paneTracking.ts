@@ -1,3 +1,4 @@
+import { followPointer } from "../macos/drag";
 import { floatDragPreview, paneEdge } from "./tabTracking";
 import type { Action } from "./workspace";
 
@@ -10,13 +11,7 @@ export function trackPane(
 ) {
   if (e.button !== 0 || !e.isPrimary) return;
   const shell = e.currentTarget.closest<HTMLElement>(".browser")!,
-    owner = shell.dataset.tab!,
-    pointer = e.pointerId,
-    x0 = e.clientX,
-    y0 = e.clientY,
-    handle = e.currentTarget;
-  const controller = new AbortController(),
-    opts = { signal: controller.signal, capture: true };
+    owner = shell.dataset.tab!;
   let card: HTMLElement | undefined,
     row: HTMLElement | undefined,
     marker: HTMLElement | undefined,
@@ -26,55 +21,82 @@ export function trackPane(
     insertion:
       | { id: string; after: boolean; top: number; bottom: number }
       | undefined;
-  function clean() {
-    shell
-      .querySelectorAll<HTMLElement>("[data-placement]")
-      .forEach((el) => delete el.dataset.placement);
-    shell
-      .querySelectorAll<HTMLElement>("[data-tab-slot] > .tabrow")
-      .forEach((el) => el.style.removeProperty("--slots"));
-    marker?.remove();
-    delete shell.dataset.livePane;
-    shell.querySelector("[data-borrowed]")?.removeAttribute("data-borrowed");
+  let borrowed: HTMLElement | null = null,
+    joined: HTMLElement | null = null;
+  let shifted: HTMLElement[] = [];
+  function borrow(next: HTMLElement | null) {
+    if (next === borrowed) return;
+    borrowed?.removeAttribute("data-borrowed");
+    borrowed = next;
+    if (next) {
+      next.dataset.borrowed = "";
+      shell.dataset.livePane = id;
+    } else delete shell.dataset.livePane;
+  }
+  function placement(join: HTMLElement | null, next: HTMLElement[]) {
+    if (join !== joined) {
+      joined?.removeAttribute("data-placement");
+      joined = join;
+      if (join) join.dataset.placement = "join";
+    }
+    for (const el of shifted)
+      if (!next.includes(el)) el.style.removeProperty("--slots");
+    for (const el of next)
+      if (!shifted.includes(el)) el.style.setProperty("--slots", "1");
+    shifted = next;
   }
   function finish() {
-    controller.abort();
     clearTimeout(timer);
-    clean();
+    borrow(null);
+    placement(null, []);
+    marker?.remove();
     card?.remove();
     row?.remove();
-    if (shell.hasPointerCapture(pointer)) shell.releasePointerCapture(pointer);
     delete shell.dataset.dragKind;
     delete shell.dataset.dragId;
   }
   function update(ev: PointerEvent) {
-    if (ev.pointerId !== pointer) return;
     const x = ev.clientX,
       y = ev.clientY;
     if (!card) {
-      if (Math.hypot(x - x0, y - y0) < 5) return;
       card = miniature();
       shell.append(card);
       floatDragPreview(card);
-      shell.setPointerCapture(pointer);
       shell.dataset.dragKind = "pane";
       shell.dataset.dragId = id;
     }
-    clean();
     action = null;
     const frame = shell.getBoundingClientRect(),
       hit = document.elementFromPoint(x, y),
-      sidebar = hit?.closest<HTMLElement>(".sidebar"),
-      pane = hit?.closest<HTMLElement>(".canvas .tree-leaf");
+      sidebar = hit?.closest<HTMLElement>(".sidebar");
     let nextHover = "";
-    card.hidden = !!sidebar;
-    card.style.transform = `translate(${x - (card.popover ? 0 : frame.left) - card.offsetWidth * 0.46}px,${y - (card.popover ? 0 : frame.top) - card.offsetHeight / 2}px)`;
-    if (row) row.hidden = !sidebar;
+    let nextJoin: HTMLElement | null = null,
+      nextShift: HTMLElement[] = [];
+    if (card.hidden !== !!sidebar) card.hidden = !!sidebar;
+    if (!sidebar)
+      card.style.transform = `translate3d(${x - (card.popover ? 0 : frame.left)}px,${y - (card.popover ? 0 : frame.top)}px,0) translate(-46%,-50%)`;
+    if (row && row.hidden !== !sidebar) row.hidden = !sidebar;
     if (sidebar && shell.contains(sidebar)) {
+      if (marker?.isConnected) marker.remove();
       const slots = Array.from(
           sidebar.querySelectorAll<HTMLElement>("[data-tab-slot]"),
         ),
         list = sidebar.querySelector(".tablist")!.getBoundingClientRect();
+      // Hit-test stationary slots, not their sliding children or the lifted
+      // preview. An insertion gap must yield as soon as we enter a row center.
+      const inList =
+        x >= list.left && x < list.right && y >= list.top && y < list.bottom;
+      const dest =
+        inList &&
+        slots.find((slot) => {
+          const r = slot.getBoundingClientRect();
+          return (
+            x >= r.left &&
+            x < r.right &&
+            y >= r.top + r.height * 0.2 &&
+            y < r.bottom - r.height * 0.2
+          );
+        });
       if (!row) {
         row = (slots[0]?.firstElementChild?.cloneNode(true) ??
           document.createElement("div")) as HTMLElement;
@@ -90,8 +112,9 @@ export function trackPane(
         floatDragPreview(row);
       }
       row.style.width = `${list.width}px`;
-      row.style.transform = `translate(${x - (row.popover ? 0 : frame.left) - list.width / 2}px,${y - (row.popover ? 0 : frame.top) - row.offsetHeight / 2}px)`;
-      if (
+      row.style.transform = `translate3d(${x - (row.popover ? 0 : frame.left)}px,${y - (row.popover ? 0 : frame.top)}px,0) translate(-50%,-50%)`;
+      if (dest || !inList) insertion = undefined;
+      else if (
         x < list.left ||
         x > list.right ||
         !insertion ||
@@ -118,19 +141,13 @@ export function trackPane(
           return true;
         });
       }
-      const dest = hit?.closest<HTMLElement>("[data-tab-slot]");
       if (insertion) {
         const index =
           slots.findIndex((s) => s.dataset.tabSlot === insertion!.id) +
           Number(insertion.after);
-        slots
+        nextShift = slots
           .slice(index)
-          .forEach((s) =>
-            (s.firstElementChild as HTMLElement).style.setProperty(
-              "--slots",
-              "1",
-            ),
-          );
+          .map((s) => s.firstElementChild as HTMLElement);
         action = {
           type: "detach",
           id,
@@ -140,7 +157,7 @@ export function trackPane(
       } else if (dest) {
         nextHover = dest.dataset.tabSlot!;
         if (nextHover !== owner) {
-          (dest.firstElementChild as HTMLElement).dataset.placement = "join";
+          nextJoin = dest.firstElementChild as HTMLElement;
           action = {
             type: "movePane",
             from: id,
@@ -149,14 +166,21 @@ export function trackPane(
           };
         }
       } else action = { type: "detach", id };
-      if (shell.dataset.tab === owner && nextHover !== owner) {
-        shell.dataset.livePane = id;
-        shell
-          .querySelector(`.canvas .tree-leaf[data-pane="${CSS.escape(id)}"]`)
-          ?.setAttribute("data-borrowed", "");
-      }
+      borrow(
+        shell.dataset.tab === owner && nextHover !== owner
+          ? shell.querySelector(
+              `.canvas .tree-leaf[data-pane="${CSS.escape(id)}"]`,
+            )
+          : null,
+      );
     } else {
       insertion = undefined;
+      // Restore the real pane frames before hit-testing the canvas on re-entry.
+      const wasBorrowed = !!borrowed;
+      borrow(null);
+      const pane = (
+        wasBorrowed ? document.elementFromPoint(x, y) : hit
+      )?.closest<HTMLElement>(".canvas .tree-leaf");
       if (
         pane &&
         pane.dataset.pane !== id &&
@@ -166,10 +190,13 @@ export function trackPane(
           edge = paneEdge((x - r.left) / r.width, (y - r.top) / r.height);
         action = { type: "movePane", from: id, to: pane.dataset.pane!, edge };
         marker ??= document.createElement("div");
-        marker.className = `drop-zone ${edge}`;
-        pane.querySelector(".pane")?.append(marker);
-      }
+        if (marker.className !== `drop-zone ${edge}`)
+          marker.className = `drop-zone ${edge}`;
+        const host = pane.querySelector(".pane");
+        if (marker.parentElement !== host) host?.append(marker);
+      } else if (marker?.isConnected) marker.remove();
     }
+    placement(nextJoin, nextShift);
     if (nextHover !== hover) {
       clearTimeout(timer);
       hover = nextHover;
@@ -177,33 +204,18 @@ export function trackPane(
         if (hover === owner) send({ type: "select", id: owner });
         else
           timer = window.setTimeout(() => {
-            delete shell.dataset.livePane;
+            borrow(null);
             send({ type: "select", id: hover });
           }, 400);
       }
     }
   }
-  window.addEventListener("pointermove", update, opts);
-  window.addEventListener(
-    "pointerup",
-    (ev) => {
-      if (ev.pointerId !== pointer) return;
-      if (card) update(ev);
+  followPointer(shell, e.nativeEvent, {
+    threshold: 5,
+    onMove: update,
+    onEnd: (_, canceled) => {
       finish();
-      if (action) send(action);
+      if (!canceled && action) send(action);
     },
-    opts,
-  );
-  window.addEventListener("pointercancel", finish, opts);
-  window.addEventListener("blur", finish, { signal: controller.signal });
-  window.addEventListener(
-    "keydown",
-    (ev) => {
-      if (ev.key === "Escape") {
-        if (card) handle.blur();
-        finish();
-      }
-    },
-    opts,
-  );
+  });
 }

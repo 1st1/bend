@@ -13,6 +13,7 @@ export function PageContent({
   play,
   restore,
   history,
+  preview = false,
 }: {
   doc: Doc;
   go: (url: string) => void;
@@ -22,6 +23,7 @@ export function PageContent({
   play: () => void;
   restore: () => void;
   history: string[];
+  preview?: boolean;
 }) {
   if (doc.kind === "index")
     return (
@@ -32,6 +34,7 @@ export function PageContent({
           "</head>",
           `<style>
           ${chromeCSS}
+          html, body { overscroll-behavior: contain; }
           html { color-scheme:light; background:transparent; contain:paint; scrollbar-width:none; scroll-padding-top:var(--bend-pane-header-height); }
           html::before { content:""; display:block; height:var(--bend-pane-header-height); }
           body { min-height:calc(100vh - var(--bend-pane-header-height)); }
@@ -40,7 +43,9 @@ export function PageContent({
         onLoad={(e) => {
           // This local publication runs in its own document, like the WKWebView.
           const page = e.currentTarget.contentDocument;
-          if (page)
+          if (page) {
+            // Context-menu events inside the publication don't reach the workspace.
+            page.oncontextmenu = (event) => event.preventDefault();
             page.onclick = (event) => {
               const link = (event.target as Element)?.closest("a");
               if (link) {
@@ -48,6 +53,7 @@ export function PageContent({
                 go(link.href);
               }
             };
+          }
         }}
       />
     );
@@ -70,17 +76,14 @@ export function PageContent({
         </ol>
       </article>
     );
-  if (doc.kind === "external")
-    return (
-      <article className="nativepage">
-        <span className="kicker">OUTSIDE THE DEMO</span>
-        <h2>{doc.host}</h2>
-        <p>{doc.summary}</p>
-        <a href={doc.url} target="_blank" rel="noopener noreferrer">
-          Visit website ↗
-        </a>
-      </article>
-    );
+  if (doc.kind === "external") {
+    if (preview) return <article className="nativepage">{doc.host}</article>;
+    return <div className="live-site">
+      <iframe key={doc.url} title={`Live site: ${doc.host}`} src={doc.url}
+        referrerPolicy="no-referrer" sandbox="allow-scripts allow-forms allow-presentation" />
+      <footer><span>Some sites block embedding.</span> <a href={doc.url} target="_blank" rel="noopener noreferrer">Open in new tab ↗</a></footer>
+    </div>;
+  }
   if (doc.url === "bend://start" || doc.url === "bend://guide")
     return <StartPage key={doc.url} />;
   if (doc.kind === "native")

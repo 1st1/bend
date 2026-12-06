@@ -79,7 +79,7 @@ export function documentFor(url: string): Doc {
     kind: "external",
     eyebrow: "EXTERNAL PAGE",
     summary:
-      "This interactive edition includes local sample pages. Open this address in your browser to visit the live site.",
+      "A live website embedded in this pane.",
   };
 }
 export function resolve(text: string): string {
@@ -89,10 +89,11 @@ export function resolve(text: string): string {
   );
   if (doc) return doc.url;
   try {
-    const u = new URL(q.includes(":") ? q : `https://${q}`);
+    const explicit = /^https?:\/\//i.test(q);
+    const u = new URL(explicit ? q : `https://${q}`);
     if (
       ["https:", "http:"].includes(u.protocol) &&
-      u.hostname.includes(".") &&
+      (explicit || u.hostname.includes(".") || u.hostname === "localhost" || u.hostname.startsWith("[")) &&
       !u.username &&
       !u.password
     )

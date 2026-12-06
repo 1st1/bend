@@ -2,13 +2,30 @@
 
 The workspace wallpaper is Chris Brignola’s [Golden Gate Bridge photograph](https://unsplash.com/photos/n7n-nkadHRM), bundled locally.
 
-Run `npm ci && npm run dev` here (Node 22.12+). `npm run build` produces a static site in `dist/`; `npm run preview` serves that build. The site links to the native app’s latest release. It needs no API keys, remote fonts, analytics, or backend.
+Run `npm ci && npm run dev` here (Node 22.12+). `npm run build` produces a static playground in `dist/`; `npm run preview` serves that build. It needs no API keys, remote fonts, analytics, or backend.
 
-The five chapters seed the same live workspace. A tab owns a recursive split tree, a focused pane, and a conversation. Pane leaves carry their own navigation stacks. Drag a pane title to another edge or into the sidebar; drag a tab or favorite to reorder it. The address bar knows the local editions and native destinations. External addresses open a clearly marked handoff page. Chat replies are local examples grounded in the current tab’s sample pages. The player uses a real bundled film. Shortcuts act while the workspace has focus; the buttons beneath it also work when a browser reserves a shortcut.
+Drag empty sidebar or pane-header space to move the window across the desktop. The bottom toolbar groups address entry and commands under **General ergonomics**, live drag demonstrations under **Tiling browser**, and tab-scoped chat under **AI**. Each drag demonstration adds a pair of sample tabs; click or press Escape to interrupt it. The split-key showcases display simulated keystrokes and type a sample URL into the real address field. Browser shortcuts stay with the browser. Reset restores the current preset and centers the window; the **…** menu holds the five presets and the opaque-chrome toggle.
+
+A tab owns a recursive split tree, a focused pane, and a conversation. Pane leaves carry their own navigation stacks. Drag a pane title to another edge or into the sidebar; drag a tab or favorite to reorder it. Local editions and native destinations work offline. HTTP(S) addresses load in sandboxed iframes. Some sites disallow framing or require features the sandbox restricts; the pane keeps a direct link available. The surrounding chrome cannot inspect a remote document or track links followed inside it. Chat replies are local examples. The player uses a real bundled film.
+
+The tiling demo cursor starts at the toolbar control and follows a gently curved reach to each real target. Timing draws on [MacKenzie, Sellen & Buxton’s pointing and dragging study](https://www.billbuxton.com/fitts91.html); the approach and final correction use smooth movement profiles inspired by [mouse-pointing models](https://arxiv.org/abs/2002.11596). Reduce Motion skips the travel while retaining the grab, hover and drop cues.
 
 ## Shared chrome metrics
 
-Shared sidebar and pane dimensions come from native `Chrome` values. On macOS, run `npm run chrome:generate` after changing those values. Commit `src/generated/chrome.css`; `npm run chrome:check` checks it for drift without taking screenshots. Building or serving the website uses the checked-in CSS and does not require Swift.
+Shared sidebar and pane dimensions come from native `Chrome` values. On macOS, run `npm run chrome:generate` after changing those values. Commit `src/bend/generated/chrome.css`; `npm run chrome:check` checks it for drift without taking screenshots. Building or serving the website uses the checked-in CSS and does not require Swift.
+
+## Where to make a change
+
+| Location | Owns | Example |
+|---|---|---|
+| `src/macos/` | Reusable window, focus, menu and control behavior and styling | Change how a submenu is positioned or how an interrupted resize ends. |
+| `src/showcase/` | Interruptible playback, cursor paths, key overlays and typing | Change the pointer’s speed or how simulated keystrokes appear. |
+| `src/bend/` | The React counterpart of the Swift app: workspace state, tab and pane operations, Bend-specific UI, and page content | Add a tab action in `Menus.tsx` and implement its effect in `workspace.ts`. |
+| `src/playground/` | The desktop, toolbar, demo sequences and reference scene | Add a walkthrough using `WorkspaceControls`; leave the window renderer and playback engine alone. |
+
+`macos` and `showcase` do not import one another or the app. Bend imports macOS controls and can render without the playground. Only the playground composes the app with the showcase helpers. Its drag demos use Bend’s live gesture interface instead of implementing drop rules or querying Bend’s DOM structure.
+
+Run **`npm run layers`** to check those boundaries and measure physical lines and UTF-8 bytes per layer. The inventory covers every file in `src`, including styles, sample HTML and checked-in Swift exports. The root entry point and Vite type declaration count as playground wiring. Images, video, tests, tooling, installed packages and compiled output are outside this source-size measure. Production builds check the import boundaries too.
 
 ## Glass rendering
 
@@ -45,10 +62,10 @@ Use the same Golden Gate build for both sides. The guest needs a logged-in deskt
 
 The HTML report retains React, Swift and amplified difference images per comparison. Window and gesture frames require identical dimensions and **zero differing RGBA pixels**; aggregate scores never override that gate. A missing reference is a failure. Browser-only rehearsal checks interactions and produces screenshots, but does not establish native visual parity.
 
-`src/workspace.ts` contains the state transitions; `src/Chrome.tsx` implements the shared widgets and split layout. `src/Bend.tsx` wires the tour to the workspace. `src/catalog.ts` and `src/Pages.tsx` define the small offline publication used to exercise it. The original relief illustration and film are in `public/`; their generation scripts live in `scripts/`.
+`src/bend/catalog.ts` and `src/bend/Pages.tsx` define the offline publication used to exercise the workspace. The original relief illustration and film are in `public/`; their generation scripts live in `scripts/`.
 
 ### Inspecting desktop corners and tabs
 
-[The original Retina desktop capture](tests/captures/packaged-desktop.png) shows the packaged `Bend Debug.app` running in a disposable macOS 26.6.2 VM: the bridge wallpaper, a local copy of `src/reading-list.html`, the second tab selected and the pointer over the first. This is a historical comparison. The visual target is now [the real macOS 27 window over the same wallpaper](tests/native/window-wallpaper.png).
+[The original Retina desktop capture](tests/captures/packaged-desktop.png) shows the packaged `Bend Debug.app` running in a disposable macOS 26.6.2 VM: the bridge wallpaper, a local copy of `src/bend/reading-list.html`, the second tab selected and the pointer over the first. This is a historical comparison. The visual target is now [the real macOS 27 window over the same wallpaper](tests/native/window-wallpaper.png).
 
 The exporter also takes wallpaper and opaque captures. **Opaque chrome** beneath the demo corresponds to **Settings → Appearance → Browser window → Darkening: 100%**, with **Pane headers → Solid color** in Bend. `tests/chrome-contours.mjs` measures four outer corner profiles, the pane clips, and the selected tab capsule in device pixels. These checks use the native shape, rather than treating any similar-looking rounded rectangle as a match.

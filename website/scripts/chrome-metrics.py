@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as directory:
                    check=True, env={**os.environ, "BEND_WEBSITE_CHROME_CSS": str(output)})
     for name in ("chrome.css", "shortcuts.json"):
         generated = (Path(directory) / name).read_bytes()
-        target = site / "src/generated" / name
+        target = site / "src/bend/generated" / name
         if not args.check:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(generated)
