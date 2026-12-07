@@ -1,3 +1,4 @@
+import {windowEvent} from "../macos/windowServer";
 import { tabDropSlot } from "./generated/interaction-policy";
 import { tabThreshold, rowInset, tabHover, tabReturn } from "./generated/sidebar-policy";
 import { revealRow } from "../macos/scrollList";
@@ -6,7 +7,7 @@ import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import {
-  paneTitle,
+  partitionWindow,paneTitle,
   tabPinned,
   reorder,
   tabTitle,
@@ -80,6 +81,8 @@ export function useTabTracking(
         box = row.getBoundingClientRect(),
         gx = startX - box.left,
         gy = startY - box.top;
+      const frame=window.frameElement?.matches('iframe[data-bend-window]')?window.frameElement as HTMLIFrameElement:null;
+      let overlay:HTMLElement|undefined,drop:{x:number;y:number}|null=null;
       let floating: HTMLElement | undefined,
         outside: HTMLElement | undefined,
         badge: HTMLElement | undefined;
@@ -120,6 +123,7 @@ export function useTabTracking(
         if (!floating) return;
         floating.remove();
         outside?.remove();
+        overlay?.remove();
         badge?.remove();
         paneMarker?.remove();
         joinRow?.removeAttribute("data-placement");
@@ -162,11 +166,14 @@ export function useTabTracking(
             document.createTextNode(tabTitle(source)),
             thumbnail(source.layout,source),
           );
-          document.body.append(outside);
-          shell!.append(floating, badge);
-          // Keep the grabbed capsule above both the scroll mask and the
-          // window's rounded clip until the pointer actually leaves the window.
-          floatDragPreview(floating);
+          if(frame){
+            // A popover can escape a CSS clip, but not its document's viewport.
+            // Paint both previews in the desktop, retaining capture in the source.
+            overlay=frame.ownerDocument.createElement('div');overlay.className='desktop-tab-ghost bend-surface';
+            overlay.inert=true;overlay.ariaHidden='true';frame.ownerDocument.body.append(overlay);
+            overlay.append(floating,outside);
+          }else{document.body.append(outside);shell!.append(floating);floatDragPreview(floating)}
+          shell!.append(badge);
           row!.dataset.lifted = "true";
           shell!.dataset.dragKind = "tab";
           shell!.dataset.dragId = id;
@@ -176,10 +183,12 @@ export function useTabTracking(
             x >= win.left && x < win.right && y >= win.top && y < win.bottom;
         const position = (el: HTMLElement, left: number, top: number) =>
           (el.style.transform = `translate(${left}px,${top}px)`);
+        const origin=frame?.getBoundingClientRect(),px=x+(origin?.left??0),py=y+(origin?.top??0);
+        drop=frame && !inside?{x:px,y:py}:null;
         position(
           floating,
-          x - gx - (floating.popover ? 0 : win.left),
-          y - gy - (floating.popover ? 0 : win.top),
+          px - gx - (frame || floating.popover ? 0 : win.left),
+          py - gy - (frame || floating.popover ? 0 : win.top),
         );
         position(
           badge!,
@@ -192,8 +201,8 @@ export function useTabTracking(
           y >= win.top - 12 &&
           y <= win.bottom + 12;
         outside!.dataset.expanded = String(!nearWindow);
-        outside!.style.left = `${x}px`;
-        outside!.style.top = `${y}px`;
+        outside!.style.left = `${px}px`;
+        outside!.style.top = `${py}px`;
         outside!.style.transform = "translate(-46%,-50%)";
         floating.hidden = !inside;
         outside!.hidden = inside;
@@ -298,6 +307,14 @@ export function useTabTracking(
       }
       const end = (canceled = false) => {
         finish();
+        if(!canceled && frame && drop){
+          const parts=partitionWindow(live.current.s,id);
+          const tearOff={...drop,workspace:parts?.detached,accepted:false};
+          frame.dispatchEvent(new CustomEvent(windowEvent,{detail:{tearOff}}));
+          if(tearOff.accepted && parts)live.current.send({type:'didTearOff',id});
+          return;
+        }
+        if(canceled && frame && floating && original!==live.current.s.selectedTab)live.current.previewTab(original);
         if (!canceled) {
           if (returned) live.current.send({ type: "select", id });
           if (action) live.current.send(action);
@@ -338,6 +355,10 @@ export function useTabTracking(
         ?.closest<HTMLElement>("[data-tab-id]");
       if (!row) return;
       const gesture = begin(row, event.clientX, event.clientY);
+      // A fast first move can already be outside the guest document. Capture
+      // on the pressed button (so an ordinary click still selects that tab).
+      if(window.frameElement?.matches('iframe[data-bend-window]'))
+        row.querySelector('.tab-select')!.setPointerCapture(event.pointerId);
       stop = followPointer(rows!, event, {
         threshold: tabThreshold,
         onMove: (e) => gesture.move(e.clientX, e.clientY),

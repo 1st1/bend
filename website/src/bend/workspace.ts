@@ -119,7 +119,22 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
   }
   return s;
 }
+// A tear-off moves tab and page IDs together. Reopen history is window-local:
+// a transfer is not a close, and the new window gets no provisional entry.
+export function partitionWindow(s:Workspace,id:string) {
+  const tabs=windowTabs(s), index=tabs.findIndex(t=>t.id===id);
+  if(index<0 || tabs.length<2)return null;
+  const moved=tabs[index],ids=new Set(moved.pages.map(p=>p.id)),remaining=tabs.filter(t=>t!==moved);
+  const navigation=(inside:boolean)=>Object.fromEntries(Object.entries(s.navigation).filter(([key])=>ids.has(key)===inside));
+  const selected=s.selectedTab===id?remaining[Math.min(index,remaining.length-1)].id:s.selectedTab;
+  const { [id]:_, ...zooms }=s.zooms??{};
+  return {source:{...s,workspaces:[{...s.workspaces[0],tabs:remaining}],selectedTab:selected,mru:[selected,...s.mru.filter(k=>k!==id&&k!==selected)],
+      zooms,navigation:navigation(false),pendingEntry:s.pendingEntry?.tabID===id?null:s.pendingEntry},
+    detached:{...s,workspaces:[{...s.workspaces[0],tabs:[moved]}],selectedTab:id,mru:[id],navigation:navigation(true),
+      zooms:{},closedItems:[],pendingEntry:null,addressRequest:undefined,player:false,inline:false}};
+}
 export type Action =
+  | {type:"didTearOff";id:string}
   | { type: "reset"; chapter: Chapter }
   | {
       type: "select" | "closeTab" | "focus" | "closePane" | "pin" | "pinPane";
@@ -188,6 +203,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
   const edit=(tab:Tab)=>withTabs(windowTabs(s).map(t=>t.id===tab.id?tab:t));
   const select=(state:Workspace,id:string)=>({...state,selectedTab:id,mru:[id,...state.mru.filter(k=>k!==id)]});
   switch (a.type) {
+    case "didTearOff": return partitionWindow(s,a.id)?.source??s;
     case "reset":
       return initial(a.chapter);
     case "select":

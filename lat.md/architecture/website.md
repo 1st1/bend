@@ -22,6 +22,8 @@ Tabs own split trees and conversations; panes own navigation stacks. Local publi
 
 The lifted row retains the grab offset and neighboring rows slide into preview slots. Hovering a join target reveals its panes and previews a right-side join. A direct drag from a background tab into the visible page targets that page instead. Its blue rectangle follows the chosen pane edge until release or cancellation.
 
+In desktop mode the guest captures the pointer while the parent paints the tab preview beyond the iframe. [[website/src/bend/workspace.ts#partitionWindow]] splits tab and navigation state for a tear-off; the source relinquishes the tab after the destination snapshot is saved.
+
 Tabs, panes, favorites, dividers and window nudges share [[website/src/macos/drag.ts#followPointer|one pointer tracker]]. It coalesces moves per frame, delivers the release position before committing, and cancels on Escape or lost capture. Each gesture owns its preview and drop rules.
 
 Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] temporarily suppresses selection inside page content too. Playground controls accept keyboard focus without drawing focus outlines.

@@ -53,6 +53,24 @@ function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:
     const f=frame.current!;
     function message(e:Event){const msg=(e as CustomEvent).detail;
       if(msg==='activate')server.activate(w);
+      else if(msg?.tearOff){
+        const drop=msg.tearOff,el=box.current!,space=el.parentElement!.getBoundingClientRect();
+        if(drop.x<space.left||drop.y<space.top||drop.x>=space.right||drop.y>=space.bottom)return;
+        const x=Math.max(0,Math.min(drop.x-space.left-160,space.width-el.offsetWidth));
+        const y=Math.max(0,Math.min(drop.y-space.top-124,space.height-el.offsetHeight));
+        if(drop.workspace){
+          const id=server.uuid();
+          // Bootstrap through the same restoration path as reload. Don't release
+          // ownership from the source unless the destination snapshot is saved.
+          try{sessionStorage.setItem(guestStorageKey(id),JSON.stringify(drop.workspace))}catch{return}
+          const next=server.create({id,fresh:true,show:false});next.x=x;next.y=y;next.width=el.offsetWidth;next.height=el.offsetHeight;
+          server.activate(next);server.save();
+        }else{
+          // The last tab already owns its window. Move that window, keeping its live document.
+          const r=el.getBoundingClientRect();w.x+=x-(r.left-space.left);w.y+=y-(r.top-space.top);server.place(w);
+        }
+        drop.accepted=true;
+      }
       else if(msg==='newWindow')callbacks.current.create();
       else if(webLink(msg?.openLink))server.openLink(msg.openLink);
       else if(msg==='close')callbacks.current.close();
@@ -65,8 +83,8 @@ function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:
     }
     f.addEventListener(windowEvent,message);return()=>f.removeEventListener(windowEvent,message);
   },[server,w]);
-  return <div ref={box} className="desktop-window" data-key={w.window.isKeyWindow} style={{left:w.x,top:w.y,zIndex:w.layer}}>
-    <iframe title={`Bend window ${index+1}`} ref={frame} src={`?app-window=${encodeURIComponent(w.id)}${w.initialURL?`&link=${encodeURIComponent(w.initialURL)}`:''}`} />
+  return <div ref={box} className="desktop-window" data-key={w.window.isKeyWindow} style={{left:w.x,top:w.y,width:w.width,height:w.height,zIndex:w.layer}}>
+    <iframe data-bend-window="" title={`Bend window ${index+1}`} ref={frame} src={`?app-window=${encodeURIComponent(w.id)}${w.initialURL?`&link=${encodeURIComponent(w.initialURL)}`:''}`} />
   </div>;
 }
 function notify(detail:unknown){window.frameElement?.dispatchEvent(new CustomEvent(windowEvent,{detail}))}

@@ -4,7 +4,7 @@
 export const windowEvent='bend-host-window';
 export type WindowClient={setKey:(key:boolean)=>void;canReopen:()=>boolean;perform:(selector:string)=>void;shouldClose:()=>boolean;requestAddress:()=>void};
 export type FrameWindow={id:string;window:{isKeyWindow:boolean};store:{requestAddress():void};
-  initialURL?:string;x:number;y:number;layer:number;client?:WindowClient;pendingAddress:boolean};
+  initialURL?:string;width?:number;height?:number;x:number;y:number;layer:number;client?:WindowClient;pendingAddress:boolean};
 export class WindowServer {
   windows:FrameWindow[]=[];
   lastActive?:FrameWindow;
@@ -28,6 +28,7 @@ export class WindowServer {
     this.windows.push(w);if(show)this.activate(w);else this.update();return w;
   }
   openLink(url:string){const w=this.create({id:this.uuid(),fresh:true,show:false});w.initialURL=url;this.activate(w);this.save()}
+  place(w:FrameWindow){if(w.window.isKeyWindow)this.update();else this.activate(w)}
   activate(w:FrameWindow){
     if(w.window.isKeyWindow)return;
     if(this.lastActive){this.lastActive.window.isKeyWindow=false;this.lastActive.client?.setKey(false)}

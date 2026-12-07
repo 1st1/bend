@@ -67,3 +67,31 @@ test('a link window opens alongside its source in the simulated desktop',async({
   await page.reload();
   await expect(frame(1).locator('.pane.active h2')).toContainText('North traverse');
 });
+
+test('desktop tab tear-off crosses the frame, cancels, then moves the split tab intact',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});await page.goto('/?app');
+  const windows=page.locator('.desktop-window'),frame=i=>page.frameLocator('.desktop-window iframe').nth(i),first=frame(0);
+  await page.getByRole('button',{name:'Open Location…'}).click();
+  const address=first.getByLabel('Address or search');await address.press('Escape');
+  await page.getByRole('button',{name:'New Tab',exact:true}).click();await address.fill('https://field.example/notes');await address.press('Enter');
+  await page.getByRole('button',{name:'Split Right'}).click();await address.fill('https://atlas.example/ridge');await address.press('Enter');
+  const row=first.locator('.tabrow.selected .tab-select');const id=await first.locator('.browser').getAttribute('data-tab');
+  async function lift(){const r=await row.boundingBox(),w=await windows.first().boundingBox();await page.mouse.move(r.x+40,r.y+r.height/2);await page.mouse.down();await page.mouse.move(r.x+60,r.y+r.height/2,{steps:4});await page.mouse.move(w.x+w.width+90,w.y+175,{steps:16});await expect(page.locator('.desktop-tab-ghost .detached-tab-card')).toBeVisible()}
+  await lift();await page.keyboard.press('Escape');await page.mouse.up();await expect(windows).toHaveCount(1);await expect(first.locator('.tabrow')).toHaveCount(2);
+  await lift();await page.mouse.up();await expect(windows).toHaveCount(2);await expect(page.locator('.desktop-tab-ghost')).toHaveCount(0);
+  await expect(first.locator('.tabrow')).toHaveCount(1);await expect(frame(1).locator('.browser')).toHaveAttribute('data-tab',id);await expect(frame(1).locator('.pane')).toHaveCount(2);
+  await expect(frame(1).locator('.pane.active h2')).toContainText('North traverse');
+  await page.reload();await expect(frame(1).locator('.pane')).toHaveCount(2);await expect(first.locator('.tabrow')).toHaveCount(1);
+});
+
+test('a fast drag out with one tab moves its existing window',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});await page.goto('/?app');
+  const box=page.locator('.desktop-window'),guest=page.frameLocator('.desktop-window iframe');
+  await page.getByRole('button',{name:'Open Location…'}).click();await guest.getByLabel('Address or search').press('Escape');
+  const start=await box.boundingBox(),row=await guest.locator('.tab-select').boundingBox();
+  await page.mouse.move(row.x+24,row.y+row.height/2);await page.mouse.down();
+  await page.mouse.move(start.x+start.width+80,start.y+160);
+  await expect(page.locator('.desktop-tab-ghost .detached-tab-card')).toBeVisible();
+  await page.mouse.up();
+  await expect(box).toHaveCount(1);await expect.poll(async()=>(await box.boundingBox()).x).toBeGreaterThan(start.x);
+});
