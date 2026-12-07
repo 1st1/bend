@@ -34,7 +34,7 @@ Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] te
 
 [chrome.css](../../website/src/macos/chrome.css) defines the window glass; [browser.css](../../website/src/bend/browser.css) treats the live content beneath pane headers. Opaque chrome and reduced transparency use solid materials. [glass.spec.mjs](../../website/compat/glass.spec.mjs) exercises the treatment across browsers.
 
-The simulated desktop and [[website/src/macos/WindowFrame.tsx#WindowFrame]] share the same outer corner extent. The pane radius subtracts the native pane inset. [The contour comparison](../../website/tests/chrome-contours.mjs) checks rendered edges against Golden Gate captures.
+[[website/src/macos/WindowFrame.tsx#WindowFrame]] paints the dark keyline and inner highlight on the same curve as the window clip. The desktop casts a shadow from the transparent guest instead of clipping that curve again. Pane radii subtract the native inset. [The contour comparison](../../website/tests/chrome-contours.mjs) checks window and pane edges against Golden Gate captures.
 
 [[website/src/macos/ContextMenu.tsx#ContextMenu]] draws menu material separately from labels, keyboard shortcuts and permission submenus. [sidebar-chrome.spec.mjs](../../website/tests/sidebar-chrome.spec.mjs) compares backing transmission, the lifted favorite tile and the filled pin against Golden Gate captures.
 

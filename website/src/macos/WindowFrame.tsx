@@ -50,16 +50,17 @@ export function WindowFrame() {
           y2="16"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="white" stopOpacity=".14" />
+          <stop stopColor="white" stopOpacity=".29" />
           <stop offset="1" stopColor="white" stopOpacity=".045" />
         </linearGradient>
       </defs>
       <use
         href={`#${silhouette}`}
         stroke={`url(#${light})`}
-        strokeWidth="1.8"
+        strokeWidth="3"
         clipPath={`url(#${clip})`}
       />
+      <use href={`#${silhouette}`} stroke="black" strokeOpacity=".78" strokeWidth="1" clipPath={`url(#${clip})`} />
     </svg>
   );
 }
