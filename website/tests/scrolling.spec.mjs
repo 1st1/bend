@@ -152,13 +152,13 @@ test('titlebar glass draft tunes two full-height blur layers and exports the vis
 });
 
 test('tab handle draft follows selection, compares against the original and exports edge values',async({page})=>{
-  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.handleJSON=s}}));
+  await page.addInitScript(()=>{localStorage.setItem('bend.tab-handle.v1',JSON.stringify({topGlow:17,bottomGlow:17}));Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.handleJSON=s}})});
   await page.goto('/');
   const row=page.locator('.sidebar .tabrow.selected');
   const shadow=()=>row.evaluate(el=>getComputedStyle(el).boxShadow);
   const baseline=await shadow();
   await page.getByRole('button',{name:/Tab handles/}).click();
-  const left=page.getByRole('slider',{name:'Left highlight'});await left.press('End');
+  const left=page.getByRole('slider',{name:'Horizontal highlight'});await left.press('End');
   const draft=await shadow();expect(draft).not.toEqual(baseline);
   const preview=page.locator('.handle-swatch'),glow=page.getByRole('slider',{name:'Outer glow'});
   await glow.focus();await glow.press('End');await expect(glow).toBeFocused();
@@ -167,6 +167,6 @@ test('tab handle draft follows selection, compares against the original and expo
   expect(await shadow()).not.toBe(draft);await glow.press('Home');
   await page.locator('.tabrow:not(.selected) .tab-select').first().click();expect(await shadow()).toBe(draft);
   await page.getByRole('button',{name:'Show original'}).click();expect(await shadow()).toBe(baseline);
-  await page.getByRole('button',{name:'Copy settings'}).click();expect(await page.evaluate(()=>JSON.parse(window.handleJSON))).toMatchObject({material:'bend-tab-handle',leftHighlight:100});
+  await page.getByRole('button',{name:'Copy settings'}).click();expect(await page.evaluate(()=>JSON.parse(window.handleJSON))).toMatchObject({material:'bend-tab-handle',version:2,horizontalHighlight:100,verticalGlow:17});
   await page.reload();await page.getByRole('button',{name:/Tab handles/}).click();await expect(left).toHaveValue('100');
 });
