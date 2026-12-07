@@ -495,6 +495,20 @@ test("Hacker Notes favorite opens a local feed and its stories", async ({
   ).toBeVisible();
 });
 
+test("the L favorite stays selected when its bottom link opens in a pane",async({page})=>{
+  await page.goto('/');
+  const tile=page.locator('.favorite-slot[data-url="bend://log"] button'),win=page.locator('.browser');
+  await tile.click();await expect(tile).toHaveAttribute('aria-pressed','true');
+  const tab=await win.getAttribute('data-tab'),source=await win.locator('.tree-leaf').getAttribute('data-pane');
+  await win.locator('.nativepage .bookmarks button').last().click({button:'right'});
+  await page.getByRole('menuitem',{name:'Open Link in New Pane'}).click();
+  await expect(win.locator('.tree-leaf')).toHaveCount(2);
+  await expect(win.locator('.tree-leaf:has(.pane.active)')).not.toHaveAttribute('data-pane',source);
+  await expect(win).toHaveAttribute('data-tab',tab);await expect(tile).toHaveAttribute('aria-pressed','true');
+  await expect(win.locator('.favorite-grid [aria-pressed=true]')).toHaveCount(1);
+  await tile.click();await expect(win.locator('.tree-leaf:has(.pane.active)')).toHaveAttribute('data-pane',source);
+});
+
 test("favorite tiles move across rows without opening the dragged page", async ({
   page,
 }) => {

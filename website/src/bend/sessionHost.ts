@@ -51,6 +51,7 @@ function favoriteRead(s: Workspace) {
   };
 }
 export const visibleTabs = (s: Workspace) => native.sidebarTabs(favoriteRead(s));
+export const selectedFavorite=(s:Workspace)=>native.selectedSidebarFavorite(favoriteRead(s),activeTab(s))?.id;
 export function mayFavorite(s: Workspace, id: string) {
   const t = windowTabs(s).find((t) => t.id === id);
   return !!t && native.canFavorite(favoriteRead(s), t);

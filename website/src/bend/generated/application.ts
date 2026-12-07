@@ -8,6 +8,22 @@ import type {closeGroups} from "./sidebar-policy";
 import type { Axis, Tree } from "../workspace";
 import type { Edge } from "./pane-ops";
 
+export function selectedSidebarFavorite(self: FavoriteRead, tab: NativeTab): Favorite | null {
+  {
+    const focused = favoriteForTab(self, tab);
+    if (focused != null && favoriteTarget(self, focused.id)?.tab.id === tab.id) {
+      return focused;
+    }
+  }
+  {
+    const represented = sidebarFavorite(self, tab);
+    if (represented != null) {
+      return represented;
+    }
+  }
+  return self.favorites.find(($0) => favoriteTarget(self, $0.id)?.page.id === tab.focusedPane) ?? null;
+}
+
 export function sidebarTabs(self: FavoriteRead): NativeTab[] {
   return self.session.workspaces.flatMap(v => v.tabs).filter(($0) => sidebarFavorite(self, $0) == null);
 }

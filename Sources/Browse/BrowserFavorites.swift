@@ -18,6 +18,12 @@ extension BrowserStore {
         return nil
     }
 
+    func selectedSidebarFavorite(in tab: BrowserTab) -> SidebarFavorite? {
+        if let focused = favorite(for: tab), favoriteTarget(focused.id)?.tab.id == tab.id { return focused }
+        if let represented = sidebarFavorite(representing: tab) { return represented }
+        return favorites.first { favoriteTarget($0.id)?.page.id == tab.focusedPane }
+    }
+
     func favoritePage(in tab: BrowserTab) -> Page? {
         tab.pages.first { $0.id == tab.focusedPane }
     }

@@ -25,6 +25,7 @@ import {
   Search,
   X,
 } from "lucide-react";
+import {selectedFavorite} from "./sessionHost";
 import { trackPane } from "./paneTracking";
 import { useTabTracking, type TabDragSurface } from "./tabTracking";
 import { SlidingPanel } from "./Motion";
@@ -44,7 +45,7 @@ import {
   tabPinned,
   paneTitle,
   urlOf,
-  type Leaf,pageIn,focused as focusedPage,
+  type Leaf,pageIn,
   type Tab,
   type Workspace,
   type Action,
@@ -608,7 +609,6 @@ export function Sidebar({
   onEnter?: () => void;
   onLeave?: () => void;
 }) {
-  const active = s.workspaces[0].tabs.find((t) => t.id === s.selectedTab)!;
   const targets = s.favorites.map(({id:url}) => ({
     url,
     target: favoriteTarget(s, url),
@@ -697,10 +697,7 @@ export function Sidebar({
       </div>
       <Favorites
         urls={s.favorites.map(f=>f.id)}
-        active={
-          s.favorites.find(f=>f.id===focusedPage(active).favoriteID)?.id ??
-          targets.find(({ target }) => target?.pane.id === active.focusedPane)?.url
-        }
+        active={selectedFavorite(s)}
         preview={(url, el) =>
           hover(targets.find((f) => f.url === url)?.target?.tab, el)
         }
