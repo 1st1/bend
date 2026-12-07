@@ -4,13 +4,13 @@ import { fileURLToPath } from "node:url";
 
 // One scrubber, the same named checkpoint in all four renderers. The detailed
 // Playwright report retains RGBA errors and diff images for individual failures.
-const site = fileURLToPath(new URL("../", import.meta.url));
+const site = fileURLToPath(new URL("../../", import.meta.url));
 const steps = JSON.parse(
-  fs.readFileSync(path.join(site, "swift-compat/timeline.json")),
+  fs.readFileSync(path.join(site, "tests/swift-compat/timeline.json")),
 ).filter((s) => s.frame);
 export default class GestureGallery {
   projects = new Set();
-  dir = path.join(site, "swift-compat/results/frames");
+  dir = path.join(site, "tests/swift-compat/results/frames");
   onTestEnd(test, result) {
     if (path.basename(test.location.file) !== "timeline.spec.mjs") return;
     const project = test.parent.project().name;

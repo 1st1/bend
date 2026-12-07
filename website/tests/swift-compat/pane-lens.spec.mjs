@@ -1,4 +1,4 @@
-import { frameWorkspace } from "../swift-compat/stage.mjs";
+import { frameWorkspace } from "./stage.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { PNG } from "pngjs";
@@ -35,12 +35,12 @@ test("scrolled diagonal rule under the pane title bevel", async ({
   const frame = await (
     await page.locator(".sample-webview").elementHandle()
   ).contentFrame();
-  await frame.addStyleTag({ path: "swift-compat/pane-rule.css" });
+  await frame.addStyleTag({ path: "tests/swift-compat/pane-rule.css" });
   await frame.evaluate(() => scrollTo(0, 160));
   await win.focus();
   await page.mouse.move(0, 0);
   const native = fs.readFileSync(
-      new URL("./native/window-reading-probe.png", import.meta.url),
+      new URL("../native/window-reading-probe.png", import.meta.url),
     ),
     on = await snap();
   const [target, plain] = [native, on].map((bytes) =>

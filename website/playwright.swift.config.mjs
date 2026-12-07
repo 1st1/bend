@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import base from "./playwright.config.mjs";
-import { headlessEngines } from "./scripts/headless-engines.mjs";
+import { headlessEngines } from "./tests/headless-engines.mjs";
 export default defineConfig({
   ...base,
   use: {
@@ -11,19 +11,12 @@ export default defineConfig({
   },
   projects: headlessEngines(),
   workers: 1,
-  testMatch: [
-    "**/parity.spec.mjs",
-    "**/window-parity.spec.mjs",
-    "**/selected-tab-glass.spec.mjs",
-    "**/timeline.spec.mjs",
-    "**/pane-lens.spec.mjs",
-    "**/player-visual.spec.mjs",
-    "**/sidebar-chrome.spec.mjs",
-  ],
-  outputDir: "swift-compat/results",
+  testDir: "./tests/swift-compat",
+  testMatch: "**/*.spec.mjs",
+  outputDir: "tests/swift-compat/results",
   reporter: [
     ["list"],
-    ["html", { outputFolder: "swift-compat/report", open: "never" }],
-    ["./scripts/gesture-gallery.mjs"],
+    ["html", { outputFolder: "tests/swift-compat/report", open: "never" }],
+    ["./tests/swift-compat/gesture-gallery.mjs"],
   ],
 });

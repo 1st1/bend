@@ -105,12 +105,12 @@ npx playwright install chromium firefox webkit
 npm run swift:replay     # browser-only timeline rehearsal, all three headless engines
 npm run references       # record Swift frames on the unlocked Golden Gate guest
 npm run test:swift       # compare static scenes AND held-gesture checkpoints
-npx playwright show-report swift-compat/report
+npx playwright show-report tests/swift-compat/report
 ```
 
 Use the same Golden Gate build for both sides. The guest needs a logged-in desktop, a 2× backing display, matching appearance settings, and Swift Command Line Tools. The script builds `~/Applications/Bend Website Recorder.app`, which loads the test bundle into a normal AppKit event loop. It dispatches events to its own key window and captures only its own windows. Recording moves the guest pointer; it does not drive the host desktop. `npm run references` writes `tests/native/` only after a complete run. Review new native PNGs before committing them. The dedicated `website-swift-compat.yml` workflow is manual and expects a self-hosted `golden-gate-visual` runner in that guest.
 
-`swift-compat/timeline.json` defines pointer coordinates in points from the upper-left of a 1000×620 window, explicit hold times, releases, tab creation and scroll offsets. Checkpoints cover hover, the five-point drag threshold, the lifted row and gap, a delayed join target, a pane-edge preview, the committed drop, and the top, middle and bottom of a crowded sidebar. They're snapshots of gesture states, not a frame-rate benchmark. A 24-tab overflow step exercises the real tab list. The guest records the script digest alongside the OS build to detect stale captures.
+`tests/swift-compat/timeline.json` defines pointer coordinates in points from the upper-left of a 1000×620 window, explicit hold times, releases, tab creation and scroll offsets. Checkpoints cover hover, the five-point drag threshold, the lifted row and gap, a delayed join target, a pane-edge preview, the committed drop, and the top, middle and bottom of a crowded sidebar. They're snapshots of gesture states, not a frame-rate benchmark. A 24-tab overflow step exercises the real tab list. The guest records the script digest alongside the OS build to detect stale captures.
 
 The HTML report retains React, Swift and amplified difference images per comparison. Window and gesture frames require identical dimensions and **zero differing RGBA pixels**; aggregate scores never override that gate. A missing reference is a failure. Browser-only rehearsal checks interactions and produces screenshots, but does not establish native visual parity.
 
@@ -120,4 +120,4 @@ The HTML report retains React, Swift and amplified difference images per compari
 
 [The original Retina desktop capture](tests/captures/packaged-desktop.png) shows the packaged `Bend Debug.app` running in a disposable macOS 26.6.2 VM: the bridge wallpaper, a local copy of `src/bend/reading-list.html`, the second tab selected and the pointer over the first. This is a historical comparison. The visual target is now [the real macOS 27 window over the same wallpaper](tests/native/window-wallpaper.png).
 
-The exporter also takes wallpaper and opaque captures. **Opaque chrome** beneath the demo corresponds to **Settings → Appearance → Browser window → Darkening: 100%**, with **Pane headers → Solid color** in Bend. `tests/chrome-contours.mjs` measures four outer corner profiles, the pane clips, and the selected tab capsule in device pixels. These checks use the native shape, rather than treating any similar-looking rounded rectangle as a match.
+The exporter also takes wallpaper and opaque captures. **Opaque chrome** beneath the demo corresponds to **Settings → Appearance → Browser window → Darkening: 100%**, with **Pane headers → Solid color** in Bend. `tests/swift-compat/chrome-contours.mjs` measures four outer corner profiles, the pane clips, and the selected tab capsule in device pixels. These checks use the native shape, rather than treating any similar-looking rounded rectangle as a match.

@@ -33,5 +33,5 @@ jobs:
           name: golden-gate-compat
           path: |
             website/tests/native/
-            website/swift-compat/report/
-            website/swift-compat/results/frames/
+            website/tests/swift-compat/report/
+            website/tests/swift-compat/results/frames/

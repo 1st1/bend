@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { PNG } from "pngjs";
 import fs from "node:fs";
-import { frameWorkspace } from "../swift-compat/stage.mjs";
+import { frameWorkspace } from "./stage.mjs";
 
 test("paused mini-player matches the native card, title, timeline and transport", async ({
   page,
@@ -16,7 +16,7 @@ test("paused mini-player matches the native card, title, timeline and transport"
   await page.locator(".tab-select").filter({ hasText: "New tab" }).click();
   await page.mouse.move(400, 420);
   const native = PNG.sync.read(
-    fs.readFileSync(new URL("./native/window-player.png", import.meta.url)),
+    fs.readFileSync(new URL("../native/window-player.png", import.meta.url)),
   );
   const web = PNG.sync.read(await snap());
   for (const [name, im] of [

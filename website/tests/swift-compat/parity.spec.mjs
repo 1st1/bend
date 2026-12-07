@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
-import { compareFrame } from "../swift-compat/pixels.mjs";
-const native = (name) => new URL("./native/" + name, import.meta.url);
+import { compareFrame } from "./pixels.mjs";
+const native = (name) => new URL("../native/" + name, import.meta.url);
 for (const name of ["sidebar-row", "favorites", "popup-row"])
   test(`Swift → DOM: ${name}`, async ({ page }, info) => {
     await page.goto("/?reference");

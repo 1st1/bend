@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { PNG } from "pngjs";
-import { frameWorkspace } from "../swift-compat/stage.mjs";
+import { frameWorkspace } from "./stage.mjs";
 const native = (name) =>
   PNG.sync.read(
-    fs.readFileSync(new URL(`./native/${name}.png`, import.meta.url)),
+    fs.readFileSync(new URL(`../native/${name}.png`, import.meta.url)),
   );
 const rgb = (im, x, y) =>
   Array.from(

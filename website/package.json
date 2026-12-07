@@ -26,7 +26,7 @@
     "swift:replay": "BEND_REPLAY_ONLY=1 playwright test -c playwright.swift.config.mjs timeline",
     "chrome:generate": "python3 scripts/chrome-metrics.py",
     "chrome:check": "python3 scripts/chrome-metrics.py --check",
-    "references": "python3 scripts/native-references.py",
+    "references": "python3 tests/swift-compat/native-references.py",
     "application:report": "node scripts/application-report.mjs"
   },
   "dependencies": {

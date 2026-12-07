@@ -1,9 +1,9 @@
 import { defineConfig } from "@playwright/test";
 import base from "./playwright.config.mjs";
-import { headlessEngines } from "./scripts/headless-engines.mjs";
+import { headlessEngines } from "./tests/headless-engines.mjs";
 
 export default defineConfig({
-  testDir: "./compat",
+  testDir: "./tests/compat",
   outputDir: "./test-results/engines",
   reporter: "list",
   webServer: base.webServer,

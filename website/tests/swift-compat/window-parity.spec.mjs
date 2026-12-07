@@ -1,9 +1,9 @@
-import { splitRight } from "./workspace-controls.mjs";
-import { frameWorkspace } from "../swift-compat/stage.mjs";
+import { splitRight } from "../workspace-controls.mjs";
+import { frameWorkspace } from "./stage.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { checkContours } from "./chrome-contours.mjs";
-import { compareFrame, regionRGB } from "../swift-compat/pixels.mjs";
+import { compareFrame, regionRGB } from "./pixels.mjs";
 
 // Size and backing only. Every scene below operates the public interactive tour;
 // there are no fixture-only versions of controls, pages, or workspace CSS.
@@ -76,7 +76,7 @@ for (const scene of scenes)
     const capture = await frameWorkspace(page, photo);
     await page.mouse.move(0, 0);
     const expected = fs.readFileSync(
-      new URL(`./native/window-${scene}.png`, import.meta.url),
+      new URL(`../native/window-${scene}.png`, import.meta.url),
     );
     await expect(win).toHaveAttribute("data-key", "true");
     const actual = await capture({ animations: "disabled" });

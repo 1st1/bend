@@ -1,12 +1,12 @@
-import { frameWorkspace } from "../swift-compat/stage.mjs";
+import { frameWorkspace } from "./stage.mjs";
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { PNG } from "pngjs";
-import { compareFrame } from "../swift-compat/pixels.mjs";
+import { compareFrame } from "./pixels.mjs";
 
 const steps = JSON.parse(
-  fs.readFileSync(new URL("../swift-compat/timeline.json", import.meta.url)),
+  fs.readFileSync(new URL("./timeline.json", import.meta.url)),
 );
 test("held tab glass follows the sidebar and pane backings", async ({
   page,
@@ -41,7 +41,7 @@ test("held tab glass follows the sidebar and pane backings", async ({
   };
   const native = sample(
     fs.readFileSync(
-      new URL("./native/window-timeline-reorder-gap.png", import.meta.url),
+      new URL("../native/window-timeline-reorder-gap.png", import.meta.url),
     ),
   );
   const web = sample(actual);
@@ -71,12 +71,12 @@ test("foreground gesture timeline and crowded sidebar", async ({
   const failures = [];
   if (process.env.BEND_REPLAY_ONLY !== "1") {
     const meta = JSON.parse(
-      fs.readFileSync(new URL("./native/platform.json", import.meta.url)),
+      fs.readFileSync(new URL("../native/platform.json", import.meta.url)),
     );
     const digest = createHash("sha256")
       .update(
         fs.readFileSync(
-          new URL("../swift-compat/timeline.json", import.meta.url),
+          new URL("./timeline.json", import.meta.url),
         ),
       )
       .digest("hex");
@@ -137,7 +137,7 @@ test("foreground gesture timeline and crowded sidebar", async ({
       continue;
     }
     const ref = new URL(
-      `./native/window-timeline-${step.frame}.png`,
+      `../native/window-timeline-${step.frame}.png`,
       import.meta.url,
     );
     const error = await compareFrame(

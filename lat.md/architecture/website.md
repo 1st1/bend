@@ -32,15 +32,15 @@ Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] te
 
 ## Glass rendering
 
-[chrome.css](../../website/src/macos/chrome.css) defines the window glass; [browser.css](../../website/src/bend/browser.css) treats the live content beneath pane headers. Opaque chrome and reduced transparency use solid materials. [glass.spec.mjs](../../website/compat/glass.spec.mjs) exercises the treatment across browsers.
+[chrome.css](../../website/src/macos/chrome.css) defines the window glass; [browser.css](../../website/src/bend/browser.css) treats the live content beneath pane headers. Opaque chrome and reduced transparency use solid materials. [glass.spec.mjs](../../website/tests/compat/glass.spec.mjs) exercises the treatment across browsers.
 
 [[website/src/bend/GlassLab.tsx#GlassLab]] edits a local draft of the default [[website/src/bend/titlebarGlass.ts#defaults|titlebar material]]. [The draft stylesheet](../../website/src/bend/glass-lab.css) stacks strong and light backdrop filters across the entire titlebar with independent opacity, then paints tint and bevel gradients below the controls. The sidebar can export the settings for reproduction.
 
 [[website/src/bend/TabHandleLab.tsx#TabHandleLab]] previews highlights, shadows, and glow symmetrically across each axis on the selected sidebar tab with a pinned preview that stays visible while sliders have focus. Draft settings persist locally and can be copied as JSON; closing the editor restores the [[website/src/bend/tabHandleMaterial.ts#defaultHandleShadow|default tab border]].
 
-[[website/src/macos/WindowFrame.tsx#WindowFrame]] paints the dark keyline and inner highlight on the same curve as the window clip. The desktop casts a shadow from the transparent guest instead of clipping that curve again. Pane radii subtract the native inset. [The contour comparison](../../website/tests/chrome-contours.mjs) checks window and pane edges against Golden Gate captures.
+[[website/src/macos/WindowFrame.tsx#WindowFrame]] paints the dark keyline and inner highlight on the same curve as the window clip. The desktop casts a shadow from the transparent guest instead of clipping that curve again. Pane radii subtract the native inset. [The contour comparison](../../website/tests/swift-compat/chrome-contours.mjs) checks window and pane edges against Golden Gate captures.
 
-[[website/src/macos/ContextMenu.tsx#ContextMenu]] draws menu material separately from labels, keyboard shortcuts and permission submenus. [sidebar-chrome.spec.mjs](../../website/tests/sidebar-chrome.spec.mjs) compares backing transmission, the lifted favorite tile and the filled pin against Golden Gate captures.
+[[website/src/macos/ContextMenu.tsx#ContextMenu]] draws menu material separately from labels, keyboard shortcuts and permission submenus. [sidebar-chrome.spec.mjs](../../website/tests/swift-compat/sidebar-chrome.spec.mjs) compares backing transmission, the lifted favorite tile and the filled pin against Golden Gate captures.
 
 ## Workspace motion
 
@@ -106,12 +106,12 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [WebsiteReferenceTests.swift](../../Tests/BrowseTests/WebsiteReferenceTests.swift) captures the real browser window and its popup children on a controlled backing, renders isolated controls, and exports pane geometry. The shipping app has no capture hooks or web-specific layout modes.
 
-Workspace captures require the native app to be frontmost and the window or its popup to be key before and after sampling. [[website/scripts/native-references.py]] stages the run separately so an interrupted capture cannot replace the reference set.
+Workspace captures require the native app to be frontmost and the window or its popup to be key before and after sampling. [[website/tests/swift-compat/native-references.py]] stages the run separately so an interrupted capture cannot replace the reference set.
 
-[player-visual.spec.mjs](../../website/tests/player-visual.spec.mjs) compares the paused mini-player’s text and transport geometry against an active native window and checks the inline overlay’s sizing independently of the video frame.
+[player-visual.spec.mjs](../../website/tests/swift-compat/player-visual.spec.mjs) compares the paused mini-player’s text and transport geometry against an active native window and checks the inline overlay’s sizing independently of the video frame.
 
-[parity.spec.mjs](../../website/tests/parity.spec.mjs) compares production widgets with the native PNGs at double resolution. Both isolated widgets and full windows require identical RGBA pixels; nested pane frames are compared exactly. [website-swift-compat.yml](../../.github/workflows/website-swift-compat.yml) runs the expensive comparisons only on explicit dispatch.
+[parity.spec.mjs](../../website/tests/swift-compat/parity.spec.mjs) compares production widgets with the native PNGs at double resolution. Both isolated widgets and full windows require identical RGBA pixels; nested pane frames are compared exactly. [website-swift-compat.yml](../../.github/workflows/website-swift-compat.yml) runs the expensive comparisons only on explicit dispatch.
 
 The native start page owns shortcut labels and key combinations. [[website/scripts/chrome-metrics.py]] exports them with the chrome dimensions so the web build can use both without requiring Swift.
 
-[timeline.json](../../website/swift-compat/timeline.json) drives native and browser captures at matching pointer coordinates and hold times, including lifted rows, pane-edge joins, and a crowded sidebar at three scroll offsets. [pixels.mjs](../../website/swift-compat/pixels.mjs) compares RGBA pixels and attaches native, browser and difference images to the opt-in report. The ordinary browser suite does not load these references.
+[timeline.json](../../website/tests/swift-compat/timeline.json) drives native and browser captures at matching pointer coordinates and hold times, including lifted rows, pane-edge joins, and a crowded sidebar at three scroll offsets. [pixels.mjs](../../website/tests/swift-compat/pixels.mjs) compares RGBA pixels and attaches native, browser and difference images to the opt-in report. The ordinary browser suite does not load these references.

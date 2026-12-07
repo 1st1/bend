@@ -225,7 +225,7 @@ import Testing
     if timeline {
         struct Step: Decodable {let event:String;let x,y:Double?;let settle,count,offset:Int?;let frame:String?}
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let steps=try JSONDecoder().decode([Step].self,from:Data(contentsOf:root.appendingPathComponent("website/swift-compat/timeline.json")))
+        let steps=try JSONDecoder().decode([Step].self,from:Data(contentsOf:root.appendingPathComponent("website/tests/swift-compat/timeline.json")))
         store.select(reading.id)
         let publication=store.controller(for:reading.pages[0]).webView
         let edition=try String(contentsOf:root.appendingPathComponent("website/src/bend/reading-list.html"),encoding:.utf8)
@@ -314,7 +314,7 @@ import Testing
     for _ in 0..<100 where page.webView.title != "Reading list" { try await Task.sleep(for: .milliseconds(40)) }
     try #require(page.webView.title == "Reading list")
     try await capture("reading")
-    let chart = try String(contentsOf:root.appendingPathComponent("website/swift-compat/pane-rule.css"),encoding:.utf8)
+    let chart = try String(contentsOf:root.appendingPathComponent("website/tests/swift-compat/pane-rule.css"),encoding:.utf8)
     _ = try await page.webView.callAsyncJavaScript("""
         const style=document.createElement('style');style.id='pane-rule';style.textContent=css;document.head.append(style);
         window.scrollTo(0,160); return window.scrollY;
