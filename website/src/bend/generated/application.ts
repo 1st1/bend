@@ -183,6 +183,19 @@ export function main(self: LaunchHost): void {
   (() => app.run())();
 }
 
+export function selectExistingTab(self: NativeSession, id: string): boolean {
+  if (!(self.workspaces.some(($0) => $0.tabs.some(($0) => $0.id === id)))) { return false; }
+  self.selectedTab = id;
+  return true;
+}
+
+export function selectionHistory(self: NativeSession, previous: string[]): string[] {
+  const available = new Set(self.workspaces.flatMap(v => v.tabs).map(v => v.id));
+  let ordered = previous.filter(($0) => available.has($0) && $0 !== self.selectedTab).slice();
+  ordered.splice(0, 0, self.selectedTab);
+  return ordered;
+}
+
 export function isValid(h: Pick<SessionHost,"paneIDs">, self: NativeSession): boolean {
   const tabs = self.workspaces.flatMap(v => v.tabs);
   const pages = tabs.flatMap(v => v.pages);

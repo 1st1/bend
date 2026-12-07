@@ -179,13 +179,11 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
     p = focused(t);
   const withTabs=(tabs:Tab[])=>({...s,workspaces:[{...s.workspaces[0],tabs}]});
   const edit=(tab:Tab)=>withTabs(windowTabs(s).map(t=>t.id===tab.id?tab:t));
-  const select=(state:Workspace,id:string)=>({...state,selectedTab:id,mru:[id,...state.mru.filter(k=>k!==id)]});
   switch (a.type) {
     case "didTearOff": return a.session;
     case "reset":
       return initial(a.chapter);
     case "select":
-      return windowTabs(s).some((t) => t.id === a.id) ? select(s, a.id) : s;
     case "closeGroup": case "showHistory": case "showChatHistory": case "showChangelog":
     case "new": case "duplicate": case "reopenClosed": case "cancelEntry": case "openLocation":
     case "linkPane": case "navigate": case "forward": case "back": case "closeTab": case "closePane": case "split":

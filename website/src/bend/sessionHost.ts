@@ -136,11 +136,11 @@ export function partitionWindow(s:Workspace,id:string,pane?:string){
       get pendingAddressEntry(){return draft.pendingEntry??null},
       set pendingAddressEntry(entry){draft.pendingEntry=entry},
     },id,[...ids]);
-    draft.mru=[draft.selectedTab,...draft.mru.filter(key=>key!==draft.selectedTab&&windowTabs(draft).some(t=>t.id===key))];
+    draft.mru=native.selectionHistory(draft,draft.mru);
     for(const key of ids)delete draft.navigation[key];
   });
   if(!validWindowSession(source)||!validWindowSession(destination))return null;
-  const detached:Workspace={...s,...destination,serial,mru:[incoming.id],
+  const detached:Workspace={...s,...destination,serial,mru:native.selectionHistory(destination,[]),
     navigation:Object.fromEntries(Object.entries(s.navigation).filter(([key])=>ids.has(key))),
     zooms:{},closedItems:[],pendingEntry:null,addressRequest:undefined,player:false,inline:false};
   return movesWindow?{kind:'move' as const,detached}:{kind:'transfer' as const,source,detached};
@@ -216,7 +216,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
       },
       focus: (id) => native.focus(store, id),
       select: (id) => {
-        s.selectedTab = id;
+        native.selectExistingTab(s,id);
       },
       requestAddress: () => {
         s.addressRequest = (s.addressRequest ?? 0) + 1;
@@ -251,6 +251,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
       case "duplicate":
         native.duplicateTab(store, a.id);
         break;
+      case "select": store.select(a.id); break;
       case "focus":
         native.focus(store, a.id);
         break;
@@ -335,10 +336,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         throw Error(`Not a native transaction: ${a.type}`);
     }
     if (counters.size) s.serial++;
-    if (state.selectedTab !== s.selectedTab || s.mru.some((id) => !windowTabs(s).some((t) => t.id === id)))
-      s.mru = [
-        s.selectedTab,
-        ...s.mru.filter((id) => id !== s.selectedTab && windowTabs(s).some((t) => t.id === id)),
-      ];
+    const order=native.selectionHistory(s,s.mru);
+    if(order.length!==s.mru.length || order.some((id,i)=>id!==s.mru[i]))s.mru=order;
   });
 }

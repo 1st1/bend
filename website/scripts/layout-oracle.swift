@@ -91,6 +91,18 @@ import Foundation
             }
         } }
         let source = BrowserTab(pages: [d,e])
+        var selection = BrowserSession()
+        selection.workspaces = [Workspace(name:"Selection",tabs:[source,dest])]
+        selection.selectedTab = source.id
+        var previous = [UUID(),source.id]
+        let start = previous
+        var selections: [[String:Any]] = []
+        for target in [dest.id, UUID(), dest.id, source.id] {
+            let accepted = selection.selectExistingTab(target)
+            previous = selection.selectionHistory(previous)
+            selections.append(["target":target.uuidString,"accepted":accepted,"selected":selection.selectedTab.uuidString,"order":try json(previous)])
+        }
+        samples.append(["op":"selectionSequence","tabs":try json([source.id,dest.id]),"initial":try json(start),"events":selections])
         for w in [0.0, 339.49, 339.5, 340, 346, 685, 686, 1200] {
             for h in [0.0, 239.49, 239.5, 240, 485, 486, 800] {
                 let size = CGSize(width:w,height:h), g = PaneGeometry(layout:dest.layout,viewport:size)

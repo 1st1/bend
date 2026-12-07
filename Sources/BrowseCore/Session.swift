@@ -358,6 +358,19 @@ public struct BrowserSession: Codable, Sendable {
         }
     }
 
+    public mutating func selectExistingTab(_ id: UUID) -> Bool {
+        guard workspaces.contains(where: { $0.tabs.contains { $0.id == id } }) else { return false }
+        selectedTab = id
+        return true
+    }
+
+    public func selectionHistory(_ previous: [UUID]) -> [UUID] {
+        let available = Set(workspaces.flatMap(\.tabs).map(\.id))
+        var ordered = previous.filter { available.contains($0) && $0 != selectedTab }
+        ordered.insert(selectedTab, at: 0)
+        return ordered
+    }
+
     public func transfersLastTab(_ original: BrowserTab, paneID: UUID? = nil) -> Bool {
         return workspaces.flatMap(\.tabs).count == 1 && (paneID == nil || original.pages.count == 1)
     }

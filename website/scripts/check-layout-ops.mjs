@@ -61,6 +61,14 @@ try {
       if(input) old.add(id);
       return {id:old.has(id)?id:"fresh",axis,ratio:fraction,a:tree(first,input),b:tree(second,input),...(isAutomatic===undefined?{}:{isAutomatic})};
     }
+    if(op==='selectionSequence'){
+      let state={...initial(),selectedTab:row.tabs[0],mru:row.initial,workspaces:[{id:'workspace',tabs:row.tabs.map(id=>makeTab(id,{id,address:'bend://start'}))}]};
+      for(const event of row.events){
+        state=reducer(state,{type:'select',id:event.target});
+        assert.equal(state.selectedTab,event.selected);assert.deepEqual(state.mru,event.order);
+      }
+      continue;
+    }
     if(op==='windowOwnership'){
       const decode=t=>({...makeTab(t.id,t.pages[0]),...t,layout:tree(t.layout,true)});
       const tabViews=tabs=>tabs.map(t=>({id:t.id,pages:t.pages.map(p=>p.id),layout:t.layout,focus:t.focusedPane,command:t.commandClickPaneID??null}));

@@ -30,7 +30,6 @@ final class BrowserStore: ObservableObject {
     private func pruneChats() {
         tabPreviews.reconcile(Set(session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id)))
         let ids = Set(session.workspaces.flatMap(\.tabs).map(\.id))
-        if recentTabs.contains(where: { !ids.contains($0) }) { recentTabs.removeAll { !ids.contains($0) } }
         // Closed tabs leave an in-progress cycle; the highlight stays on its tab when possible.
         if let cycle = tabCycle, cycle.order.contains(where: { !ids.contains($0) }) {
             let order = cycle.order.filter(ids.contains)
@@ -516,9 +515,7 @@ final class BrowserStore: ObservableObject {
     var onTabCycleChanged: (() -> Void)?
 
     private func noteTabSelection() {
-        guard recentTabs.first != session.selectedTab else { return }
-        recentTabs.removeAll { $0 == session.selectedTab }
-        recentTabs.insert(session.selectedTab, at: 0)
+        recentTabs = session.selectionHistory(recentTabs)
     }
 
     func recentTabOrder() -> [UUID] {
@@ -565,7 +562,7 @@ final class BrowserStore: ObservableObject {
 
     func select(_ id: UUID) {
         InputDiagnostics.transition(.storeSelection, session.selectedTab == id ? .unchanged : .changed, tabID: id)
-        session.selectedTab = id; saveSoon()
+        if session.selectExistingTab(id) { saveSoon() }
     }
     private func linkTabToCloseOnBack(for pageID: UUID) -> BrowserTab? {
         guard closeLinkTabOnBack,

@@ -18,6 +18,8 @@ The overflow/thumbnail/recent-row/bulk-close pass reduced handwritten React from
 
 ## Shared decisions
 
+Explicit selection and recent-tab membership use `BrowserSession.selectExistingTab` and `selectionHistory` in both hosts. A compiled session replay selects a tab, requests an unknown tab, reselects the current tab, and returns to its neighbor; it compares selection and ordered IDs after each event.
+
 Sidebar tab placement, slot offsets, and delayed hover selection are emitted from [the same BrowseCore policy](../Sources/BrowseCore/SidebarDragPolicy.swift) used by AppKit. The layout oracle compares clipped and displaced rows and stale timer inputs against compiled Swift. Each platform owns coordinate conversion, pointer capture, timer delivery and drawing.
 
 Tear-off uses [generated session operations](src/bend/generated/application.ts) to create the payload, release it, select the surviving tab, and validate both windows. The payload's page IDs determine which browser-owned navigation handles move. The source's zoom and pending address-entry cleanup is emitted from `BrowserStore.finishWindowRelease`. The desktop demo repositions its existing iframe on a last-tab drag to keep the document live; native Bend reparents its WebView into a new window and retires the empty one.
