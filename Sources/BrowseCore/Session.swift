@@ -183,6 +183,14 @@ public struct BrowserTab: Codable, Identifiable, Sendable {
     public var focusedPane: UUID
     public var commandClickPaneID: UUID?
     public var originTabID: UUID?
+    public func windowPayload(paneID: UUID? = nil, liveTitle: String? = nil) -> BrowserTab? {
+        if let paneID {
+            guard let page = pages.first(where: { $0.id == paneID }) else { return nil }
+            return BrowserTab(title: liveTitle ?? self.title, pages: [page])
+        }
+        return self
+    }
+
     public var hasValidLayout: Bool {
         let paneIDs = layout.paneIDs
         let pageIDs = Set(pages.map(\.id))
@@ -236,6 +244,12 @@ public enum SidebarSide: String, Codable, CaseIterable, Sendable {
 }
 
 // @lat: [[lat.md/architecture/session#Session restoration]]
+public struct TabCycle: Equatable, Sendable {
+    public let order: [UUID]
+    public let index: Int
+    public var target: UUID { order[index] }
+}
+
 public struct BrowserSession: Codable, Sendable {
     public var workspaces: [Workspace]
     public var selectedTab: UUID
@@ -350,6 +364,85 @@ public struct BrowserSession: Codable, Sendable {
         }
     }
 
+    public mutating func selectExistingTab(_ id: UUID) -> Bool {
+        guard workspaces.contains(where: { $0.tabs.contains { $0.id == id } }) else { return false }
+        selectedTab = id
+        return true
+    }
+
+    public func cycleStep(_ cycle: TabCycle?, order: [UUID], step: Int) -> TabCycle? {
+        let frozen = cycle?.order ?? order
+        guard frozen.count > 1 else { return nil }
+        let index = ((cycle?.index ?? 0) + step + frozen.count) % frozen.count
+        return TabCycle(order: frozen, index: index)
+    }
+
+    public func highlightCycle(_ cycle: TabCycle?, index: Int) -> TabCycle? {
+        guard let cycle, index >= 0, index < cycle.order.count else { return cycle }
+        return TabCycle(order: cycle.order, index: index)
+    }
+
+    public func reconcileCycle(_ cycle: TabCycle?) -> TabCycle? {
+        guard let cycle else { return nil }
+        let available = Set(workspaces.flatMap(\.tabs).map(\.id))
+        let order = cycle.order.filter { available.contains($0) }
+        if order.count == cycle.order.count { return cycle }
+        guard order.count > 1 else { return nil }
+        let target = cycle.order[cycle.index]
+        let index = order.firstIndex(where: { $0 == target }) ?? min(cycle.index, order.count - 1)
+        return TabCycle(order: order, index: index)
+    }
+
+    public func finishCycle(_ cycle: TabCycle?, commit: Bool) -> UUID? {
+        guard commit, let cycle else { return nil }
+        let target = cycle.order[cycle.index]
+        guard workspaces.contains(where: { $0.tabs.contains { $0.id == target } }) else { return nil }
+        return target
+    }
+
+    public func selectionHistory(_ previous: [UUID]) -> [UUID] {
+        let available = Set(workspaces.flatMap(\.tabs).map(\.id))
+        var ordered = previous.filter { available.contains($0) && $0 != selectedTab }
+        ordered.insert(selectedTab, at: 0)
+        return ordered
+    }
+
+    public func transfersLastTab(_ original: BrowserTab, paneID: UUID? = nil) -> Bool {
+        return workspaces.flatMap(\.tabs).count == 1 && (paneID == nil || original.pages.count == 1)
+    }
+
+    public func acceptsWindowPayload(_ incoming: BrowserTab) -> Bool {
+        let movedIDs = Set(incoming.pages.map(\.id))
+        return !workspaces.flatMap(\.tabs).contains { tab in
+            tab.id == incoming.id || tab.pages.contains { movedIDs.contains($0.id) }
+        }
+    }
+
+    public mutating func installInBlankWindow(_ incoming: BrowserTab, liveAddress: String? = nil) -> Bool {
+        guard workspaces.count == 1, workspaces[0].tabs.count == 1, let blank = workspaces[0].tabs.first,
+              !blank.isPinned, blank.pages.count == 1, blank.pages[0].address == "bend://start",
+              (liveAddress ?? "bend://start") == "bend://start" else { return false }
+        workspaces[0].tabs = [incoming]; selectedTab = incoming.id
+        return true
+    }
+
+    public mutating func releaseWindowPayload(_ tabID: UUID, paneID: UUID? = nil) -> Bool {
+        guard let wi = workspaces.firstIndex(where: { $0.tabs.contains { $0.id == tabID } }),
+              let ti = workspaces[wi].tabs.firstIndex(where: { $0.id == tabID }) else { return false }
+        let original = workspaces[wi].tabs[ti]
+        if let paneID {
+            guard original.pages.contains(where: { $0.id == paneID }) else { return false }
+            if original.pages.count > 1 {
+                workspaces[wi].tabs[ti].removePaneForTransfer(paneID)
+                return true
+            }
+        }
+        workspaces[wi].tabs.remove(at: ti)
+        if workspaces[wi].tabs.isEmpty { workspaces[wi].tabs.append(BrowserTab()) }
+        if selectedTab == tabID { selectedTab = workspaces[wi].tabs[min(ti, workspaces[wi].tabs.count - 1)].id }
+        return true
+    }
+
     public var isValid: Bool {
         let tabs = workspaces.flatMap(\.tabs)
         let pages = tabs.flatMap(\.pages)
@@ -363,6 +456,30 @@ public struct BrowserSession: Codable, Sendable {
 }
 
 // @lat: [[lat.md/architecture/address-entry#Address handling]]
+public enum PageNavigationPolicy {
+    public static func isBuiltIn(scheme: String?) -> Bool {
+        return scheme == "bend"
+    }
+
+    public static func replacesWebView(fromExtension: Bool, wasBuiltIn: Bool, builtIn: Bool, extensionsAttached: Bool) -> Bool {
+        return fromExtension || builtIn != wasBuiltIn || (builtIn && extensionsAttached)
+    }
+}
+
+public enum CloseHistoryPolicy {
+    public static func seedsController(linkTab: Bool, linkPane: Bool) -> Bool {
+        return linkTab || linkPane
+    }
+
+    public static func installsMarker(seeded: Bool, internalPage: Bool, hasMarker: Bool, hasCurrent: Bool) -> Bool {
+        return seeded && !internalPage && !hasMarker && !hasCurrent
+    }
+
+    public static func backClosesPage(marker: String?, previous: String?) -> Bool {
+        return marker != nil && marker == previous
+    }
+}
+
 public enum AddressResolver {
     /// Migrate recognized native pages without rewriting web URLs or unknown schemes.
     public static func canonicalAddress(_ address: String) -> String {
@@ -374,15 +491,17 @@ public enum AddressResolver {
         }
     }
 
+    static let nativePages = [
+        (address: "bend://start", title: "Start page"),
+        (address: "bend://guide", title: "Tiling guide"),
+        (address: "bend://history", title: "History"),
+        (address: "bend://chats", title: "AI Chat History"),
+        (address: "bend://log", title: "What’s New")
+    ]
+
     public static func nativePageTitle(_ address: String) -> String? {
-        switch canonicalAddress(address) {
-        case "bend://start": return "Start page"
-        case "bend://guide": return "Tiling guide"
-        case "bend://history": return "History"
-        case "bend://chats": return "AI Chat History"
-        case "bend://log": return "What’s New"
-        default: return nil
-        }
+        let canonical = canonicalAddress(address)
+        return nativePages.first { $0.address == canonical }?.title
     }
 
     public enum Input {

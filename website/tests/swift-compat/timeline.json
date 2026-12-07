@@ -1,0 +1,20 @@
+[
+  {"event":"down","x":42,"y":76},
+  {"event":"drag","x":320,"y":170,"settle":180,"frame":"favorite-lift"},
+  {"event":"up","x":320,"y":170},
+  {"event":"move","x":400,"y":420,"settle":200,"frame":"idle"},
+  {"event":"move","x":301,"y":26,"settle":150,"frame":"title-hover"},
+  {"event":"move","x":90,"y":227,"settle":150,"frame":"row-hover"},
+  {"event":"move","x":64,"y":186},
+  {"event":"down","x":64,"y":186},
+  {"event":"drag","x":67,"y":186,"frame":"below-threshold"},
+  {"event":"drag","x":76,"y":193,"settle":50,"frame":"lifted"},
+  {"event":"drag","x":225,"y":314,"settle":200,"frame":"reorder-gap"},
+  {"event":"drag","x":120,"y":187,"settle":550,"frame":"join-hover"},
+  {"event":"drag","x":956,"y":318,"settle":180,"frame":"pane-edge"},
+  {"event":"up","x":956,"y":318,"settle":300,"frame":"after-drop"},
+  {"event":"openTabs","count":24},
+  {"event":"scrollTabs","offset":0,"settle":200,"frame":"overflow-top"},
+  {"event":"scrollTabs","offset":183,"settle":200,"frame":"overflow-partial"},
+  {"event":"scrollTabs","offset":100000,"settle":200,"frame":"overflow-bottom"}
+]

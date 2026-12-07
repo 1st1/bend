@@ -1,0 +1,679 @@
+{
+  "choices" : [
+    "Ask",
+    "Allow",
+    "Block"
+  ],
+  "commands" : [
+    {
+      "detail" : "Chat about the pages in this tab",
+      "icon" : "bubble.left.and.bubble.right",
+      "id" : "chat",
+      "title" : "Chat"
+    },
+    {
+      "detail" : "Summarize the active page using Local AI",
+      "icon" : "text.alignleft",
+      "id" : "summarize",
+      "title" : "Summarize Page"
+    },
+    {
+      "detail" : "Explain the selected webpage text using Local AI",
+      "icon" : "text.bubble",
+      "id" : "explainSelection",
+      "title" : "Explain Selected"
+    },
+    {
+      "detail" : "Summarize the selected webpage text using Local AI",
+      "icon" : "text.alignleft",
+      "id" : "summarizeSelection",
+      "title" : "Summarize Selected"
+    },
+    {
+      "detail" : "Save the active pane’s website",
+      "icon" : "star",
+      "id" : "favorite",
+      "title" : "Add Tab to Favorites"
+    },
+    {
+      "detail" : "Copy all panes into a new tab",
+      "icon" : "plus.square.on.square",
+      "id" : "duplicate",
+      "title" : "Duplicate Tab"
+    },
+    {
+      "detail" : "Close all panes in this tab",
+      "icon" : "xmark",
+      "id" : "close",
+      "title" : "Close Tab"
+    },
+    {
+      "detail" : "Protect all panes from closing",
+      "icon" : "pin",
+      "id" : "pinTab",
+      "title" : "Pin Tab"
+    },
+    {
+      "detail" : "Open the address saved when this pane was pinned",
+      "icon" : "arrow.uturn.backward",
+      "id" : "returnPinned",
+      "title" : "Return to Pinned URL"
+    },
+    {
+      "detail" : "Protect the active pane from closing",
+      "icon" : "pin.fill",
+      "id" : "pinPane",
+      "title" : "Pin Pane"
+    },
+    {
+      "detail" : "Toggle sidebar",
+      "icon" : "sidebar.left",
+      "id" : "sidebar",
+      "title" : "Hide Sidebar"
+    },
+    {
+      "detail" : "Browser preferences",
+      "icon" : "gearshape",
+      "id" : "settings",
+      "title" : "Settings…"
+    },
+    {
+      "detail" : "Go back in the active pane",
+      "icon" : "chevron.left",
+      "id" : "back",
+      "title" : "Back"
+    },
+    {
+      "detail" : "Go forward in the active pane",
+      "icon" : "chevron.right",
+      "id" : "forward",
+      "title" : "Forward"
+    },
+    {
+      "detail" : "Refresh the active page",
+      "icon" : "arrow.clockwise",
+      "id" : "reload",
+      "title" : "Reload Page"
+    },
+    {
+      "detail" : "Copy the active pane’s address to the clipboard",
+      "icon" : "doc.on.doc",
+      "id" : "copyPageURL",
+      "title" : "Copy Page URL"
+    },
+    {
+      "detail" : "Print the active page",
+      "icon" : "printer",
+      "id" : "print",
+      "title" : "Print…"
+    },
+    {
+      "detail" : "Features, improvements, and fixes in every release",
+      "icon" : "sparkles",
+      "id" : "changelog",
+      "title" : "What’s New"
+    },
+    {
+      "detail" : "Browse visited pages",
+      "icon" : "clock",
+      "id" : "history",
+      "title" : "View History"
+    },
+    {
+      "detail" : "Restore conversations and their pane layouts",
+      "icon" : "clock.arrow.circlepath",
+      "id" : "chat-history",
+      "title" : "Show AI Chat History"
+    },
+    {
+      "detail" : "Toggle dev tools / Web Inspector",
+      "icon" : "hammer",
+      "id" : "devTools",
+      "title" : "Show Developer Tools"
+    },
+    {
+      "detail" : "Relative to the active tab; keep pinned tabs and favorites",
+      "icon" : "xmark",
+      "id" : "closeOtherTabs",
+      "title" : "Close All Other Tabs"
+    },
+    {
+      "detail" : "Relative to the active tab; keep pinned tabs and favorites",
+      "icon" : "xmark",
+      "id" : "closeTabsAbove",
+      "title" : "Close All Tabs Above"
+    },
+    {
+      "detail" : "Relative to the active tab; keep pinned tabs and favorites",
+      "icon" : "xmark",
+      "id" : "closeTabsBelow",
+      "title" : "Close All Tabs Below"
+    }
+  ],
+  "favoriteLimit" : 9,
+  "main" : [
+    {
+      "id" : "newWindow",
+      "menu" : "File",
+      "title" : "New Window"
+    },
+    {
+      "id" : "newPrivateWindow",
+      "menu" : "File",
+      "title" : "New Private Window"
+    },
+    {
+      "id" : "newTab",
+      "menu" : "File",
+      "title" : "New Tab"
+    },
+    {
+      "id" : "openLocation",
+      "menu" : "File",
+      "title" : "Open Location…"
+    },
+    {
+      "id" : "closePane",
+      "menu" : "File",
+      "title" : "Close Pane"
+    },
+    {
+      "id" : "closeTab",
+      "menu" : "File",
+      "title" : "Close Tab"
+    },
+    {
+      "id" : "reopenClosed",
+      "menu" : "File",
+      "title" : "Reopen Closed Pane or Tab"
+    },
+    {
+      "id" : "printPage",
+      "menu" : "File",
+      "title" : "Print…"
+    },
+    {
+      "id" : "switchRecentTab:",
+      "menu" : "View",
+      "title" : "Next Recent Tab"
+    },
+    {
+      "id" : "switchRecentTab:",
+      "menu" : "View",
+      "title" : "Previous Recent Tab"
+    },
+    {
+      "id" : "showCommands",
+      "menu" : "View",
+      "title" : "Show Commands…"
+    },
+    {
+      "id" : "splitRight",
+      "menu" : "View",
+      "title" : "Split Right"
+    },
+    {
+      "id" : "splitBelow",
+      "menu" : "View",
+      "title" : "Split Below"
+    },
+    {
+      "id" : "zoomPane",
+      "menu" : "View",
+      "title" : "Zoom Pane"
+    },
+    {
+      "id" : "toggleChat",
+      "menu" : "View",
+      "title" : "Show Chat"
+    },
+    {
+      "id" : "toggleSidebar",
+      "menu" : "View",
+      "title" : "Toggle Sidebar"
+    },
+    {
+      "id" : "reload",
+      "menu" : "View",
+      "title" : "Reload Page"
+    },
+    {
+      "id" : "back",
+      "menu" : "View",
+      "title" : "Back"
+    },
+    {
+      "id" : "forward",
+      "menu" : "View",
+      "title" : "Forward"
+    },
+    {
+      "id" : "zoomPage:",
+      "menu" : "View",
+      "title" : "Zoom In"
+    },
+    {
+      "id" : "zoomPage:",
+      "menu" : "View",
+      "title" : "Zoom Out"
+    },
+    {
+      "id" : "zoomPage:",
+      "menu" : "View",
+      "title" : "Actual Size"
+    }
+  ],
+  "menus" : {
+    "000" : [
+      {
+        "divider" : false,
+        "id" : "newTab",
+        "title" : "New tab"
+      },
+      {
+        "divider" : false,
+        "id" : "duplicate",
+        "title" : "Duplicate tab"
+      },
+      {
+        "divider" : false,
+        "id" : "favorite",
+        "title" : "Add to Favorites"
+      },
+      {
+        "divider" : false,
+        "id" : "pinTab",
+        "title" : "Pin tab"
+      },
+      {
+        "divider" : true,
+        "id" : "close",
+        "title" : "Close tab"
+      },
+      {
+        "divider" : false,
+        "id" : "closeOtherTabs",
+        "title" : "Close All Other Tabs"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsAbove",
+        "title" : "Close All Tabs Above"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsBelow",
+        "title" : "Close All Tabs Below"
+      }
+    ],
+    "001" : [
+      {
+        "divider" : false,
+        "id" : "newTab",
+        "title" : "New tab"
+      },
+      {
+        "divider" : false,
+        "id" : "duplicate",
+        "title" : "Duplicate tab"
+      },
+      {
+        "divider" : false,
+        "id" : "favorite",
+        "title" : "Add to Favorites (9 maximum)"
+      },
+      {
+        "divider" : false,
+        "id" : "pinTab",
+        "title" : "Pin tab"
+      },
+      {
+        "divider" : true,
+        "id" : "close",
+        "title" : "Close tab"
+      },
+      {
+        "divider" : false,
+        "id" : "closeOtherTabs",
+        "title" : "Close All Other Tabs"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsAbove",
+        "title" : "Close All Tabs Above"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsBelow",
+        "title" : "Close All Tabs Below"
+      }
+    ],
+    "010" : [
+      {
+        "divider" : false,
+        "id" : "newTab",
+        "title" : "New tab"
+      },
+      {
+        "divider" : false,
+        "id" : "duplicate",
+        "title" : "Duplicate tab"
+      },
+      {
+        "divider" : false,
+        "id" : "favorite",
+        "title" : "Remove from Favorites"
+      },
+      {
+        "divider" : false,
+        "id" : "pinTab",
+        "title" : "Pin tab"
+      },
+      {
+        "divider" : true,
+        "id" : "close",
+        "title" : "Close tab"
+      },
+      {
+        "divider" : false,
+        "id" : "closeOtherTabs",
+        "title" : "Close All Other Tabs"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsAbove",
+        "title" : "Close All Tabs Above"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsBelow",
+        "title" : "Close All Tabs Below"
+      }
+    ],
+    "011" : [
+      {
+        "divider" : false,
+        "id" : "newTab",
+        "title" : "New tab"
+      },
+      {
+        "divider" : false,
+        "id" : "duplicate",
+        "title" : "Duplicate tab"
+      },
+      {
+        "divider" : false,
+        "id" : "favorite",
+        "title" : "Remove from Favorites"
+      },
+      {
+        "divider" : false,
+        "id" : "pinTab",
+        "title" : "Pin tab"
+      },
+      {
+        "divider" : true,
+        "id" : "close",
+        "title" : "Close tab"
+      },
+      {
+        "divider" : false,
+        "id" : "closeOtherTabs",
+        "title" : "Close All Other Tabs"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsAbove",
+        "title" : "Close All Tabs Above"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsBelow",
+        "title" : "Close All Tabs Below"
+      }
+    ],
+    "100" : [
+      {
+        "divider" : false,
+        "id" : "newTab",
+        "title" : "New tab"
+      },
+      {
+        "divider" : false,
+        "id" : "duplicate",
+        "title" : "Duplicate tab"
+      },
+      {
+        "divider" : false,
+        "id" : "favorite",
+        "title" : "Add to Favorites"
+      },
+      {
+        "divider" : false,
+        "id" : "pinTab",
+        "title" : "Unpin tab"
+      },
+      {
+        "divider" : false,
+        "id" : "returnPinned",
+        "title" : "Return to Pinned URL"
+      },
+      {
+        "divider" : true,
+        "id" : "close",
+        "title" : "Close tab"
+      },
+      {
+        "divider" : false,
+        "id" : "closeOtherTabs",
+        "title" : "Close All Other Tabs"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsAbove",
+        "title" : "Close All Tabs Above"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsBelow",
+        "title" : "Close All Tabs Below"
+      }
+    ],
+    "101" : [
+      {
+        "divider" : false,
+        "id" : "newTab",
+        "title" : "New tab"
+      },
+      {
+        "divider" : false,
+        "id" : "duplicate",
+        "title" : "Duplicate tab"
+      },
+      {
+        "divider" : false,
+        "id" : "favorite",
+        "title" : "Add to Favorites (9 maximum)"
+      },
+      {
+        "divider" : false,
+        "id" : "pinTab",
+        "title" : "Unpin tab"
+      },
+      {
+        "divider" : false,
+        "id" : "returnPinned",
+        "title" : "Return to Pinned URL"
+      },
+      {
+        "divider" : true,
+        "id" : "close",
+        "title" : "Close tab"
+      },
+      {
+        "divider" : false,
+        "id" : "closeOtherTabs",
+        "title" : "Close All Other Tabs"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsAbove",
+        "title" : "Close All Tabs Above"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsBelow",
+        "title" : "Close All Tabs Below"
+      }
+    ],
+    "110" : [
+      {
+        "divider" : false,
+        "id" : "newTab",
+        "title" : "New tab"
+      },
+      {
+        "divider" : false,
+        "id" : "duplicate",
+        "title" : "Duplicate tab"
+      },
+      {
+        "divider" : false,
+        "id" : "favorite",
+        "title" : "Remove from Favorites"
+      },
+      {
+        "divider" : false,
+        "id" : "pinTab",
+        "title" : "Unpin tab"
+      },
+      {
+        "divider" : false,
+        "id" : "returnPinned",
+        "title" : "Return to Pinned URL"
+      },
+      {
+        "divider" : true,
+        "id" : "close",
+        "title" : "Close tab"
+      },
+      {
+        "divider" : false,
+        "id" : "closeOtherTabs",
+        "title" : "Close All Other Tabs"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsAbove",
+        "title" : "Close All Tabs Above"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsBelow",
+        "title" : "Close All Tabs Below"
+      }
+    ],
+    "111" : [
+      {
+        "divider" : false,
+        "id" : "newTab",
+        "title" : "New tab"
+      },
+      {
+        "divider" : false,
+        "id" : "duplicate",
+        "title" : "Duplicate tab"
+      },
+      {
+        "divider" : false,
+        "id" : "favorite",
+        "title" : "Remove from Favorites"
+      },
+      {
+        "divider" : false,
+        "id" : "pinTab",
+        "title" : "Unpin tab"
+      },
+      {
+        "divider" : false,
+        "id" : "returnPinned",
+        "title" : "Return to Pinned URL"
+      },
+      {
+        "divider" : true,
+        "id" : "close",
+        "title" : "Close tab"
+      },
+      {
+        "divider" : false,
+        "id" : "closeOtherTabs",
+        "title" : "Close All Other Tabs"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsAbove",
+        "title" : "Close All Tabs Above"
+      },
+      {
+        "divider" : false,
+        "id" : "closeTabsBelow",
+        "title" : "Close All Tabs Below"
+      }
+    ]
+  },
+  "nativePages" : [
+    {
+      "title" : "Start page",
+      "url" : "bend://start"
+    },
+    {
+      "title" : "Tiling guide",
+      "url" : "bend://guide"
+    },
+    {
+      "title" : "History",
+      "url" : "bend://history"
+    },
+    {
+      "title" : "AI Chat History",
+      "url" : "bend://chats"
+    },
+    {
+      "title" : "What’s New",
+      "url" : "bend://log"
+    }
+  ],
+  "permissions" : [
+    "Camera",
+    "Microphone",
+    "Location"
+  ],
+  "siteMenu" : {
+    "cancel" : "Cancel",
+    "certificates" : "View HTTPS Certificates…",
+    "clear" : "Clear",
+    "clearData" : "Clear Website Data and History…",
+    "confirmClear" : "Clear website data and history?",
+    "http" : "Not Secure — HTTP",
+    "https" : "HTTPS connection",
+    "title" : "Website permissions",
+    "unencrypted" : "Connection is not encrypted"
+  },
+  "variants" : {
+    "close" : {
+      "detail" : "Unpin the tab to close it"
+    },
+    "favorite" : {
+      "title" : "Remove Tab from Favorites"
+    },
+    "pinPane" : {
+      "title" : "Unpin Pane"
+    },
+    "pinTab" : {
+      "title" : "Unpin Tab"
+    },
+    "sidebar" : {
+      "title" : "Show Sidebar"
+    }
+  }
+}

@@ -8,6 +8,17 @@ Matcher = runpy.run_path(str(Path(__file__).with_name("address-corpus.py")))["Ma
 
 
 class AddressCorpusTests(unittest.TestCase):
+    def test_built_in_pages_without_history(self):
+        with closing(Matcher([], {})) as matcher:
+            for query in ("What's new", "What’s New", "whats new", "bend://log"):
+                reply = matcher.query(query)
+                row = reply["rows"][reply["selected"]]
+                self.assertEqual(row["nativeURL"], "bend://log")
+                self.assertNotIn("historyURL", row)
+                self.assertEqual(len([r for r in reply["rows"] if r.get("nativeURL")]), 1)
+            self.assertEqual(len(matcher.query("bend://")["rows"]), 5)
+            self.assertEqual(matcher.query("")["rows"], [])
+
     def test_popup_rows_across_ffi(self):
         visits = [{"url": url, "title": title, "date": 810000000} for url, title in [
             ("https://www.amazon.com/", "Amazon"), ("https://github.com/1st1/jit", "JIT compiler"),

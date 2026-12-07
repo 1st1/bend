@@ -565,6 +565,77 @@ func crossTabPaneDragging(side: SidebarSide) async throws {
     }
 }
 
+@MainActor private struct HoverZoomExpectations {
+    let states:[String:[String]], store:BrowserStore, source:BrowserTab, destination:BrowserTab
+    init(_ kind:String,store:BrowserStore,source:BrowserTab,destination:BrowserTab) throws {
+        self.store=store; self.source=source; self.destination=destination
+        let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        states=try JSONDecoder().decode([String:[String]].self,from:Data(contentsOf:root.appendingPathComponent("website/tests/fixtures/\(kind)-hover-zoom.json")))
+    }
+    func check(_ phase:String) {
+        func zoom(_ tab:BrowserTab,_ label:String)->String {
+            guard let id=store.zoomedPanes[tab.id] else {return "none"}
+            return id == tab.pages[0].id ? label : id.uuidString
+        }
+        let selected=store.session.selectedTab
+        #expect(states[phase] == [selected == source.id ? "source" : selected == destination.id ? "destination" : selected.uuidString,
+            zoom(source,"source-pane"),zoom(destination,"destination-pane")])
+    }
+}
+
+@Test @MainActor func paneTitleHoverZoom() async throws {
+    _ = NSApplication.shared
+    let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let store=BrowserStore(sessionFile:root.appendingPathComponent("session.json"),persistentExtensions:false)
+    defer { store.stopWindow(); try? FileManager.default.removeItem(at:root) }
+    let source=BrowserTab(pages:[Page(),Page()]), destination=BrowserTab(pages:[Page(),Page()])
+    store.session.workspaces=[Workspace(name:"Test",tabs:[source,destination])]
+    store.select(destination.id);store.toggleZoom(destination.pages[0].id)
+    store.select(source.id);store.toggleZoom(source.pages[0].id)
+    let expected=try HoverZoomExpectations("pane",store:store,source:source,destination:destination)
+    let window=DragTrackingWindow(contentRect:NSRect(x:-10000,y:-10000,width:1400,height:850),
+        styleMask:[.titled,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
+    window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
+    window.toolbarStyle = .unified; window.toolbar=NSToolbar(identifier:"PaneHoverZoom")
+    let host=NSHostingView(rootView:BrowserView(store:store).ignoresSafeArea());window.contentView=host;window.makeKeyAndOrderFront(nil)
+    defer { window.orderOut(nil); window.contentView=nil }
+    func descendants<T:NSView>(_ type:T.Type,_ view:NSView)->[T] { (view as? T).map { [$0] } ?? view.subviews.flatMap { descendants(type,$0) } }
+    func center(_ v:NSView)->NSPoint { v.convert(NSPoint(x:v.bounds.midX,y:v.bounds.midY),to:nil) }
+    func row(_ id:UUID)throws->NSPoint {
+        center(try #require(descendants(PaneSidebarTargetView.self,host).first{$0.destination == .tab(id) && !$0.isHiddenOrHasHiddenAncestor}))
+    }
+    host.layoutSubtreeIfNeeded();try await Task.sleep(for:.milliseconds(250));host.layoutSubtreeIfNeeded()
+    expected.check("initial")
+    for ending in ["cancelBefore","escapeAfter","return"] {
+        let handle=try #require(descendants(PaneDragSourceView.self,host).first{$0.pageID == source.pages[0].id && $0.onHover != nil && !$0.isHiddenOrHasHiddenAncestor})
+        try sendTransferMouse(.leftMouseDown,at:center(handle),to:window)
+        let point=try row(destination.id)
+        try sendTransferMouse(.leftMouseDragged,at:point,to:window)
+        try #require(handle.dragSurface?.sidebarTarget?.destination == .tab(destination.id));expected.check("armed")
+        if ending == "cancelBefore" { handle.cancelOperation(nil) }
+        try await Task.sleep(for:.milliseconds(600));host.layoutSubtreeIfNeeded()
+        expected.check(ending == "cancelBefore" ? "canceled" : "previewed")
+        if ending == "escapeAfter" {
+            let escape=try #require(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+                windowNumber:window.windowNumber,context:nil,characters:"\u{1b}",charactersIgnoringModifiers:"\u{1b}",isARepeat:false,keyCode:53))
+            window.sendEvent(escape)
+            #expect(handle.dragSurface == nil)
+            expected.check("escapedAfterPreview")
+        } else if ending == "return" {
+            try sendTransferMouse(.leftMouseDragged,at:row(source.id),to:window);expected.check("returned")
+            handle.cancelOperation(nil)
+        }
+        try sendTransferMouse(.leftMouseUp,at:point,to:window)
+        if ending == "escapeAfter" {
+            expected.check("escapedAfterPreview")
+            #expect(store.session.workspaces.flatMap(\.tabs).map(\.id) == [source.id,destination.id])
+            #expect(store.session.workspaces[0].tabs.map(\.layout.paneIDs) == [source.layout.paneIDs,destination.layout.paneIDs])
+            store.toggleZoom(destination.pages[0].id);store.select(source.id)
+            host.layoutSubtreeIfNeeded();try await Task.sleep(for:.milliseconds(250))
+        }
+    }
+}
+
 // @lat: [[lat.md/tests/pane-transfers-tests#Tab drag hover and merge placement]]
 @Test(.serialized, arguments: PaneDropEdge.allCases) @MainActor func tabDragMergePlacement(edge: PaneDropEdge) async throws {
     guard #available(macOS 15.4, *) else { return }
@@ -611,19 +682,24 @@ func crossTabPaneDragging(side: SidebarSide) async throws {
     let adapter = try #require(manager.tabs[first.pages[0].id])
     let source = try #require(descendants(TabDragSourceView.self, host).first { $0.tabID == first.id })
     let down = try rowPoint(first.id), hover = try rowPoint(second.id)
+    let expected=try HoverZoomExpectations("tab",store:store,source:first,destination:second)
+    let checkState=expected.check
+    store.select(second.id); store.toggleZoom(second.pages[0].id)
+    store.select(first.id); store.toggleZoom(first.pages[0].id)
+    try await settle()
+    checkState("initial")
     // Leaving before the delay and cancelling must invalidate the pending timer.
     for cancel in [false, true] {
         try sendTransferMouse(.leftMouseDown, at: down, to: window)
         try sendTransferMouse(.leftMouseDragged, at: hover, to: window)
-        #expect(store.session.selectedTab == first.id)
+        checkState("armed")
         if cancel { source.cancelOperation(nil) }
         else { try sendTransferMouse(.leftMouseDragged, at: NSPoint(x: -30, y: 300), to: window) }
         try await settle(10)
-        #expect(store.session.selectedTab == first.id)
+        checkState("canceled")
         try sendTransferMouse(.leftMouseUp, at: NSPoint(x: -30, y: 300), to: window)
     }
     // Zooming the source must not prevent the delayed destination preview.
-    store.toggleZoom(first.pages[0].id)
     try await settle()
     try sendTransferMouse(.leftMouseDown, at: down, to: window)
     // Reorder past the destination, then hover its visibly shifted row.
@@ -636,15 +712,15 @@ func crossTabPaneDragging(side: SidebarSide) async throws {
     try sendTransferMouse(.leftMouseDragged, at: visibleCenter, to: window)
     #expect(source.dragSurface?.placement == .join(tabID: second.id))
     try await settle(11)
-    #expect(store.session.selectedTab == second.id)
+    checkState("previewed")
     #expect(store.zoomedPane == nil)
     #expect(source.dragSurface != nil)
     // Crossing the sidebar keeps the preview open until the return delay expires.
     try sendTransferMouse(.leftMouseDragged, at: past, to: window)
     try await Task.sleep(for: .milliseconds(200))
-    #expect(store.session.selectedTab == second.id)
+    checkState("returnPending")
     try await Task.sleep(for: .milliseconds(450))
-    #expect(store.session.selectedTab == first.id)
+    checkState("returned")
     #expect(source.dragSurface?.placement == .reorder(tabID: second.id, after: true))
     try sendTransferMouse(.leftMouseDragged, at: visibleCenter, to: window)
     #expect(store.session.selectedTab == first.id)

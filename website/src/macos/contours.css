@@ -1,0 +1,26 @@
+[data-continuous-corners] {
+  clip-path: inset(0 round var(--curve-extent));
+}
+@supports (clip-path: shape(from 0 0, line to 1px 0, close)) {
+  [data-continuous-corners] {
+    border-radius: 0;
+    --r: var(--curve-extent);
+    --k: var(--curve-handle);
+    clip-path: shape(
+      from var(--r) 0,
+      hline to calc(100% - var(--r)),
+      curve by var(--r) var(--r) with var(--k) 0 / var(--r)
+        calc(var(--r) - var(--k)),
+      vline to calc(100% - var(--r)),
+      curve by calc(0px - var(--r)) var(--r) with 0 var(--k) /
+        calc(var(--k) - var(--r)) var(--r),
+      hline to var(--r),
+      curve by calc(0px - var(--r)) calc(0px - var(--r)) with
+        calc(0px - var(--k)) 0 / calc(0px - var(--r)) calc(var(--k) - var(--r)),
+      vline to var(--r),
+      curve to var(--r) 0 with 0 calc(var(--r) - var(--k)) /
+        calc(var(--r) - var(--k)) 0,
+      close
+    );
+  }
+}

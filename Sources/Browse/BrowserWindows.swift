@@ -178,7 +178,9 @@ final class BrowserWindowSession: NSObject, NSWindowDelegate {
     var addressPanel: AddressPanelController {
         if let existingAddressPanel { return existingAddressPanel }
         let panel = AddressPanelController(store: store, parentWindow: window)
-        panel.onRecentTabShortcut = { [weak window] event in window?.handleRecentTabKey(event) == true }
+        panel.onRecentTabShortcut = { [weak window] event in
+            window?.handlePinnedCloseKey(event) == true || window?.handleRecentTabKey(event) == true
+        }
         existingAddressPanel = panel
         return panel
     }

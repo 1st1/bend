@@ -127,7 +127,20 @@ import BrowseCore
     first.store.session.selectedTab = tab.id
     let delegate = AppDelegate(browserWindows: owner)
     defer { owner.prepareToQuit(); for context in owner.windows { context.window.close() } }
-    delegate.closeFocusedWindow(first.window)
+    let oldMenu = NSApp.mainMenu
+    delegate.installMenus()
+    defer { NSApp.mainMenu = oldMenu }
+    var blocked: [(tab: UUID, pane: UUID?)] = []
+    let subscription = first.store.blockedPinClose.sink { blocked.append($0) }
+    defer { subscription.cancel() }
+    for flags: NSEvent.ModifierFlags in [.command, [.command, .shift], .command] {
+        let key = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+            windowNumber: first.window.windowNumber, context: nil, characters: "w",
+            charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13))
+        #expect(first.window.performKeyEquivalent(with: key))
+    }
+    #expect(blocked.map(\.tab) == [tab.id, tab.id, tab.id])
+    #expect(blocked.map(\.pane) == [pinned.id, nil, pinned.id])
     #expect(owner.windows.count == 2)
     #expect(first.store.selectedTab.id == tab.id && first.store.isPanePinned(pinned.id))
     #expect(!first.windowShouldClose(first.window))

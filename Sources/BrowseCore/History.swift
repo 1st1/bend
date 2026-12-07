@@ -63,6 +63,7 @@ struct HistoryChoice: Codable, Equatable, Sendable {
 // @lat: [[lat.md/architecture/history#Browsing history]]
 public struct BrowsingHistory: Codable, Equatable, Sendable {
     public static let maximumVisits = 10_000
+    public static let maximumChoices = 1_000
     public private(set) var visits: [HistoryVisit] = []
     var choices: [HistoryChoice] = []
 
@@ -175,10 +176,18 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
     public var isValid: Bool {
         visits.count <= Self.maximumVisits && Set(visits.map(\.id)).count == visits.count
             && visits.allSatisfy { Self.webAddress($0.url) == $0.url && $0.date.timeIntervalSince1970.isFinite }
-            && choices.count <= 1_000
+            && choices.count <= Self.maximumChoices
             && Set(choices.map { [$0.query, $0.url] }).count == choices.count
             && choices.allSatisfy { Self.webAddress($0.url) == $0.url && $0.weight.isFinite && $0.weight > 0
                 && $0.date.timeIntervalSince1970.isFinite }
+    }
+
+    public static func inheritsHistory(isPrivate: Bool, hasParent: Bool) -> Bool {
+        return !isPrivate && hasParent
+    }
+
+    public static func acceptsCompletedVisit(internalPage: Bool, failed: Bool, webAddress: Bool) -> Bool {
+        return !internalPage && !failed && webAddress
     }
 
     public static func webAddress(_ address: String) -> String? {
@@ -192,6 +201,14 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
         return url.url?.absoluteString
     }
 
+    private static func visitInsertionIndex(_ visits: [HistoryVisit], date: Date) -> Int {
+        return visits.firstIndex(where: { $0.date < date }) ?? visits.endIndex
+    }
+
+    private static func visitEvictionRange(count: Int) -> Range<Int> {
+        return min(count, maximumVisits)..<count
+    }
+
     @discardableResult
     public mutating func record(url: String, title: String, at date: Date = Date()) -> Bool {
         guard let url = Self.webAddress(url) else { return false }
@@ -202,16 +219,17 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
             visits[0].date = date
             if !title.isEmpty { visits[0].title = title }
         } else {
-            let index = visits.firstIndex(where: { $0.date < date }) ?? visits.endIndex
+            let index = Self.visitInsertionIndex(visits, date: date)
             visits.insert(HistoryVisit(id: UUID(), url: url, title: title.isEmpty ? url : title, date: date), at: index)
-            if visits.count <= Self.maximumVisits, records[url] == nil {
+            let overflow = Self.visitEvictionRange(count: visits.count)
+            if overflow.isEmpty, records[url] == nil {
                 let visit = visits[index]
                 records[url] = SearchRecord(visits: [visit], latest: visit)
                 return true
             }
-            if visits.count > Self.maximumVisits {
-                let evicted = visits.suffix(from: Self.maximumVisits).map(\.url)
-                visits.removeLast(evicted.count)
+            if !overflow.isEmpty {
+                let evicted = visits[overflow].map(\.url)
+                visits.removeSubrange(overflow)
                 for removed in Set(evicted) where removed != url { refreshRecord(for: removed) }
             }
         }
@@ -263,8 +281,12 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
         } else {
             choices.append(HistoryChoice(query: query, url: url, weight: 1, date: date))
         }
+        Self.retainChoices(&choices)
+    }
+
+    private static func retainChoices(_ choices: inout [HistoryChoice]) {
         choices.sort { $0.date > $1.date }
-        if choices.count > 1_000 { choices.removeLast(choices.count - 1_000) }
+        choices.removeSubrange(min(choices.count, maximumChoices)..<choices.count)
     }
 
     /// Host-only input can be a partial domain. Numeric dotted searches have separate IPv4 rules.

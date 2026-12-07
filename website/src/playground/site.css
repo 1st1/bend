@@ -1,0 +1,133 @@
+.playground {
+  --dock-space: 116px;
+  --window-height-limit: calc(100dvh - var(--dock-space) - 16px);
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+}
+.stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px 5.5vw var(--dock-space);
+  isolation: isolate;
+  background: #be9383;
+}
+.stage-grain {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: 58% 100% / cover no-repeat;
+  pointer-events: none;
+}
+.window-seat {
+  width: 100%;
+  max-width: 1320px;
+  min-width: 0;
+}
+.demo-access,
+.chapter-nav {
+  color: #192c22;
+  background: rgb(249 249 242 / 95%);
+  border: 1px solid #ffffffa8;
+  box-shadow:
+    0 3px 20px #241c1830,
+    0 1px 3px #241c1820;
+  border-radius: 16px;
+}
+.demo-access {
+  position: absolute;
+  z-index: 2;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  gap: 2px;
+}
+.dock-tabs,
+.dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.dock-tabs {
+  justify-content: center;
+  border-bottom: 1px solid #192c221c;
+  padding-bottom: 4px;
+}
+.dock-tabs [aria-selected="true"] {
+  background: #192c2211;
+  font-weight: 600;
+}
+.dock-actions {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.dock-actions > * {
+  flex-shrink: 0;
+}
+.demo-access button,
+.chapter-nav button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 36px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.demo-access button:hover,
+.chapter-nav button:hover {
+  background: #172d2010;
+}
+.demo-access svg {
+  width: 16px;
+  height: 16px;
+}
+.chapter-nav {
+  position: fixed;
+  margin: 0;
+  padding: 8px;
+  width: 210px;
+  max-height: 65dvh;
+  overflow: auto;
+}
+.chapter-nav strong {
+  display: block;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.chapter-nav button {
+  width: 100%;
+}
+.chapter-nav button[aria-pressed="true"] {
+  background: #007aff12;
+}
+.chapter-nav span {
+  font:
+    10px ui-monospace,
+    monospace;
+  color: #627660;
+}
+@media (max-width: 760px) {
+  .playground {
+    --dock-space: 112px;
+  }
+  .stage {
+    padding-inline: 8px;
+  }
+  .demo-access button {
+    padding-inline: 7px;
+  }
+}
+.demo-access,
+.chapter-nav {
+  user-select: none;
+  -webkit-user-select: none;
+}

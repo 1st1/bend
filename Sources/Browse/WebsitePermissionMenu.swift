@@ -4,6 +4,18 @@ import BrowseCore
 
 private typealias MenuState<Value> = SwiftUI.State<Value>
 
+enum SiteMenuLabel: String, CaseIterable {
+    case title = "Website permissions"
+    case http = "Not Secure — HTTP"
+    case https = "HTTPS connection"
+    case unencrypted = "Connection is not encrypted"
+    case certificates = "View HTTPS Certificates…"
+    case clearData = "Clear Website Data and History…"
+    case confirmClear = "Clear website data and history?"
+    case cancel = "Cancel"
+    case clear = "Clear"
+}
+
 struct WebsitePermissionMenu: View {
     @ObservedObject var page: PageController
     @ObservedObject var settings: WebsiteSettingsStore
@@ -15,7 +27,7 @@ struct WebsitePermissionMenu: View {
     private var capturing: Bool { page.cameraCaptureState != .none || page.microphoneCaptureState != .none }
     private var isHTTP: Bool { !page.isStartPage && page.committedSiteURL?.scheme?.lowercased() == "http" }
     private var securityLabel: String? {
-        if isHTTP { return "Not Secure — HTTP" }
+        if isHTTP { return SiteMenuLabel.http.rawValue }
         return page.usesCertificateException ? "Not Secure" : nil
     }
 
@@ -24,17 +36,17 @@ struct WebsitePermissionMenu: View {
             if !page.isStartPage, let url = page.committedSiteURL, let origin = WebsitePermission.origin(for: url) {
                 Text(origin)
                 if isHTTP {
-                    Text("Not Secure — HTTP")
+                    Text(SiteMenuLabel.http.rawValue)
                     Text("The connection to this website is not encrypted.")
                 } else if page.usesCertificateException {
                     Text("Not Secure")
                     Text("You chose to trust a certificate Bend could not verify.")
                     Text("This website’s identity cannot be confirmed.")
                 } else {
-                    Text(url.scheme == "https" ? (page.webView.hasOnlySecureContent ? "HTTPS connection" : "Some content is not secure") : "Connection is not encrypted")
+                    Text(url.scheme == "https" ? (page.webView.hasOnlySecureContent ? SiteMenuLabel.https.rawValue : "Some content is not secure") : SiteMenuLabel.unencrypted.rawValue)
                 }
                 if url.scheme?.lowercased() == "https" {
-                    Button("View HTTPS Certificates…") { page.showCertificates() }
+                    Button(SiteMenuLabel.certificates.rawValue) { page.showCertificates() }
                         .disabled(page.certificateTrust == nil)
                 }
                 Divider()
@@ -54,7 +66,7 @@ struct WebsitePermissionMenu: View {
                     Button("Stop Camera and Microphone") { page.stopCapture() }
                 }
                 Divider()
-                Button("Clear Website Data and History…") { removalURL = url }
+                Button(SiteMenuLabel.clearData.rawValue) { removalURL = url }
                 Divider()
             }
             PaneExtensionsMenu(manager: extensions, pageID: pageID, showSettings: showExtensionSettings)
@@ -70,18 +82,18 @@ struct WebsitePermissionMenu: View {
         .menuIndicator(.hidden)
         .disabled(page.isStartPage)
         .fixedSize()
-        .alert("Clear website data and history?", isPresented: Binding(
+        .alert(SiteMenuLabel.confirmClear.rawValue, isPresented: Binding(
             get: { removalURL != nil }, set: { if !$0 { removalURL = nil } }), presenting: removalURL) { url in
-                Button("Cancel", role: .cancel) {}
-                Button("Clear", role: .destructive) {
+                Button(SiteMenuLabel.cancel.rawValue, role: .cancel) {}
+                Button(SiteMenuLabel.clear.rawValue, role: .destructive) {
                     let dataStore = page.webView.configuration.websiteDataStore
                     Task { await clearWebsiteData(url, dataStore) }
                 }
             } message: { url in
                 Text("Remove cookies, storage, caches, and browsing history for \(SiteDisplayDomain.label(for: url) ?? url.absoluteString) and its subdomains? This may sign you out.")
             }
-        .help((page.isStartPage ? page.address : (page.committedSiteURL.flatMap(WebsitePermission.origin) ?? "Page")) + " — " + (capturing ? "Camera or microphone in use — website permissions" : "Website permissions"))
-        .accessibilityLabel([securityLabel, capturing ? "Capture controls and website permissions" : "Website permissions"]
+        .help((page.isStartPage ? page.address : (page.committedSiteURL.flatMap(WebsitePermission.origin) ?? "Page")) + " — " + (capturing ? "Camera or microphone in use — website permissions" : SiteMenuLabel.title.rawValue))
+        .accessibilityLabel([securityLabel, capturing ? "Capture controls and website permissions" : SiteMenuLabel.title.rawValue]
             .compactMap { $0 }.joined(separator: " — "))
     }
 }

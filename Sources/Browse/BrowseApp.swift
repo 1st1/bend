@@ -488,7 +488,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
         guard let context else { return }
-        guard !context.store.isPanePinned(context.store.selectedTab.focusedPane) else { return }
+        let tab = context.store.selectedTab
+        guard !context.store.isPanePinned(tab.focusedPane) else {
+            context.store.blockedPinClose.send((tab.id, tab.focusedPane))
+            return
+        }
         if context.existingAddressPanel?.cancelInitialEntryIfPresented() == true { return }
         context.existingAddressPanel?.dismiss(restoreFocus: false)
         let store = context.store

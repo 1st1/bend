@@ -14,6 +14,7 @@ final class BrowserStore: ObservableObject {
     // persistence here; extension synchronization requires the completed layout.
     @Published var openChats: Set<UUID> = [] { didSet { if !windowStopped { scheduleSessionSave() } } }
     let tabReorderPreview = TabReorderPreview()
+    let blockedPinClose = PassthroughSubject<(tab: UUID, pane: UUID?), Never>()
     let tabPreviews: TabPreviewCache
     let previewHover = TabPreviewHoverSession()
     weak var previewHost: MountedTabHost?
@@ -29,13 +30,8 @@ final class BrowserStore: ObservableObject {
     private func pruneChats() {
         tabPreviews.reconcile(Set(session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id)))
         let ids = Set(session.workspaces.flatMap(\.tabs).map(\.id))
-        if recentTabs.contains(where: { !ids.contains($0) }) { recentTabs.removeAll { !ids.contains($0) } }
         // Closed tabs leave an in-progress cycle; the highlight stays on its tab when possible.
-        if let cycle = tabCycle, cycle.order.contains(where: { !ids.contains($0) }) {
-            let order = cycle.order.filter(ids.contains)
-            tabCycle = order.count > 1 ? TabCycle(order: order,
-                index: order.firstIndex(of: cycle.target) ?? min(cycle.index, order.count - 1)) : nil
-        }
+        if tabCycle != nil { tabCycle = session.reconcileCycle(tabCycle) }
         for id in Array(chats.keys) where !ids.contains(id) {
             chats.removeValue(forKey: id)?.stop()
             openChats.remove(id)
@@ -98,7 +94,10 @@ final class BrowserStore: ObservableObject {
     let isPrivate: Bool
     private var privateWebsiteDataStore: WKWebsiteDataStore?
     private var windowStopped = false
-    var historyOwner: BrowserStore { isPrivate ? self : (sharedStore?.historyOwner ?? self) }
+    private var historyParent: BrowserStore? {
+        BrowsingHistory.inheritsHistory(isPrivate: isPrivate, hasParent: sharedStore != nil) ? sharedStore : nil
+    }
+    var historyOwner: BrowserStore { historyParent?.historyOwner ?? self }
     let sharedStore: BrowserStore?
     let websiteSettings: WebsiteSettingsStore
     let faviconCache: FaviconCache?
@@ -106,14 +105,14 @@ final class BrowserStore: ObservableObject {
     private var sharedObservation: AnyCancellable?
     var preferencesStore: BrowserStore { sharedStore?.preferencesStore ?? self }
     var historyPublisher: AnyPublisher<BrowsingHistory, Never> {
-        isPrivate ? $localHistory.eraseToAnyPublisher() : (sharedStore?.historyPublisher ?? $localHistory.eraseToAnyPublisher())
+        historyParent?.historyPublisher ?? $localHistory.eraseToAnyPublisher()
     }
     private(set) var history: BrowsingHistory {
-        get { isPrivate ? localHistory : (sharedStore?.history ?? localHistory) }
+        get { historyParent?.history ?? localHistory }
         set { localHistory = newValue }
     }
     private(set) var historyError: String? {
-        get { isPrivate ? localHistoryError : (sharedStore?.historyError ?? localHistoryError) }
+        get { historyParent?.historyError ?? localHistoryError }
         set { localHistoryError = newValue }
     }
     private var browsers: [UUID: PageController] = [:]
@@ -504,65 +503,62 @@ final class BrowserStore: ObservableObject {
     /// Tab IDs ordered from most to least recently selected.
     private(set) var recentTabs: [UUID] = []
     /// An in-progress Control-Tab selection. The highlighted tab is selected on commit.
-    struct TabCycle: Equatable {
-        var order: [UUID]
-        var index: Int
-        var target: UUID { order[index] }
-    }
     private(set) var tabCycle: TabCycle? {
         didSet { if tabCycle != oldValue { onTabCycleChanged?() } }
     }
     var onTabCycleChanged: (() -> Void)?
 
     private func noteTabSelection() {
-        guard recentTabs.first != session.selectedTab else { return }
-        recentTabs.removeAll { $0 == session.selectedTab }
-        recentTabs.insert(session.selectedTab, at: 0)
+        recentTabs = session.selectionHistory(recentTabs)
+    }
+
+    func recentTabOrder() -> [UUID] {
+        let tabs = session.workspaces.flatMap(\.tabs)
+        let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        let selected = session.selectedTab
+        var seenTabs = Set<UUID>(), seenAddresses = Set<String>()
+        return ([selected] + recentTabs + tabs.map(\.id)).filter { id in
+            guard seenTabs.insert(id).inserted, let tab = byID[id],
+                  let page = tab.pages.first(where: { $0.id == tab.focusedPane }) else { return false }
+            let address = existingController(for: page.id)?.address ?? page.address
+            return seenAddresses.insert(address).inserted
+        }
     }
 
     /// Moves the highlight through tabs in most-recently-used order without selecting them.
     /// The order is frozen for the cycle so repeated presses reach older tabs.
     func cycleRecentTabs(backward: Bool = false) {
-        var cycle: TabCycle
-        if let current = tabCycle {
-            cycle = current
-        } else {
-            let tabs = session.workspaces.flatMap(\.tabs)
-            let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
-            let selected = session.selectedTab
-            var seenTabs = Set<UUID>(), seenAddresses = Set<String>()
-            let order = ([selected] + recentTabs + tabs.map(\.id)).filter { id in
-                guard seenTabs.insert(id).inserted, let tab = byID[id],
-                      let page = tab.pages.first(where: { $0.id == tab.focusedPane }) else { return false }
-                let address = existingController(for: page.id)?.address ?? page.address
-                return seenAddresses.insert(address).inserted
-            }
-            cycle = TabCycle(order: order, index: 0)
-        }
-        guard cycle.order.count > 1 else { tabCycle = nil; return }
-        cycle.index = (cycle.index + (backward ? -1 : 1) + cycle.order.count) % cycle.order.count
-        tabCycle = cycle
+        tabCycle = session.cycleStep(tabCycle, order: tabCycle == nil ? recentTabOrder() : [], step: backward ? -1 : 1)
     }
 
-    func highlightTabInCycle(at index: Int) {
-        guard var cycle = tabCycle, cycle.order.indices.contains(index) else { return }
-        cycle.index = index
-        tabCycle = cycle
-    }
+    func highlightTabInCycle(at index: Int) { tabCycle = session.highlightCycle(tabCycle, index: index) }
 
-    /// Selects the highlighted tab, making it most recent.
-    func endTabCycle() {
-        guard let target = tabCycle?.target else { return }
+    private func finishCycle(commit: Bool) {
+        let target = session.finishCycle(tabCycle, commit: commit)
         tabCycle = nil
-        if session.workspaces.contains(where: { $0.tabs.contains { $0.id == target } }) { select(target) }
+        if let target { select(target) }
     }
-
-    func cancelTabCycle() { tabCycle = nil }
+    func endTabCycle() { finishCycle(commit: true) }
+    func cancelTabCycle() { finishCycle(commit: false) }
 
     func select(_ id: UUID) {
         InputDiagnostics.transition(.storeSelection, session.selectedTab == id ? .unchanged : .changed, tabID: id)
-        session.selectedTab = id; saveSoon()
+        if session.selectExistingTab(id) { saveSoon() }
     }
+    /// A destination preview reveals its panes. Returning to the dragged tab
+    /// restores selection without disturbing that tab's own zoom.
+    func previewTabDrag(target: UUID, source: UUID) {
+        if session.selectedTab != target { select(target) }
+        if session.selectedTab == target && target != source { zoomedPane = nil }
+    }
+
+    /// A pane-title drag reveals the entire hovered tab, including on return
+    /// to its source. A vanished target must not clear the current tab's zoom.
+    func previewPaneDrag(target: UUID) {
+        select(target)
+        if session.selectedTab == target { zoomedPane = nil }
+    }
+
     private func linkTabToCloseOnBack(for pageID: UUID) -> BrowserTab? {
         guard closeLinkTabOnBack,
               let tab = session.workspaces.flatMap(\.tabs).first(where: { $0.pages.contains { $0.id == pageID } }),
@@ -887,24 +883,20 @@ final class BrowserStore: ObservableObject {
         return true
     }
 
-    func showChangelog() {
-        for workspace in session.workspaces {
-            if let tab = workspace.tabs.first(where: { $0.pages.contains { $0.address == "bend://log" } }),
-               let page = tab.pages.first(where: { $0.address == "bend://log" }) {
-                select(tab.id); focus(page.id); return
-            }
-        }
-        newTab(address: "bend://log")
+    func showChangelog() { showPageOrNewTab("bend://log") }
+    func showHistory() { showPageOrNewTab("bend://history") }
+    func showChatHistory() {
+        guard !isPrivate else { return }
+        showPageOrNewTab("bend://chats")
     }
 
-    func showHistory() {
-        for workspace in session.workspaces {
-            if let tab = workspace.tabs.first(where: { $0.pages.contains { $0.address == "bend://history" } }),
-               let page = tab.pages.first(where: { $0.address == "bend://history" }) {
+    private func showPageOrNewTab(_ address: String) {
+        for tab in session.workspaces.flatMap(\.tabs) {
+            if let page = tab.pages.first(where: { $0.address == address }) {
                 select(tab.id); focus(page.id); return
             }
         }
-        newTab(address: "bend://history")
+        newTab(address: address)
     }
 
     // Opening SQLite also restores visits and prepares the suggestion index.
@@ -1116,7 +1108,8 @@ final class BrowserStore: ObservableObject {
     }
 
     func closeTab(_ id: UUID) {
-        guard session.workspaces.flatMap(\.tabs).first(where: { $0.id == id })?.isPinned == false else { return }
+        guard let tab = session.workspaces.flatMap(\.tabs).first(where: { $0.id == id }) else { return }
+        guard !tab.isPinned else { blockedPinClose.send((id, nil)); return }
         zoomedPanes[id] = nil
         if pendingAddressEntry?.tabID == id { pendingAddressEntry = nil }
         for wi in session.workspaces.indices {
@@ -1239,7 +1232,7 @@ final class BrowserStore: ObservableObject {
         }
         let sleeping = (sleepingPanes.removeValue(forKey: page.id) ?? navigationArchive?.read(page.id)).flatMap { $0.address == page.address ? $0 : nil }
         let hasLinkOrigin = session.workspaces.flatMap(\.tabs).contains { $0.originTabID != nil && $0.pages.contains { $0.id == page.id } }
-        let controller = PageController(address: extensionURL == nil ? page.address : "bend://start", paneID: page.id, isPrivate: isPrivate, websiteSettings: websiteSettings, faviconCache: faviconCache, seedCloseHistory: hasLinkOrigin || page.originPageID != nil, downloads: downloads, searchEngine: searchEngine, customSearchEngine: customSearchEngine, restoring: extensionURL == nil ? sleeping : nil, trackSleep: sleepPreferences.enabled, configure: { [weak self] configuration in
+        let controller = PageController(address: extensionURL == nil ? page.address : "bend://start", paneID: page.id, isPrivate: isPrivate, websiteSettings: websiteSettings, faviconCache: faviconCache, seedCloseHistory: CloseHistoryPolicy.seedsController(linkTab: hasLinkOrigin, linkPane: page.originPageID != nil), downloads: downloads, searchEngine: searchEngine, customSearchEngine: customSearchEngine, restoring: extensionURL == nil ? sleeping : nil, trackSleep: sleepPreferences.enabled, configure: { [weak self] configuration in
             self?.configureWebView(configuration)
         })
         bindController(controller, to: page)
@@ -1402,6 +1395,11 @@ final class BrowserStore: ObservableObject {
         controller?.webView.stopLoading()
     }
 
+    private func finishWindowRelease(tabID: UUID, ids: [UUID]) {
+        if let pendingAddressEntry, ids.contains(pendingAddressEntry.paneID) { self.pendingAddressEntry = nil }
+        zoomedPanes[tabID] = nil
+    }
+
     // @lat: [[lat.md/architecture/pane-transfers#Cross-window dragging]]
     @discardableResult
     func transfer(tab tabID: UUID, pane paneID: UUID? = nil, to destination: BrowserStore,
@@ -1410,17 +1408,10 @@ final class BrowserStore: ObservableObject {
               let wi = session.workspaces.firstIndex(where: { $0.tabs.contains { $0.id == tabID } }),
               let ti = session.workspaces[wi].tabs.firstIndex(where: { $0.id == tabID }) else { return false }
         let original = session.workspaces[wi].tabs[ti]
-        let emptiesWindow = session.workspaces.flatMap(\.tabs).count == 1
-            && (paneID == nil || original.pages.count == 1)
-        var incoming = snapshot(original)
-        if let paneID {
-            guard let page = incoming.pages.first(where: { $0.id == paneID }) else { return false }
-            incoming = BrowserTab(title: browsers[paneID]?.title ?? incoming.title, pages: [page])
-        }
+        let emptiesWindow = session.transfersLastTab(original, paneID:paneID)
+        guard let incoming = snapshot(original).windowPayload(paneID:paneID, liveTitle:paneID.flatMap { browsers[$0]?.title }),
+              destination.session.acceptsWindowPayload(incoming) else { return false }
         let movedIDs = Set(incoming.pages.map(\.id))
-        guard !destination.session.workspaces.flatMap(\.tabs).contains(where: {
-            $0.id == incoming.id || $0.pages.contains { movedIDs.contains($0.id) }
-        }) else { return false }
         var nextSource = session, nextDestination = destination.session
         var replacedPages: [UUID] = []
         // Build and validate both layouts before changing ownership or views.
@@ -1431,13 +1422,10 @@ final class BrowserStore: ObservableObject {
             nextDestination.workspaces[dw].tabs.insert(incoming, at: dt + (after ? 1 : 0))
             nextDestination.selectedTab = incoming.id
         case .emptyWindow:
-            guard nextDestination.workspaces.count == 1, nextDestination.workspaces[0].tabs.count == 1,
-                  let blank = nextDestination.workspaces[0].tabs.first, !blank.isPinned,
-                  blank.pages.count == 1, blank.pages[0].address == "bend://start",
-                  (destination.browsers[blank.pages[0].id]?.address ?? "bend://start") == "bend://start" else { return false }
-            replacedPages = blank.pages.map(\.id)
-            nextDestination.workspaces[0].tabs = [incoming]
-            nextDestination.selectedTab = incoming.id
+            let blank = nextDestination.workspaces.first?.tabs.first
+            let live = blank?.pages.first.flatMap { destination.browsers[$0.id]?.address }
+            guard nextDestination.installInBlankWindow(incoming,liveAddress:live) else { return false }
+            replacedPages = blank?.pages.map(\.id) ?? []
         case .workspace(let id):
             guard let dw = nextDestination.workspaces.firstIndex(where: { $0.id == id }) else { return false }
             nextDestination.workspaces[dw].tabs.append(incoming)
@@ -1447,16 +1435,7 @@ final class BrowserStore: ObservableObject {
             nextDestination.workspaces[dw].tabs.append(incoming)
             guard nextDestination.joinTabs(incoming.id, into: targetTab, beside: targetPane, edge: edge) else { return false }
         }
-        if let paneID, original.pages.count > 1 {
-            nextSource.workspaces[wi].tabs[ti].removePaneForTransfer(paneID)
-        } else {
-            nextSource.workspaces[wi].tabs.remove(at: ti)
-            if nextSource.workspaces[wi].tabs.isEmpty { nextSource.workspaces[wi].tabs.append(BrowserTab()) }
-            if nextSource.selectedTab == tabID {
-                nextSource.selectedTab = nextSource.workspaces[wi].tabs[min(ti, nextSource.workspaces[wi].tabs.count - 1)].id
-            }
-        }
-        guard nextSource.isValid, nextDestination.isValid else { return false }
+        guard nextSource.releaseWindowPayload(tabID,paneID:paneID), nextSource.isValid, nextDestination.isValid else { return false }
         let oldPageOrder = session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id)
         for page in incoming.pages {
             if browsers[page.id] == nil {
@@ -1472,8 +1451,7 @@ final class BrowserStore: ObservableObject {
                 destination.linkOpeners[page.id] = opener
             }
         }
-        if let pendingAddressEntry, movedIDs.contains(pendingAddressEntry.paneID) { self.pendingAddressEntry = nil }
-        zoomedPanes[tabID] = nil
+        finishWindowRelease(tabID: tabID, ids: Array(movedIDs))
         destination.zoomedPanes[nextDestination.selectedTab] = nil
         refreshTransferredTitles(&nextSource)
         session = nextSource
@@ -1829,7 +1807,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     private let seedCloseHistory: Bool
     private(set) var closeHistoryURL: URL?
     private var pendingCloseHistoryDestination: URL?
-    var backItemClosesPage: Bool { closeHistoryURL != nil && webView.backForwardList.backItem?.url == closeHistoryURL }
+    var backItemClosesPage: Bool { CloseHistoryPolicy.backClosesPage(marker: closeHistoryURL?.absoluteString, previous: webView.backForwardList.backItem?.url.absoluteString) }
     var onNewTab: ((String) -> Void)?
     var onNewPane: ((String) -> Void)?
     var onNewLink: ((String, Bool, Bool) -> Void)?
@@ -1893,7 +1871,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         self.trackSleep = trackSleep
         self.seedCloseHistory = seedCloseHistory
         self.address = address
-        self.isStartPage = URL(string: AddressResolver.canonicalAddress(address))?.scheme == "bend"
+        self.isStartPage = PageNavigationPolicy.isBuiltIn(scheme: URL(string: AddressResolver.canonicalAddress(address))?.scheme)
         self.isPrivate = isPrivate
         self.downloads = downloads
         self.externalApplications = externalApplications
@@ -2078,8 +2056,9 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         onInitialDownload = nil
         let localURL = URL(string: input).flatMap { LocalWebDocument.accepts($0) ? $0 : nil }
         guard let url = localURL ?? (websiteSettings?.values ?? WebsiteSettings()).locationURL(input, searchEngine: searchEngine(), customSearchEngine: customSearchEngine()) else { error = "Enter a web address or search phrase."; return }
-        let nativePage = url.scheme == "bend"
-        if extensionOrigin != nil || nativePage != isStartPage || (nativePage && webView.configuration.webExtensionController != nil) {
+        let nativePage = PageNavigationPolicy.isBuiltIn(scheme: url.scheme)
+        if PageNavigationPolicy.replacesWebView(fromExtension: extensionOrigin != nil, wasBuiltIn: isStartPage, builtIn: nativePage,
+            extensionsAttached: webView.configuration.webExtensionController != nil) {
             extensionOrigin = nil
             let configuration = WKWebViewConfiguration()
             configuration.applicationNameForUserAgent = Self.websiteApplicationName
@@ -2105,7 +2084,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         certificateFailure = nil
         error = nil; address = url.absoluteString
         completedAddress = nil
-        isStartPage = url.scheme == "bend"
+        isStartPage = PageNavigationPolicy.isBuiltIn(scheme: url.scheme)
         localDocumentDirectory = url.isFileURL ? url.deletingLastPathComponent() : nil
         // A reused view still displays the outgoing document until commit.
         // Only a fresh view (or native internal page) can take the target zoom now.
@@ -2121,7 +2100,8 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
             title = address == "bend://start" ? "New tab" : AddressResolver.nativePageTitle(address) ?? "New tab"
             reportNavigation()
         } else {
-            if seedCloseHistory, closeHistoryURL == nil, webView.backForwardList.currentItem == nil,
+            if CloseHistoryPolicy.installsMarker(seeded: seedCloseHistory, internalPage: isStartPage,
+                hasMarker: closeHistoryURL != nil, hasCurrent: webView.backForwardList.currentItem != nil),
                let marker = URL(string: "bend://close/" + UUID().uuidString) {
                 closeHistoryURL = marker
                 pendingCloseHistoryDestination = url
@@ -2172,8 +2152,8 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     private var historyTitle = ""
 
     private func recordCompletedVisit() {
-        guard !isStartPage, error == nil, let url = webView.url,
-              BrowsingHistory.webAddress(url.absoluteString) != nil else { return }
+        guard let url = webView.url, BrowsingHistory.acceptsCompletedVisit(internalPage: isStartPage, failed: error != nil,
+              webAddress: BrowsingHistory.webAddress(url.absoluteString) != nil) else { return }
         completedAddress = url.absoluteString
         historyTitle = title
         onVisit?(url.absoluteString, title)

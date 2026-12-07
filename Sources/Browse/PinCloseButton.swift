@@ -34,9 +34,15 @@ final class OptionKeyState: ObservableObject {
 struct PinCloseButton: View {
     let pinned: Bool
     var tab = false
+    let store: BrowserStore
+    let tabID: UUID
+    var paneID: UUID?
     let setPinned: (Bool) -> Void
     let close: () -> Void
     @ObservedObject private var option = OptionKeyState.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private typealias PinState<Value> = SwiftUI.State<Value>
+    @PinState private var pulse = 0
 
     private var label: String {
         if pinned { return tab ? "Unpin tab" : "Unpin pane" }
@@ -53,12 +59,22 @@ struct PinCloseButton: View {
             Image(systemName: pinned ? "pin.fill" : (option.pressed ? "pin" : "xmark"))
                 // The pin's tall, filled shape needs a small optical correction.
                 .font(.system(size: tab ? 9 : ((pinned || option.pressed) ? 11 : 12), weight: .regular))
+                .keyframeAnimator(initialValue: CGFloat.zero, trigger: pulse) { icon, amount in
+                    icon.scaleEffect(reduceMotion ? 1 : 1 + 0.65 * amount)
+                        .opacity(reduceMotion ? 1 - 0.5 * amount : 1)
+                } keyframes: { _ in
+                    CubicKeyframe(1, duration: 0.12)
+                    CubicKeyframe(0, duration: 0.22)
+                }
                 .frame(width: tab ? 16 : nil, height: tab ? 22 : nil)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(label)
         .help(pinned || option.pressed ? label : "\(label) · \(tab ? "⌘⇧W" : "⌘W") · Option-click to pin")
         .onHover { if $0 { option.refresh() } }
+        .onReceive(store.blockedPinClose) { target in
+            if pinned, target.tab == tabID, tab || target.pane == nil || target.pane == paneID { pulse &+= 1 }
+        }
     }
 
     var body: some View {

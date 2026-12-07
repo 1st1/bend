@@ -1,0 +1,49 @@
+{
+  "name": "bend-website",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "layers": "node scripts/layers.mjs",
+    "swiftui:generate": "node scripts/swiftui.mjs && node scripts/swift-browser.mjs",
+    "swiftui:check": "node scripts/swiftui.mjs --check && node scripts/swift-browser.mjs --check && node scripts/check-swiftui.mjs",
+    "swiftui:compare": "node scripts/compare-swiftui.mjs",
+    "policy:generate": "node scripts/swift-policy.mjs",
+    "policy:check": "node scripts/swift-policy.mjs --check && node scripts/check-address.mjs",
+    "search:generate": "node scripts/swift-search.mjs",
+    "search:check": "node scripts/swift-search.mjs --check && node scripts/check-search.mjs",
+    "application:generate": "node scripts/swift-application.mjs",
+    "application:check": "node scripts/swift-application.mjs --check && node scripts/check-application.mjs && node scripts/check-lifecycle.mjs",
+    "layout:generate": "node scripts/swift-layout.mjs",
+    "layout:check": "node scripts/swift-layout.mjs --check && node scripts/check-pane-size.mjs && node scripts/check-layout-ops.mjs",
+    "prebuild": "node scripts/layers.mjs --check",
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "playwright test",
+    "test:glass": "playwright test -c playwright.glass.config.mjs",
+    "test:swift": "playwright test -c playwright.swift.config.mjs",
+    "swift:replay": "BEND_REPLAY_ONLY=1 playwright test -c playwright.swift.config.mjs timeline",
+    "chrome:generate": "python3 scripts/chrome-metrics.py",
+    "chrome:check": "python3 scripts/chrome-metrics.py --check",
+    "references": "python3 tests/swift-compat/native-references.py",
+    "application:report": "node scripts/application-report.mjs"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/react": "0.1.0-beta.24",
+    "immer": "^10.2.0",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "pngjs": "^7.0.0",
+    "typescript": "~5.9.0",
+    "vite": "^7.2.0"
+  }
+}

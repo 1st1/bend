@@ -277,7 +277,7 @@ struct SidebarTabRow: View {
                 }
             }
             if selected || hovered || tab.isPinned || isDragPreview {
-                PinCloseButton(pinned: tab.isPinned, tab: true,
+                PinCloseButton(pinned: tab.isPinned, tab: true, store: store, tabID: tab.id,
                                setPinned: { store.setTabPinned(tab.id, pinned: $0) },
                                close: { store.closeTab(tab.id) })
                     .opacity(hidesContent ? 0 : 1)
@@ -322,37 +322,46 @@ struct SidebarTabMenu: View {
 
     private static let fallbackShortcuts = CommandShortcuts()
 
-    var body: some View {
-        Button("New tab") { store.newTab() }
-            .keyboardShortcut(shortcuts.newTabBinding?.keyboardShortcut)
-        Button("Duplicate tab") { store.duplicateTab(tab.id) }
-            .keyboardShortcut(shortcuts.binding(for: "duplicate")?.keyboardShortcut)
+    struct Entry: Identifiable {
+        let id: String
+        let title: String
+        var enabled = true
+        var divider = false
+        let perform: () -> Void
+    }
+
+    var entries: [Entry] {
+        var items = [
+            Entry(id: "newTab", title: "New tab") { store.newTab() },
+            Entry(id: "duplicate", title: "Duplicate tab") { store.duplicateTab(tab.id) }
+        ]
         if let favorite = store.favorite(for: tab) {
-            Button("Remove from Favorites") { store.removeFavorite(favorite.id) }
-                .keyboardShortcut(shortcuts.binding(for: "favorite")?.keyboardShortcut)
+            items.append(Entry(id: "favorite", title: "Remove from Favorites") { store.removeFavorite(favorite.id) })
         } else if !store.isPrivate {
-            Button(store.favorites.count >= SidebarFavorite.limit ? "Add to Favorites (9 maximum)" : "Add to Favorites") {
-                store.requestFavorite(tab.id)
-            }.keyboardShortcut(shortcuts.binding(for: "favorite")?.keyboardShortcut)
-                .disabled(!store.canFavorite(tab))
+            items.append(Entry(id: "favorite", title: store.favorites.count >= SidebarFavorite.limit
+                ? "Add to Favorites (\(SidebarFavorite.limit) maximum)" : "Add to Favorites", enabled: store.canFavorite(tab)) { store.requestFavorite(tab.id) })
         }
-        Button(tab.isPinned ? "Unpin tab" : "Pin tab") { store.toggleTabPinned(tab.id) }
-            .keyboardShortcut(shortcuts.binding(for: "pinTab")?.keyboardShortcut)
+        items.append(Entry(id: "pinTab", title: tab.isPinned ? "Unpin tab" : "Pin tab") { store.toggleTabPinned(tab.id) })
         if tab.isPinned {
-            Button("Return to Pinned URL") {
+            items.append(Entry(id: "returnPinned", title: "Return to Pinned URL", enabled: store.pinnedReturnAddress(tab.focusedPane) != nil) {
                 if store.session.selectedTab != tab.id { store.select(tab.id) }
                 store.returnToPinnedURL(tab.focusedPane)
-            }.keyboardShortcut(shortcuts.binding(for: "returnPinned")?.keyboardShortcut)
-                .disabled(store.pinnedReturnAddress(tab.focusedPane) == nil)
+            })
         }
-        Divider()
-        Button("Close tab") { store.closeTab(tab.id) }
-            .keyboardShortcut(shortcuts.binding(for: "close")?.keyboardShortcut)
-            .disabled(tab.isPinned)
-        ForEach(BrowserStore.SidebarCloseGroup.allCases, id: \.self) { group in
-            Button(group.rawValue) { store.closeTabs(group, relativeTo: tab.id) }
-                .keyboardShortcut(shortcuts.binding(for: group.commandID)?.keyboardShortcut)
-                .disabled(store.closeTargets(group, relativeTo: tab.id).isEmpty)
+        items.append(Entry(id: "close", title: "Close tab", enabled: !tab.isPinned, divider: true) { store.closeTab(tab.id) })
+        return items + BrowserStore.SidebarCloseGroup.allCases.map { group in
+            Entry(id: group.commandID, title: group.rawValue, enabled: !store.closeTargets(group, relativeTo: tab.id).isEmpty) {
+                store.closeTabs(group, relativeTo: tab.id)
+            }
+        }
+    }
+
+    var body: some View {
+        ForEach(entries) { item in
+            if item.divider { Divider() }
+            Button(item.title, action: item.perform)
+                .keyboardShortcut((item.id == "newTab" ? shortcuts.newTabBinding : shortcuts.binding(for: item.id))?.keyboardShortcut)
+                .disabled(!item.enabled)
         }
     }
 }
@@ -751,52 +760,40 @@ struct BrowserPane: View {
                         .frame(maxHeight: .infinity)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .padding(.trailing, Self.controlGroupSpacing)
+                .padding(.trailing, focused || paneHovered || pinned ? Self.controlGroupSpacing : 0)
                 HStack(spacing: 0) {
-                    HStack(spacing: Self.controlGroupSpacing) {
-                        HStack(spacing: 0) {
-                            iconButton("chevron.left", "Back · ⌘[") {
-                                store.focus(pageID); store.goBack(from: pageID)
-                            }.disabled(!store.canGoBack(from: pageID))
-                            iconButton("chevron.right", "Forward · ⌘]") {
-                                store.focus(pageID); controller.webView.goForward()
-                            }.disabled(controller.isStartPage || !controller.canGoForward)
-                        }
-                        HStack(spacing: 0) {
-                            iconButton(controller.isLoading ? "xmark" : "arrow.clockwise", controller.isLoading ? "Stop loading" : "Reload · ⌘R") {
-                                store.focus(pageID)
-                                if controller.isLoading { controller.webView.stopLoading() }
-                                else if !controller.isStartPage { controller.webView.reload() }
-                            }.disabled(controller.isStartPage)
-                            WebsitePermissionMenu(page: controller, settings: store.websiteSettings,
-                                                  extensions: store.extensions, pageID: pageID,
-                                                  clearWebsiteData: store.clearWebsiteData) {
-                                store.focus(pageID); store.onSettingsRequested?(.extensions)
+                    if focused || paneHovered {
+                        HStack(spacing: Self.controlGroupSpacing) {
+                            HStack(spacing: 0) {
+                                iconButton("chevron.left", "Back · ⌘[") {
+                                    store.focus(pageID); store.goBack(from: pageID)
+                                }.disabled(!store.canGoBack(from: pageID))
+                                iconButton("chevron.right", "Forward · ⌘]") {
+                                    store.focus(pageID); controller.webView.goForward()
+                                }.disabled(controller.isStartPage || !controller.canGoForward)
+                            }
+                            HStack(spacing: 0) {
+                                iconButton(controller.isLoading ? "xmark" : "arrow.clockwise", controller.isLoading ? "Stop loading" : "Reload · ⌘R") {
+                                    store.focus(pageID)
+                                    if controller.isLoading { controller.webView.stopLoading() }
+                                    else if !controller.isStartPage { controller.webView.reload() }
+                                }.disabled(controller.isStartPage)
+                                WebsitePermissionMenu(page: controller, settings: store.websiteSettings,
+                                                      extensions: store.extensions, pageID: pageID,
+                                                      clearWebsiteData: store.clearWebsiteData) {
+                                    store.focus(pageID); store.onSettingsRequested?(.extensions)
+                                }
                             }
                         }
-                    }
-                    .opacity(focused || paneHovered ? 1 : 0)
-                    .allowsHitTesting(focused || paneHovered)
-                    .accessibilityHidden(!focused && !paneHovered)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: focused || paneHovered)
-                    .background {
-                        if focused || paneHovered { WindowDragArea(excluded: true, identifier: "paneNavigationControls") }
-                    }
-                    HStack(spacing: 0) {
+                        .background(WindowDragArea(excluded: true, identifier: "paneNavigationControls"))
                         if tab.pages.count > 1 {
                             let maximized = store.zoomedPanes[tab.id] == pageID
                             iconButton(maximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                                        maximized ? "Restore split layout · ⌘⇧↩" : "Maximize pane · ⌘⇧↩",
                                        foregroundColor: maximized ? .accentColor : nil) { store.toggleZoom(pageID) }
                                 .accessibilityAddTraits(maximized ? .isSelected : [])
+                                .background(WindowDragArea(excluded: true))
                         }
-                    }
-                    .opacity(focused || paneHovered ? 1 : 0)
-                    .allowsHitTesting(focused || paneHovered)
-                    .accessibilityHidden(!focused && !paneHovered)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: focused || paneHovered)
-                    .background {
-                        if focused || paneHovered { WindowDragArea(excluded: true) }
                     }
                     if let address = store.pinnedReturnAddress(pageID) {
                         iconButton("arrow.uturn.backward", "Return to Pinned URL", foregroundColor: .accentColor) {
@@ -805,16 +802,14 @@ struct BrowserPane: View {
                         .help("Return to Pinned URL: \(address)")
                         .background(WindowDragArea(excluded: true, identifier: "pinnedReturnControl"))
                     }
-                    PinCloseButton(pinned: pinned, setPinned: { store.setPanePinned(pageID, pinned: $0) },
-                                   close: { store.closePane(pageID) })
-                        .opacity(pinned || focused || paneHovered ? 1 : 0)
-                        .allowsHitTesting(pinned || focused || paneHovered)
-                        .accessibilityHidden(!pinned && !focused && !paneHovered)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: pinned || focused || paneHovered)
-                        .background {
-                            if pinned || focused || paneHovered { WindowDragArea(excluded: true) }
-                        }
+                    if pinned || focused || paneHovered {
+                        PinCloseButton(pinned: pinned, store: store, tabID: tab.id, paneID: pageID,
+                                       setPinned: { store.setPanePinned(pageID, pinned: $0) },
+                                       close: { store.closePane(pageID) })
+                            .background(WindowDragArea(excluded: true))
+                    }
                 }.fixedSize()
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: focused || paneHovered)
             }
         }
         .padding(.horizontal, 12).frame(height: Chrome.paneHeaderHeight)
@@ -1041,12 +1036,12 @@ private struct WebSurface: NSViewRepresentable {
 }
 
 // @lat: [[lat.md/architecture/windows#Application shell]]
-private struct StartPage: View {
+struct StartPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var showsMore = false
     @ViewState private var moreButtonHovered = false
 
-    private static let shortcutGroups: [[(String, String)]] = [
+    static let shortcutGroups: [[(String, String)]] = [
         [
             ("Open location", "⌘L"),
             ("New tab", "⌘T"),

@@ -1,0 +1,18 @@
+.reference-scene {
+  background: #202124;
+  min-height: 100vh;
+}
+.reference-scene > [data-ref] {
+  background: #202124;
+  width: 236px;
+}
+.reference-scene > [data-ref="popup-row"] {
+  width: 420px;
+}
+.reference-scene > [data-ref="panes"] {
+  width: 900px;
+  height: 560px;
+}
+.reference-scene .split {
+  height: 100%;
+}

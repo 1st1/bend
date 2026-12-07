@@ -10,6 +10,8 @@ See [[lat.md/tests/history-tests|Test coverage]].
 
 Run `python3 scripts/address-corpus.py` from the repository root, or pass `--query 'ama'` for plain text. The explorer and location popup both use [[Sources/BrowseCore/AddressSuggestions.swift#AddressSuggestions]] to order up to six history rows alongside the explicit search or visit action and determine inline completion and default selection. The explorer uses the production profile's search provider, falling back to Bend Debug then Google.
 
+Built-in pages are searchable by title or address without a visit. The explorer labels them `[built-in]`; typing `bend://` lists them all. They do not contribute to frequent history or exported ranking fixtures.
+
 Ctrl-R samples ten random URLs for inspiration. Use the arrow keys to select the history URL that should rank first, then Ctrl-G to mark the expected order. Esc exits and prints marked cases. Exported fixtures contain history URLs only. The tool caches the compiled Swift library by toolchain and source content.
 
 To keep an example for future tuning, add a small block to [[Tests/Fixtures/address-matching.txt]] with the competing URLs, visit counts, titles, and expected ranks. Use a dash for a result that should be absent. Run `scripts/test.sh --filter addressMatchingCorpus` to check the entire [[lat.md/tests/history-tests#Address matching corpus|ranking corpus]].
@@ -53,6 +55,8 @@ For schemeless input, a recorded `www.` host gets two search spellings: the orig
 IPv4-like input with two to four valid numeric octets, optionally ending in a dot, uses strict URL-prefix matching against complete IPv4 hosts. Titles, paths on unrelated hosts, and fuzzy subsequences cannot supply matches. Explicit HTTP(S) schemes, ports, and paths retain prefix semantics; ordinary text searches and the full history page keep their existing behavior.
 
 Suggestions combine visits into one result per URL. Ranking prefers URL match strength, with visited home pages ahead of deep links for host-prefix queries, then frequency with a 30-day recency half-life plus a bounded learned-choice bonus. A single previous choice cannot permanently outrank repeated visits; path queries still find matching deep links. Learned choices are bounded to 1,000 query/URL pairs and decay over time. Matching runs locally without sending partial queries to a search engine or preloading pages.
+
+[[Sources/BrowseCore/History.swift#BrowsingHistory#retainChoices]] keeps choices in stable date order. Updating an existing query/URL pair preserves its position among ties; a new pair follows earlier arrivals at the same timestamp. The demo uses [[website/src/bend/generated/history-policy.ts#retainChoices]] for live edits and imported desktop history.
 
 Fuzzy ranking draws on [VS Code’s quick-open scorer](https://github.com/microsoft/vscode/blob/main/src/vs/base/common/fuzzyScorer.ts) and [Sublime Text’s Goto Anything interaction](https://www.sublimetext.com/blog/articles/sublime-text-2-public-alpha), implemented independently in Swift.
 

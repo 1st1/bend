@@ -1,0 +1,17 @@
+.swift-surface { position: relative; overflow: clip; line-height: normal; }
+.swift-surface, .swift-geometry, .swift-scroll { width: 100%; height: 100%; }
+.swift-scroll { overflow: auto; overscroll-behavior: contain; }
+.swift-vstack, .swift-hstack { display: flex; }
+.swift-vstack { flex-direction: column; }
+.swift-hstack { align-items: center; }
+.swift-spacer { flex: 1; }
+.swift-zstack { display: grid; place-items: center; }
+.swift-zstack > * { grid-area: 1 / 1; }
+.swift-frame, .swift-padding { width: 100%; display: grid; place-items: center; }
+.swift-frame > .swift-vstack { width: 100%; }
+.swift-button { color: inherit; font: inherit; padding: 0; border: 0; background: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .swift-surface :where(span, svg) {
+    transition: opacity var(--swift-duration, 0s) ease-in-out, transform var(--swift-duration, 0s) ease-in-out;
+  }
+}

@@ -15,10 +15,11 @@ struct SidebarFavorites: View {
     init(store: BrowserStore) { self.store = store }
 
     var body: some View {
+        let selectedID = store.selectedSidebarFavorite(in: store.selectedTab)?.id
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3), spacing: 7) {
             ForEach(store.favorites) { favorite in
                 let target = store.favoriteTarget(favorite.id)
-                let selected = target?.tab.id == store.session.selectedTab && target?.page.id == store.selectedTab.focusedPane
+                let selected = favorite.id == selectedID
                 let tile = Button { store.openFavorite(favorite.id) } label: {
                     Group {
                         if let data = favorite.iconPNG, let image = NSImage(data: data) {
