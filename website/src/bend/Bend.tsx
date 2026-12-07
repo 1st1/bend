@@ -3,7 +3,7 @@ import {glassStyle} from "./titlebarGlass";
 import {tearOff} from "./dragPreview";
 import {ContextMenu} from "../macos/ContextMenu";
 import {linkHit,type LinkTarget} from "./linkTarget";
-import {restoreWorkspace} from "./restoreWorkspace";
+import {restoreWorkspace,serializeWorkspace} from "./restoreWorkspace";
 import {recentRows,mayFavorite,pinnedReturn,canNavigateBack} from "./sessionHost";
 import {hostsControls,linkOptions,linkMenuChoices} from "./generated/navigation-policy";
 import "./app.css";
@@ -118,7 +118,7 @@ export default function Bend({
     const tab=makeTab("main",leaf("page",initialURL??"bend://start"));
     return {...state,workspaces:[{id:"workspace",tabs:[tab]}],selectedTab:tab.id,mru:[tab.id],favorites:[]};
   });
-  useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,JSON.stringify({...s,closedItems:undefined,addressRequest:undefined,pendingEntry:undefined}))}catch{/* The live window remains usable. */}},[s,windowStorage]);
+  useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,serializeWorkspace(s))}catch{/* The live window remains usable. */}},[s,windowStorage]);
   const dispatch = useCallback((action:Action)=>reduce({...action,at:Date.now()/1000}),[]);
   const [mode, setMode] = useState<Mode>(null),
     [q, setQ] = useState(""),

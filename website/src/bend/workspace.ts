@@ -1,6 +1,6 @@
 import type {closeGroups} from "./generated/sidebar-policy";
 import type {ClosedItem,PendingEntry,Favorite,NativeSession} from "./sessionBindings";
-import { sessionTransaction, isTabPinned,visibleTabs,findFavorite } from "./sessionHost";
+import { partitionWindow,sessionTransaction } from "./sessionHost";
 import {
   type Edge,
 } from "./generated/pane-ops";
@@ -56,14 +56,12 @@ export function reorder<T>(
 export const leaf=(id:string,address:string):Leaf=>({id,address,isPinned:false,pinnedAddress:null});
 export const leaves=(t:Tree):PaneID[]=>'axis' in t?[...leaves(t.a),...leaves(t.b)]:[t];
 export const windowTabs=(s:NativeSession)=>s.workspaces[0].tabs;
-export const tabPinned=isTabPinned;
+export {isTabPinned as tabPinned,visibleTabs as sidebarTabs,findFavorite as favoriteTarget} from "./sessionHost";
 export const urlOf=(page:Leaf)=>page.address;
 export const pageIn=(tab:Tab,id:string)=>tab.pages.find(p=>p.id===id)!;
 export const focused=(tab:Tab)=>pageIn(tab,tab.focusedPane);
 export const activeTab=(s:NativeSession)=>windowTabs(s).find(t=>t.id===s.selectedTab)!;
 export const navigationFor=(s:Workspace,p:Leaf):Navigation=>s.navigation[p.id]??{history:[p.address],cursor:0};
-export const sidebarTabs=visibleTabs;
-export const favoriteTarget=findFavorite;
 export const paneTitle=(url:string)=>url==='bend://start'?'New tab':documentFor(url).title;
 export const tabTitle=(tab:Tab)=>paneTitle(pageIn(tab,leaves(tab.layout)[0].id).address);
 export const favoriteRecord=(url:string,title=paneTitle(url)):Favorite=>({id:url,address:url,launchAddress:url,title});
@@ -109,33 +107,6 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
     s = { ...s, player: true, inline: true };
   }
   return s;
-}
-// A tear-off moves tab and page IDs together. Reopen history is window-local:
-// a transfer is not a close, and the new window gets no provisional entry.
-export function partitionWindow(s:Workspace,id:string,pane?:string):{source:Workspace;detached:Workspace}|null {
-  const owner=windowTabs(s).find(t=>t.id===id);
-  if(pane && owner && owner.pages.length>1){
-    if(!owner.pages.some(p=>p.id===pane))return null;
-    const split=sessionTransaction(s,{type:'detach',id:pane});
-    if(split===s)return null;
-    const parts=partitionWindow(split,split.selectedTab);
-    if(parts){
-      parts.source.selectedTab=id;
-      parts.source.mru=[id,...parts.source.mru.filter(k=>k!==id)];
-      if(parts.source.pendingEntry?.paneID===pane)parts.source.pendingEntry=null;
-    }
-    return parts;
-  }
-  const tabs=windowTabs(s), index=tabs.findIndex(t=>t.id===id);
-  if(index<0 || tabs.length<2)return null;
-  const moved=tabs[index],ids=new Set(moved.pages.map(p=>p.id)),remaining=tabs.filter(t=>t!==moved);
-  const navigation=(inside:boolean)=>Object.fromEntries(Object.entries(s.navigation).filter(([key])=>ids.has(key)===inside));
-  const selected=s.selectedTab===id?remaining[Math.min(index,remaining.length-1)].id:s.selectedTab;
-  const { [id]:_, ...zooms }=s.zooms??{};
-  return {source:{...s,workspaces:[{...s.workspaces[0],tabs:remaining}],selectedTab:selected,mru:[selected,...s.mru.filter(k=>k!==id&&k!==selected)],
-      zooms,navigation:navigation(false),pendingEntry:s.pendingEntry?.tabID===id?null:s.pendingEntry},
-    detached:{...s,workspaces:[{...s.workspaces[0],tabs:[moved]}],selectedTab:id,mru:[id],navigation:navigation(true),
-      zooms:{},closedItems:[],pendingEntry:null,addressRequest:undefined,player:false,inline:false}};
 }
 export type Action =
   | {type:"didTearOff";id:string;pane?:string}
@@ -210,7 +181,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
   const edit=(tab:Tab)=>withTabs(windowTabs(s).map(t=>t.id===tab.id?tab:t));
   const select=(state:Workspace,id:string)=>({...state,selectedTab:id,mru:[id,...state.mru.filter(k=>k!==id)]});
   switch (a.type) {
-    case "didTearOff": return partitionWindow(s,a.id,a.pane)?.source??s;
+    case "didTearOff": {const plan=partitionWindow(s,a.id,a.pane);return plan?.kind==='transfer'?plan.source:s}
     case "reset":
       return initial(a.chapter);
     case "select":

@@ -183,6 +183,60 @@ export function main(self: LaunchHost): void {
   (() => app.run())();
 }
 
+export function isValid(h: Pick<SessionHost,"paneIDs">, self: NativeSession): boolean {
+  const tabs = self.workspaces.flatMap(v => v.tabs);
+  const pages = tabs.flatMap(v => v.pages);
+  return !((self.workspaces.length === 0)) && self.workspaces.every(($0) => !(($0.tabs.length === 0))) && new Set(self.workspaces.map(v => v.id)).size === self.workspaces.length && new Set(tabs.map(v => v.id)).size === tabs.length && new Set(pages.map(v => v.id)).size === pages.length && tabs.some(($0) => $0.id === self.selectedTab) && tabs.every(v => hasValidLayout(h,v));
+}
+
+export function transfersLastTab(h: SessionHost, self: NativeSession, original: NativeTab, paneID: string | null = null): boolean {
+  return self.workspaces.flatMap(v => v.tabs).length === 1 && (paneID == null || original.pages.length === 1);
+}
+
+export function releaseWindowPayload(h: SessionHost, self: NativeSession, tabID: string, paneID: string | null = null): boolean {
+  const wi = firstIndex(self.workspaces, ($0) => $0.tabs.some(($0) => $0.id === tabID));
+  if (!(wi != null)) { return false; }
+  const ti = firstIndex(self.workspaces[wi].tabs, ($0) => $0.id === tabID);
+  if (!(ti != null)) { return false; }
+  const original = self.workspaces[wi].tabs[ti];
+  {
+    if (paneID != null) {
+      if (!(original.pages.some(($0) => $0.id === paneID))) { return false; }
+      if (original.pages.length > 1) {
+        removePaneForTransfer(h, self.workspaces[wi].tabs[ti], paneID);
+        return true;
+      }
+    }
+  }
+  self.workspaces[wi].tabs.splice(ti, 1)[0];
+  if ((self.workspaces[wi].tabs.length === 0)) {
+    self.workspaces[wi].tabs.push(h.tab());
+  }
+  if (self.selectedTab === tabID) {
+    self.selectedTab = self.workspaces[wi].tabs[Math.min(ti, self.workspaces[wi].tabs.length - 1)].id;
+  }
+  return true;
+}
+
+export function acceptsWindowPayload(h: SessionHost, self: NativeSession, incoming: NativeTab): boolean {
+  const movedIDs = new Set(incoming.pages.map(v => v.id));
+  return !(self.workspaces.flatMap(v => v.tabs).some((tab) => tab.id === incoming.id || tab.pages.some(($0) => movedIDs.has($0.id))));
+}
+
+export function installInBlankWindow(h: SessionHost, self: NativeSession, incoming: NativeTab, liveAddress: string | null = null): boolean {
+  if (!(self.workspaces.length === 1)) { return false; }
+  if (!(self.workspaces[0].tabs.length === 1)) { return false; }
+  const blank = self.workspaces[0].tabs[0];
+  if (!(blank != null)) { return false; }
+  if (!(!(isPinned(blank)))) { return false; }
+  if (!(blank.pages.length === 1)) { return false; }
+  if (!(blank.pages[0].address === "bend://start")) { return false; }
+  if (!((liveAddress ?? "bend://start") === "bend://start")) { return false; }
+  self.workspaces[0].tabs = [incoming];
+  self.selectedTab = incoming.id;
+  return true;
+}
+
 export function transferPane(h: SessionHost, self: NativeSession, source: string, sourceTabID: string, target: string, targetTabID: string, edge: Edge): boolean {
   if (!(sourceTabID !== targetTabID)) { return false; }
   const sourceTab = self.workspaces.flatMap(v => v.tabs).find(($0) => $0.id === sourceTabID);
@@ -863,7 +917,18 @@ export function reorderTab(self: LifecycleHost, source: string, target: string, 
   return true;
 }
 
-export function hasValidLayout(h: SessionHost, self: NativeTab): boolean {
+export function windowPayload(h: SessionHost, self: NativeTab, paneID: string | null = null, liveTitle: string | null = null): NativeTab|null {
+  {
+    if (paneID != null) {
+      const page = self.pages.find(($0) => $0.id === paneID);
+      if (!(page != null)) { return null; }
+      return h.tab(liveTitle ?? self.title, [page]);
+    }
+  }
+  return self;
+}
+
+export function hasValidLayout(h: Pick<SessionHost,"paneIDs">, self: NativeTab): boolean {
   const paneIDs = h.paneIDs(self.layout);
   const pageIDs = new Set(self.pages.map(v => v.id));
   return !((self.pages.length === 0)) && pageIDs.size === self.pages.length && paneIDs.length === self.pages.length && equalSets(new Set(paneIDs), pageIDs) && pageIDs.has(self.focusedPane);

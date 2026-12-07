@@ -24,7 +24,7 @@ The lifted row retains the grab offset and neighboring rows slide into preview s
 
 [[website/src/bend/generated/sidebar-drag.ts#tabPlacement]] clips rows before calculating join zones; displaced frames govern joins and stationary midpoints govern reorder. [[website/src/bend/generated/sidebar-drag.ts#acceptsHover]] revalidates the drag, target and selection when a delayed preview or return fires. Both functions are generated from the policy used by AppKit.
 
-In desktop mode the guest captures the pointer while [[website/src/bend/dragPreview.ts#dragLayer]] paints tab and pane miniatures beyond the iframe. [[website/src/bend/workspace.ts#partitionWindow]] uses the native detach operation for a pane in a split tab; ownership changes after the destination snapshot is saved.
+In desktop mode the guest captures the pointer while [[website/src/bend/dragPreview.ts#dragLayer]] paints tab and pane miniatures beyond the iframe. [[website/src/bend/sessionHost.ts#partitionWindow]] stages source and destination using generated Swift session operations. [[website/src/macos/windowServer.ts#WindowServer#persistTransfer]] writes both snapshots and the window list before acknowledging the drop so a reload restores the new owners.
 
 The DOM supplies viewport dimensions to [[website/src/bend/generated/preview-geometry.ts#sidebarOverflow]] and [[website/src/bend/generated/preview-geometry.ts#dragSize]]. Hover previews and detached cards scale the source canvas rather than assuming a fixed thumbnail aspect ratio.
 

@@ -76,6 +76,20 @@ import Foundation
         dest.layout = .split(id: UUID(), axis: .horizontal, fraction: 0.61,
             first: .pane(a.id), second: .split(id: UUID(), axis: .vertical, fraction: 0.5,
                 first: .pane(b.id), second: .pane(c.id)), isAutomatic: false)
+        for single in [false,true] { for active in [false,true] {
+            var donor = BrowserSession()
+            let neighbor = BrowserTab(pages:[d]); var original = single ? neighbor : dest
+            original.commandClickPaneID = single ? nil : b.id
+            let spare=BrowserTab(pages:[e]); donor.workspaces=[Workspace(name:"Tabs",tabs:[original,spare])]
+            donor.selectedTab = active ? original.id : spare.id
+            for pane in [nil,original.pages.first?.id,UUID()] as [UUID?] {
+                var src=donor, dst=BrowserSession();let blank=BrowserTab();dst.workspaces=[Workspace(name:"Tabs",tabs:[blank])];dst.selectedTab=blank.id
+                let incoming=original.windowPayload(paneID:pane)
+                let ok=incoming.map { dst.acceptsWindowPayload($0) && dst.installInBlankWindow($0) && src.releaseWindowPayload(original.id,paneID:pane) && src.isValid && dst.isValid } ?? false
+                samples.append(["op":"windowOwnership","initial":try json(donor),"tab":original.id.uuidString,"pane":try json(pane),"ok":ok,
+                    "source":try json(src),"destination":try json(dst)])
+            }
+        } }
         let source = BrowserTab(pages: [d,e])
         for w in [0.0, 339.49, 339.5, 340, 346, 685, 686, 1200] {
             for h in [0.0, 239.49, 239.5, 240, 485, 486, 800] {

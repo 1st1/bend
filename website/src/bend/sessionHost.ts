@@ -93,19 +93,7 @@ export function canNavigateBack(s: Workspace, p: Leaf) {
   return native.canGoBack({ ...backSettings, session: s, existingController: () => controller(s, p) }, p.id);
 }
 
-// The generated mutating Swift methods operate on the same session React reads.
-// Immer copies changed paths only; tree leaves are IDs, never copies of pages.
-export function sessionTransaction(state: Workspace, a: Action): Workspace {
-  return produce(state, (s) => {
-    const tabs = windowTabs(s),
-      counters = new Map<string, number>();
-    const owner = (id: string) => tabs.find((t) => t.pages.some((p) => p.id === id));
-    const page = (id: string) => owner(id)?.pages.find((p) => p.id === id);
-    const id = (kind: string) => {
-      const n = counters.get(kind) ?? 0;
-      counters.set(kind, n + 1);
-      return `${kind}-${state.serial + 1}${n ? "-" + n : ""}`;
-    };
+function makeSessionHost(id:(kind:string)=>string):SessionHost {
     const host: SessionHost = {
       uuid: () => id("split"),
       axis,
@@ -124,6 +112,52 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         typeof source === "string" ? insertingID(tree,source,target,edge,host.uuid()) : inserting(tree,source,target,edge,host.uuid()),
       remapping: (tree, ids) => remappingPanes(tree, ids, host.uuid),
     };
+    return host;
+}
+export function validWindowSession(s:NativeSession){return native.isValid({paneIDs:t=>leaves(t).map(p=>p.id)},s)}
+
+// Stage both session trees before the window server writes the destination.
+// IDs, next selection and layout come from Swift; the browser owns page history arrays.
+export function partitionWindow(s:Workspace,id:string,pane?:string){
+  const tab=windowTabs(s).find(t=>t.id===id);if(!tab)return null;
+  const serial=s.serial+1,host=makeSessionHost(kind=>`${kind}-${serial}`);
+  const page=tab.pages.find(p=>p.id===pane);
+  const incoming=native.windowPayload(host,tab,pane,page?paneTitle(page.address):null);
+  if(!incoming || !validWindowSession(s))return null;
+  if(native.transfersLastTab(host,s,tab,pane))return {kind:'move' as const};
+  const ids=new Set(incoming.pages.map(p=>p.id));
+  const blank=makeTab('@blank',leaf('@blank-page','bend://start'));
+  const destination:NativeSession={workspaces:[{id:'workspace',tabs:[blank]}],selectedTab:blank.id};
+  if(!native.acceptsWindowPayload(host,destination,incoming)||!native.installInBlankWindow(host,destination,incoming))return null;
+  const source=produce(s,draft=>{
+    if(!native.releaseWindowPayload(host,draft,id,pane))throw Error('Missing transfer source');
+    draft.serial=serial;
+    if(draft.zooms)delete draft.zooms[id];
+    if(draft.pendingEntry&&ids.has(draft.pendingEntry.paneID))draft.pendingEntry=null;
+    draft.mru=[draft.selectedTab,...draft.mru.filter(key=>key!==draft.selectedTab&&windowTabs(draft).some(t=>t.id===key))];
+    for(const key of ids)delete draft.navigation[key];
+  });
+  if(!validWindowSession(source)||!validWindowSession(destination))return null;
+  const detached:Workspace={...s,...destination,serial,mru:[incoming.id],
+    navigation:Object.fromEntries(Object.entries(s.navigation).filter(([key])=>ids.has(key))),
+    zooms:{},closedItems:[],pendingEntry:null,addressRequest:undefined,player:false,inline:false};
+  return {kind:'transfer' as const,source,detached};
+}
+
+// The generated mutating Swift methods operate on the same session React reads.
+// Immer copies changed paths only; tree leaves are IDs, never copies of pages.
+export function sessionTransaction(state: Workspace, a: Action): Workspace {
+  return produce(state, (s) => {
+    const tabs = windowTabs(s),
+      counters = new Map<string, number>();
+    const owner = (id: string) => tabs.find((t) => t.pages.some((p) => p.id === id));
+    const page = (id: string) => owner(id)?.pages.find((p) => p.id === id);
+    const id = (kind: string) => {
+      const n = counters.get(kind) ?? 0;
+      counters.set(kind, n + 1);
+      return `${kind}-${state.serial + 1}${n ? "-" + n : ""}`;
+    };
+    const host=makeSessionHost(id);
     const store: LifecycleHost = {
       get sidebarTabs(){return visibleTabs(s)},
       isPrivate:false,

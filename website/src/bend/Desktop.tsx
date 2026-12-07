@@ -1,3 +1,4 @@
+import {serializeWorkspace} from "./restoreWorkspace";
 import {webLink} from "./linkTarget";
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import Bend,{type WorkspaceControls} from './Bend';
@@ -58,13 +59,12 @@ function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:
         if(drop.x<space.left||drop.y<space.top||drop.x>=space.right||drop.y>=space.bottom)return;
         const x=Math.max(0,Math.min(drop.x-space.left-160,space.width-el.offsetWidth));
         const y=Math.max(0,Math.min(drop.y-space.top-124,space.height-el.offsetHeight));
-        if(drop.workspace){
+        if(drop.transfer){
           const id=server.uuid();
-          // Bootstrap through the same restoration path as reload. Don't release
-          // ownership from the source unless the destination snapshot is saved.
-          try{sessionStorage.setItem(guestStorageKey(id),JSON.stringify(drop.workspace))}catch{return}
+          if(!server.persistTransfer(id,guestStorageKey(w.id),serializeWorkspace(drop.transfer.source),
+              guestStorageKey(id),serializeWorkspace(drop.transfer.detached)))return;
           const next=server.create({id,fresh:true,show:false});next.x=x;next.y=y;next.width=el.offsetWidth;next.height=el.offsetHeight;
-          server.activate(next);server.save();
+          server.activate(next);
         }else{
           // The last tab already owns its window. Move that window, keeping its live document.
           const r=el.getBoundingClientRect();w.x+=x-(r.left-space.left);w.y+=y-(r.top-space.top);server.place(w);

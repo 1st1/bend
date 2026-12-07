@@ -1,7 +1,6 @@
+import {validWindowSession} from "./sessionHost";
 import {
-  activeTab,
   favoriteRecord,
-  focused,
   makeTab,
   leaf,
   type Workspace,
@@ -9,11 +8,18 @@ import {
   type Navigation,
 } from "./workspace";
 
+export function serializeWorkspace(state:Workspace){
+  return JSON.stringify({...state,closedItems:undefined,addressRequest:undefined,pendingEntry:undefined});
+}
+
 // Desktop v1 embedded navigation and pin state in layout leaves. Upgrade the
 // saved window once on read; all subsequent writes use the shared session.
 export function restoreWorkspace(raw: string): Workspace {
   const saved = JSON.parse(raw);
-  if (saved.workspaces && saved.navigation && focused(activeTab(saved))) return saved;
+  if (saved.workspaces) {
+    if (!saved.navigation || !validWindowSession(saved)) throw Error('Invalid saved window session');
+    return saved;
+  }
   const { tabs: old, active: selectedTab, favoritePanes, favorites, ...rest } = saved;
   type LegacyTree =
     | ({ id: string } & Navigation & { pinned?: boolean; pinnedURL?: string; originPageID?: string })
@@ -51,6 +57,6 @@ export function restoreWorkspace(raw: string): Workspace {
     navigation,
     favorites: favorites.map((u: string) => favoriteRecord(u)),
   };
-  if (!focused(activeTab(result))) throw Error("Invalid saved selection");
+  if (!validWindowSession(result)) throw Error("Invalid saved selection");
   return result;
 }

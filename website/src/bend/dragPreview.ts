@@ -1,6 +1,7 @@
 import {dragHeader,dragInset,dragSize,dragResizeSeconds,windowInset} from "./generated/preview-geometry";
 import {windowEvent} from '../macos/windowServer';
-import {partitionWindow,type Action,type Workspace} from './workspace';
+import {partitionWindow} from './sessionHost';
+import type {Action,Workspace} from './workspace';
 
 export const desktopFrame=()=>window.frameElement?.matches('iframe[data-bend-window]')?window.frameElement as HTMLIFrameElement:null;
 // A guest owns capture and hit testing. Only its inert drag pictures enter
@@ -12,10 +13,10 @@ export function dragLayer(frame:HTMLIFrameElement){
 export function floatDragPreview(el:HTMLElement){if(el.showPopover){el.popover='manual';el.showPopover()}}
 export function desktopPoint(frame:HTMLIFrameElement,x:number,y:number){const r=frame.getBoundingClientRect();return {x:x+r.left,y:y+r.top}}
 export function tearOff(frame:HTMLIFrameElement,point:{x:number;y:number},s:Workspace,id:string,send:(a:Action)=>void,pane?:string){
-  const tab=s.workspaces[0].tabs.find(t=>t.id===id);if(!tab || pane&&!tab.pages.some(p=>p.id===pane))return;
-  const parts=partitionWindow(s,id,pane),request={...point,workspace:parts?.detached,accepted:false};
+  const plan=partitionWindow(s,id,pane);if(!plan)return;
+  const request={...point,transfer:plan.kind==='transfer'?plan:undefined,accepted:false};
   frame.dispatchEvent(new CustomEvent(windowEvent,{detail:{tearOff:request}}));
-  if(request.accepted&&parts)send({type:'didTearOff',id,pane});
+  if(request.accepted&&plan.kind==='transfer')send({type:'didTearOff',id,pane});
 }
 
 // The mounted canvas is the browser counterpart of the native preview host.

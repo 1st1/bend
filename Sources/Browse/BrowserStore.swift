@@ -1411,17 +1411,10 @@ final class BrowserStore: ObservableObject {
               let wi = session.workspaces.firstIndex(where: { $0.tabs.contains { $0.id == tabID } }),
               let ti = session.workspaces[wi].tabs.firstIndex(where: { $0.id == tabID }) else { return false }
         let original = session.workspaces[wi].tabs[ti]
-        let emptiesWindow = session.workspaces.flatMap(\.tabs).count == 1
-            && (paneID == nil || original.pages.count == 1)
-        var incoming = snapshot(original)
-        if let paneID {
-            guard let page = incoming.pages.first(where: { $0.id == paneID }) else { return false }
-            incoming = BrowserTab(title: browsers[paneID]?.title ?? incoming.title, pages: [page])
-        }
+        let emptiesWindow = session.transfersLastTab(original, paneID:paneID)
+        guard let incoming = snapshot(original).windowPayload(paneID:paneID, liveTitle:paneID.flatMap { browsers[$0]?.title }),
+              destination.session.acceptsWindowPayload(incoming) else { return false }
         let movedIDs = Set(incoming.pages.map(\.id))
-        guard !destination.session.workspaces.flatMap(\.tabs).contains(where: {
-            $0.id == incoming.id || $0.pages.contains { movedIDs.contains($0.id) }
-        }) else { return false }
         var nextSource = session, nextDestination = destination.session
         var replacedPages: [UUID] = []
         // Build and validate both layouts before changing ownership or views.
@@ -1432,13 +1425,10 @@ final class BrowserStore: ObservableObject {
             nextDestination.workspaces[dw].tabs.insert(incoming, at: dt + (after ? 1 : 0))
             nextDestination.selectedTab = incoming.id
         case .emptyWindow:
-            guard nextDestination.workspaces.count == 1, nextDestination.workspaces[0].tabs.count == 1,
-                  let blank = nextDestination.workspaces[0].tabs.first, !blank.isPinned,
-                  blank.pages.count == 1, blank.pages[0].address == "bend://start",
-                  (destination.browsers[blank.pages[0].id]?.address ?? "bend://start") == "bend://start" else { return false }
-            replacedPages = blank.pages.map(\.id)
-            nextDestination.workspaces[0].tabs = [incoming]
-            nextDestination.selectedTab = incoming.id
+            let blank = nextDestination.workspaces.first?.tabs.first
+            let live = blank?.pages.first.flatMap { destination.browsers[$0.id]?.address }
+            guard nextDestination.installInBlankWindow(incoming,liveAddress:live) else { return false }
+            replacedPages = blank?.pages.map(\.id) ?? []
         case .workspace(let id):
             guard let dw = nextDestination.workspaces.firstIndex(where: { $0.id == id }) else { return false }
             nextDestination.workspaces[dw].tabs.append(incoming)
@@ -1448,16 +1438,7 @@ final class BrowserStore: ObservableObject {
             nextDestination.workspaces[dw].tabs.append(incoming)
             guard nextDestination.joinTabs(incoming.id, into: targetTab, beside: targetPane, edge: edge) else { return false }
         }
-        if let paneID, original.pages.count > 1 {
-            nextSource.workspaces[wi].tabs[ti].removePaneForTransfer(paneID)
-        } else {
-            nextSource.workspaces[wi].tabs.remove(at: ti)
-            if nextSource.workspaces[wi].tabs.isEmpty { nextSource.workspaces[wi].tabs.append(BrowserTab()) }
-            if nextSource.selectedTab == tabID {
-                nextSource.selectedTab = nextSource.workspaces[wi].tabs[min(ti, nextSource.workspaces[wi].tabs.count - 1)].id
-            }
-        }
-        guard nextSource.isValid, nextDestination.isValid else { return false }
+        guard nextSource.releaseWindowPayload(tabID,paneID:paneID), nextSource.isValid, nextDestination.isValid else { return false }
         let oldPageOrder = session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id)
         for page in incoming.pages {
             if browsers[page.id] == nil {

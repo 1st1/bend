@@ -11,6 +11,8 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"bend-layout-ops-"));
 const server=await createServer({root:site,server:{middlewareMode:true,hmr:false,watch:null}});
 try {
   const ops=await server.ssrLoadModule("/src/bend/generated/pane-ops.ts");
+  const {partitionWindow}=await server.ssrLoadModule("/src/bend/sessionHost.ts");
+  const {serializeWorkspace,restoreWorkspace}=await server.ssrLoadModule("/src/bend/restoreWorkspace.ts");
   const drag=await server.ssrLoadModule("/src/bend/generated/sidebar-drag.ts");
   const {paneGeometry}=await server.ssrLoadModule("/src/bend/generated/pane-layout.ts");
   const {reducer,initial,makeTab,leaves}=await server.ssrLoadModule("/src/bend/workspace.ts");
@@ -57,7 +59,28 @@ try {
       }
       const {id,axis,fraction,first,second,isAutomatic}=t.split;
       if(input) old.add(id);
-      return {id:old.has(id)?id:"fresh",axis,ratio:fraction,a:tree(first,input),b:tree(second,input),isAutomatic};
+      return {id:old.has(id)?id:"fresh",axis,ratio:fraction,a:tree(first,input),b:tree(second,input),...(isAutomatic===undefined?{}:{isAutomatic})};
+    }
+    if(op==='windowOwnership'){
+      const decode=t=>({...makeTab(t.id,t.pages[0]),...t,layout:tree(t.layout,true)});
+      const tabViews=tabs=>tabs.map(t=>({id:t.id,pages:t.pages.map(p=>p.id),layout:t.layout,focus:t.focusedPane,command:t.commandClickPaneID??null}));
+      const tabs=row.initial.workspaces[0].tabs.map(decode),sourceTab=tabs.find(t=>t.id===row.tab);
+      const nav=Object.fromEntries(tabs.flatMap(t=>t.pages.map(p=>[p.id,{history:['https://prior.example',p.address],cursor:1}])));
+      const state={...initial(),workspaces:[{id:'workspace',tabs}],selectedTab:row.initial.selectedTab,mru:tabs.map(t=>t.id),navigation:nav,zooms:{[row.tab]:sourceTab.focusedPane}};
+      const before=JSON.stringify(state),plan=partitionWindow(state,row.tab,row.pane??undefined);
+      assert.equal(JSON.stringify(state),before,'staging must leave source unchanged');
+      if(!row.ok){assert.equal(plan,null);continue}
+      assert.equal(plan.kind,'transfer');
+      for(const [actual,expected] of [[plan.source,row.source],[plan.detached,row.destination]]){
+        const restored=restoreWorkspace(serializeWorkspace(actual)),want=expected.workspaces[0].tabs.map(decode);
+        if(actual===plan.detached && row.pane){assert(!tabs.some(t=>t.id===actual.selectedTab));want[0].id=actual.selectedTab}
+        assert.deepEqual(tabViews(restored.workspaces[0].tabs),tabViews(want));
+        assert.equal(restored.selectedTab,actual===plan.detached?want[0].id:expected.selectedTab);
+        assert.deepEqual(Object.keys(restored.navigation).sort(),want.flatMap(t=>t.pages.map(p=>p.id)).sort());
+        for(const [id,value] of Object.entries(restored.navigation))assert.deepEqual(value,nav[id]);
+        assert(!restored.zooms[row.tab]);
+      }
+      continue;
     }
     if(op==="transactions") {
       const tabs=row.initial.workspaces[0].tabs.map(t=>{

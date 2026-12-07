@@ -183,6 +183,14 @@ public struct BrowserTab: Codable, Identifiable, Sendable {
     public var focusedPane: UUID
     public var commandClickPaneID: UUID?
     public var originTabID: UUID?
+    public func windowPayload(paneID: UUID? = nil, liveTitle: String? = nil) -> BrowserTab? {
+        if let paneID {
+            guard let page = pages.first(where: { $0.id == paneID }) else { return nil }
+            return BrowserTab(title: liveTitle ?? self.title, pages: [page])
+        }
+        return self
+    }
+
     public var hasValidLayout: Bool {
         let paneIDs = layout.paneIDs
         let pageIDs = Set(pages.map(\.id))
@@ -348,6 +356,42 @@ public struct BrowserSession: Codable, Sendable {
             workspaces[wi].tabs.remove(at: ti)
             if workspaces[wi].tabs.isEmpty { workspaces[wi].tabs.append(BrowserTab()) }
         }
+    }
+
+    public func transfersLastTab(_ original: BrowserTab, paneID: UUID? = nil) -> Bool {
+        return workspaces.flatMap(\.tabs).count == 1 && (paneID == nil || original.pages.count == 1)
+    }
+
+    public func acceptsWindowPayload(_ incoming: BrowserTab) -> Bool {
+        let movedIDs = Set(incoming.pages.map(\.id))
+        return !workspaces.flatMap(\.tabs).contains { tab in
+            tab.id == incoming.id || tab.pages.contains { movedIDs.contains($0.id) }
+        }
+    }
+
+    public mutating func installInBlankWindow(_ incoming: BrowserTab, liveAddress: String? = nil) -> Bool {
+        guard workspaces.count == 1, workspaces[0].tabs.count == 1, let blank = workspaces[0].tabs.first,
+              !blank.isPinned, blank.pages.count == 1, blank.pages[0].address == "bend://start",
+              (liveAddress ?? "bend://start") == "bend://start" else { return false }
+        workspaces[0].tabs = [incoming]; selectedTab = incoming.id
+        return true
+    }
+
+    public mutating func releaseWindowPayload(_ tabID: UUID, paneID: UUID? = nil) -> Bool {
+        guard let wi = workspaces.firstIndex(where: { $0.tabs.contains { $0.id == tabID } }),
+              let ti = workspaces[wi].tabs.firstIndex(where: { $0.id == tabID }) else { return false }
+        let original = workspaces[wi].tabs[ti]
+        if let paneID {
+            guard original.pages.contains(where: { $0.id == paneID }) else { return false }
+            if original.pages.count > 1 {
+                workspaces[wi].tabs[ti].removePaneForTransfer(paneID)
+                return true
+            }
+        }
+        workspaces[wi].tabs.remove(at: ti)
+        if workspaces[wi].tabs.isEmpty { workspaces[wi].tabs.append(BrowserTab()) }
+        if selectedTab == tabID { selectedTab = workspaces[wi].tabs[min(ti, workspaces[wi].tabs.count - 1)].id }
+        return true
     }
 
     public var isValid: Bool {

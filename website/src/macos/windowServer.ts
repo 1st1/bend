@@ -21,6 +21,21 @@ export class WindowServer {
     }catch{/* Storage can be disabled. */}
   }
   save(){try{sessionStorage.setItem(this.key,JSON.stringify(this.windows.map(w=>w.id)))}catch{/* session-only */}}
+  // Publish both ownership snapshots and the window list before acknowledging a drop.
+  persistTransfer(id:string,sourceKey:string,source:string,targetKey:string,target:string){
+    let previous:string|null=null,sourceWritten=false,targetWritten=false;
+    try{
+      previous=sessionStorage.getItem(sourceKey);
+      sessionStorage.setItem(targetKey,target);targetWritten=true;
+      sessionStorage.setItem(sourceKey,source);sourceWritten=true;
+      sessionStorage.setItem(this.key,JSON.stringify([...this.windows.map(w=>w.id),id]));
+      return true;
+    }catch{
+      if(targetWritten)sessionStorage.removeItem(targetKey);
+      if(sourceWritten){if(previous===null)sessionStorage.removeItem(sourceKey);else sessionStorage.setItem(sourceKey,previous)}
+      return false;
+    }
+  }
   create({id,show}:{id:string;fresh:boolean;show:boolean}){
     const offset=(this.windows.length%5)*24;
     const w:FrameWindow={id,x:offset,y:offset,layer:0,window:{isKeyWindow:false},pendingAddress:false,
