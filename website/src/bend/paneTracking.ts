@@ -182,9 +182,11 @@ export function trackPane(
     onMove: update,
     onEnd: (_, canceled) => {
       finish();
-      if(canceled && guest && shell.dataset.tab!==owner)send({type:'select',id:owner});
-      if(!canceled && guest && drop){dropPane(guest,drop,owner,id);return}
-      if (!canceled && action) send(action);
+      // Like PaneDragSourceView.cancelDrag(), dismiss tracking only. An
+      // already-delivered previewPaneDrag is a committed selection.
+      if(canceled)return;
+      if(guest && drop){dropPane(guest,drop,owner,id);return}
+      if(action)send(action);
     },
   });
 }

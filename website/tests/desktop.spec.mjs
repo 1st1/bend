@@ -1,5 +1,49 @@
 import {test,expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
+import {splitRight} from './workspace-controls.mjs';
+
+for(const host of ['playground','desktop'])test(`${host}: Escape after pane-title hover keeps the previewed tab without transferring panes`,async({page})=>{
+  const desktop=host==='desktop';
+  await page.goto(desktop?'/?app':'/');
+  const doc=desktop?page.frameLocator('.desktop-window iframe'):page;
+  const win=doc.locator('.browser'),leaves=win.locator('.canvas .tree-leaf');
+  const paneIDs=()=>leaves.evaluateAll(nodes=>nodes.map(n=>n.dataset.pane));
+  const allTabs=()=>win.locator('[data-tab-slot]').evaluateAll(nodes=>nodes.map(n=>n.dataset.tabSlot));
+  const command=name=>page.getByRole('navigation').getByRole('button',{name,exact:true}).click();
+  const address=doc.getByLabel('Address or search');
+  if(desktop)await address.press('Escape');
+  const ids=[],ownership=[],zoom=[];
+  for(let i=0;i<2;i++){
+    if(i && desktop){await command('New Tab');await address.fill('bend://guide');await address.press('Enter')}
+    if(i && !desktop)await win.locator('[data-tab-slot="reading"] .tab-select').click();
+    if(desktop){await command('Split Right');await address.fill('https://atlas.example/ridge');await address.press('Enter')}
+    else await splitRight(page);
+    await expect(leaves).toHaveCount(2);
+    ids.push(await win.getAttribute('data-tab'));ownership.push(await paneIDs());
+    const active=win.locator('.pane.active');await active.locator('.pane-name').hover();
+    await active.getByRole('button',{name:/Maximize pane/}).click();
+    await expect(leaves).toHaveCount(1);zoom.push((await paneIDs())[0]);
+  }
+  const tabsBefore=await allTabs(),row=i=>win.locator(`[data-tab-slot="${ids[i]}"]`);
+  await row(0).locator('.tab-select').click();await expect.poll(paneIDs).toEqual([zoom[0]]);
+  const handle=win.locator('.pane.active .pane-name');await handle.hover();await page.mouse.down();
+  const target=await row(1).boundingBox();await page.mouse.move(target.x+60,target.y+target.height/2);
+  await expect(win).toHaveAttribute('data-tab',ids[1]);await expect.poll(paneIDs).toEqual(ownership[1]);
+  await expect(win).toHaveAttribute('data-drag-kind','pane');
+  await page.keyboard.press('Escape');
+  await expect(win).not.toHaveAttribute('data-drag-kind','pane');
+  await expect(win).toHaveAttribute('data-tab',ids[1]);
+  await page.mouse.up();
+  const [selected,sourceZoom,destinationZoom]=JSON.parse(readFileSync(new URL('./fixtures/pane-hover-zoom.json',import.meta.url))).escapedAfterPreview;
+  await expect(win).toHaveAttribute('data-tab',selected==='destination'?ids[1]:ids[0]);
+  await expect.poll(paneIDs).toEqual(destinationZoom==='none'?ownership[1]:[zoom[1]]);
+  expect(await allTabs()).toEqual(tabsBefore);
+  // Inspect the inactive source only after asserting selection on mouse-up.
+  await row(0).locator('.tab-select').click();
+  await expect.poll(paneIDs).toEqual(sourceZoom==='source-pane'?[zoom[0]]:ownership[0]);
+  await handle.hover();await win.getByRole('button',{name:/Restore split layout/}).click();
+  await expect.poll(paneIDs).toEqual(ownership[0]);
+});
 
 for(const kind of ['pane','tab'])test(`${kind} hover zoom on cancellation, destination preview and return`,async({page})=>{
   const states=JSON.parse(readFileSync(new URL(`./fixtures/${kind}-hover-zoom.json`,import.meta.url)));

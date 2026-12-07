@@ -606,20 +606,33 @@ func crossTabPaneDragging(side: SidebarSide) async throws {
     }
     host.layoutSubtreeIfNeeded();try await Task.sleep(for:.milliseconds(250));host.layoutSubtreeIfNeeded()
     expected.check("initial")
-    for cancel in [true,false] {
+    for ending in ["cancelBefore","escapeAfter","return"] {
         let handle=try #require(descendants(PaneDragSourceView.self,host).first{$0.pageID == source.pages[0].id && $0.onHover != nil && !$0.isHiddenOrHasHiddenAncestor})
         try sendTransferMouse(.leftMouseDown,at:center(handle),to:window)
         let point=try row(destination.id)
         try sendTransferMouse(.leftMouseDragged,at:point,to:window)
         try #require(handle.dragSurface?.sidebarTarget?.destination == .tab(destination.id));expected.check("armed")
-        if cancel { handle.cancelOperation(nil) }
+        if ending == "cancelBefore" { handle.cancelOperation(nil) }
         try await Task.sleep(for:.milliseconds(600));host.layoutSubtreeIfNeeded()
-        expected.check(cancel ? "canceled" : "previewed")
-        if !cancel {
+        expected.check(ending == "cancelBefore" ? "canceled" : "previewed")
+        if ending == "escapeAfter" {
+            let escape=try #require(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+                windowNumber:window.windowNumber,context:nil,characters:"\u{1b}",charactersIgnoringModifiers:"\u{1b}",isARepeat:false,keyCode:53))
+            window.sendEvent(escape)
+            #expect(handle.dragSurface == nil)
+            expected.check("escapedAfterPreview")
+        } else if ending == "return" {
             try sendTransferMouse(.leftMouseDragged,at:row(source.id),to:window);expected.check("returned")
             handle.cancelOperation(nil)
         }
         try sendTransferMouse(.leftMouseUp,at:point,to:window)
+        if ending == "escapeAfter" {
+            expected.check("escapedAfterPreview")
+            #expect(store.session.workspaces.flatMap(\.tabs).map(\.id) == [source.id,destination.id])
+            #expect(store.session.workspaces[0].tabs.map(\.layout.paneIDs) == [source.layout.paneIDs,destination.layout.paneIDs])
+            store.toggleZoom(destination.pages[0].id);store.select(source.id)
+            host.layoutSubtreeIfNeeded();try await Task.sleep(for:.milliseconds(250))
+        }
     }
 }
 

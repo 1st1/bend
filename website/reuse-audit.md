@@ -28,6 +28,8 @@ Completion delivery is platform-specific: WebKit observes finished loads, errors
 
 An accepted pane-title hover uses `BrowserStore.previewPaneDrag` on both platforms. It selects the hovered tab and clears that tab's zoom, including on immediate return to the source. Tab-row return instead preserves source zoom. Native pointer tests and the desktop browser tests read the same per-gesture fixtures for selection and both zoom values.
 
+Escape dismisses tracking without undoing a delivered pane-title hover. The previewed destination stays selected and unzoomed; the source keeps its zoom. The subsequent mouse-up does not transfer ownership. Native, playground and desktop tests compare selection, zoom and the original pane IDs across that release.
+
 Crossing between a web page and a built-in page replaces the navigation stack in both hosts, using `PageNavigationPolicy.replacesWebView`. A built-in page displays its address without appending a web entry. The compiled WebKit replay checks both adjacent URLs, Back/Forward availability and completed visits before and after crossing in an ordinary pane.
 
 Older demo snapshots could put a built-in page between two external URLs. Restoration applies the same Swift boundary rule to both legacy formats: keep the contiguous web entries around the cursor, or no web entries at a built-in. Reading a snapshot leaves visit timestamps alone. When native WebKit has no adjacent entry to restore, it loads the saved URL again; that completion can update the latest visit, whereas mounting a saved demo document does not itself report a navigation.
