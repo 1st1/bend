@@ -19,10 +19,29 @@ function Studio({children,controls}:{children:ReactNode;controls:WorkspaceContro
   const stage=useRef<HTMLDivElement>(null), rig=useRef<HTMLDivElement>(null), current=useRef(controls);
   current.current=controls;
   const [shot,setShot]=useState(0),[playing,setPlaying]=useState(false), playback=usePlayback();
+  const cursor=useRef<HTMLDivElement>(null);
+  const camera=useRef({target:{x:0,y:0,z:1},x:0,y:0,z:1,frame:0,last:0});
   function aim(x:number,y:number,zoom:number){
-    const css=rig.current!.style;
-    css.setProperty('--x',String(x));css.setProperty('--y',String(y));css.setProperty('--zoom',String(zoom));
+    const c=camera.current;
+    c.target={x,y,z:zoom};
+    if(c.frame)return;
+    const {offsetWidth:w,offsetHeight:h}=rig.current!;
+    const motion=matchMedia('(prefers-reduced-motion: reduce)');
+    c.last=performance.now();
+    function paint(now:number){
+      const {target:t}=c, reduced=motion.matches;
+      const settled=reduced || Math.max(Math.abs(t.x-c.x),Math.abs(t.y-c.y),Math.abs(t.z-c.z))<.00015;
+      // One update per display frame, regardless of mouse polling rate. Use
+      // elapsed time so the same move tracks alike on 60 Hz and 120 Hz screens.
+      const k=settled?1:-Math.expm1(-Math.max(0,Math.min(now-c.last,64))/100);
+      c.last=now;c.x+=(t.x-c.x)*k;c.y+=(t.y-c.y)*k;c.z+=(t.z-c.z)*k;
+      rig.current!.style.transform=reduced?'none':`translate3d(${-165*c.x}px,${-82*c.y}px,0) rotateX(${6-22*c.y}deg) rotateY(${-5-32*c.x}deg) scale(${c.z})`;
+      cursor.current!.style.transform=`translate3d(${c.x*w}px,${c.y*h}px,${reduced?0:28}px)`;
+      c.frame=settled?0:requestAnimationFrame(paint);
+    }
+    c.frame=requestAnimationFrame(paint);
   }
+  useLayoutEffect(()=>()=>{cancelAnimationFrame(camera.current.frame);camera.current.frame=0},[]);
   // Read layout coordinates, not the projected bounding box: otherwise moving
   // the camera would change its own target. Each leaf is positioned in this rig.
   function track(fx:number,fy:number,zoom:number){
@@ -64,7 +83,7 @@ function Studio({children,controls}:{children:ReactNode;controls:WorkspaceContro
       onPointerLeave={()=>{if(!playing)project(shot)}}>
       <div className="cinema-scale"><div className="cinema-rig" ref={rig}>
         <div inert className="cinema-window">{children}</div>
-        <div className="cinema-cursor" aria-hidden="true"><MousePointer2/><span>CAM 01</span></div>
+        <div className="cinema-cursor" ref={cursor} aria-hidden="true"><MousePointer2/><span>CAM 01</span></div>
       </div></div>
       <span className="cinema-coordinate">FIG. 01　/　SPATIAL VIEW</span>
     </div>
