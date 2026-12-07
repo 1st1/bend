@@ -20,6 +20,20 @@ import Foundation
         let date: Double
     }
     struct Replay: Decodable { let seed, events: [Entry] }
+    struct ChoiceReplay: Decodable { let seed: [HistoryChoice]; let events: [Event] }
+
+    static func replayChoiceRetention(file: String) throws {
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .secondsSince1970
+        let replay = try decoder.decode(ChoiceReplay.self, from: Data(contentsOf: URL(fileURLWithPath:file)))
+        let visits = Set(replay.seed.map(\.url)).map { HistoryVisit(id:UUID(), url:$0, title:$0, date:Date(timeIntervalSince1970:0)) }
+        var history = BrowsingHistory(visits:visits, choices:replay.seed)
+        let states = replay.events.map { event in
+            history.recordChoice(url:event.url,query:event.query!,at:Date(timeIntervalSince1970:event.date))
+            return history.choices
+        }
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .secondsSince1970
+        FileHandle.standardOutput.write(try encoder.encode(states))
+    }
 
     static func replayVisitOrder() throws {
         let inputs = try JSONDecoder().decode([Replay].self, from: FileHandle.standardInput.readDataToEndOfFile())
@@ -35,6 +49,9 @@ import Foundation
         FileHandle.standardOutput.write(try JSONEncoder().encode(states))
     }
     static func main() throws {
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "choice-retention" {
+            try replayChoiceRetention(file:CommandLine.arguments[2]); return
+        }
         if CommandLine.arguments.dropFirst() == ["visit-order"] { try replayVisitOrder(); return }
         let cases = try JSONDecoder().decode([Case].self, from: FileHandle.standardInput.readDataToEndOfFile())
         let results = cases.map { c in

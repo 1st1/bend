@@ -15,7 +15,7 @@ try {
   const exe=path.join(tmp,'oracle');
   execFileSync('swiftc',['-target',`${os.arch()==='arm64'?'arm64':'x86_64'}-apple-macosx26.0`,
     ...fs.readdirSync(core).filter(f=>f.endsWith('.swift')).map(f=>path.join(core,f)),path.join(site,'scripts/address-oracle.swift'),'-o',exe]);
-  const {visitLimit}=await server.ssrLoadModule('/src/bend/generated/history-policy.ts');
+  const {visitLimit,choiceLimit}=await server.ssrLoadModule('/src/bend/generated/history-policy.ts');
   const entry=(id,date)=>({url:`https://visits.example/${id}`,title:`Visit ${id}`,date});
   const seeded=Array.from({length:visitLimit},(_,i)=>entry(`seed-${i}`,2*(visitLimit-i)));
   const replays=[
@@ -32,6 +32,23 @@ try {
     }
   }
   console.log(`Matched every ordered visit after ${replays[0].events.length} empty-history steps and ${replays[1].events.length} insertions at capacity (${visitLimit} survivors each).`);
+  {
+    const url='https://choices.example/page';
+    const seed=Array.from({length:choiceLimit},(_,i)=>({url,query:`seed-${i}`,date:2*(choiceLimit-i),weight:1+i%3}));
+    const event=(query,date)=>({kind:'choice',url,query,date});
+    const events=[event(seed[3].query,seed[1].date),event('backdated',5),event('tie-at-cutoff',4),
+      event('older-than-all',1),event('tied-near-top',seed[1].date),event('tied-near-top',seed[0].date+1)];
+    const fixture=path.join(tmp,'choice-retention.json');
+    fs.writeFileSync(fixture,JSON.stringify({seed,events}));
+    const states=JSON.parse(execFileSync(exe,['choice-retention',fixture],{maxBuffer:4*1024*1024}));
+    let state={visits:[{url,title:'Page',date:0}],choices:seed};
+    for(const [i,e] of events.entries()){
+      state=recordChoice(state,e.url,e.query,e.date);
+      assert.deepEqual(state.choices,states[i],`Ordered learned choices after ${e.query}`);
+      assert.equal(state.choices.length,choiceLimit);
+    }
+    console.log(`Matched all ${choiceLimit} ordered choices (URL, query, date and weight) after each of ${events.length} capacity events.`);
+  }
   const history=[{url:'https://github.com/engine/jit',title:'JIT engine'},{url:'https://www.chess.com/play',title:'Play chess'},
     {url:'https://news.ycombinator.com/',title:'Hacker News'},{url:'https://atlas.example/ridge',title:'Ridge survey'}];
   const queries=['','   ',' a ','Ridge survey','rsv','unknown words','news','news.','news.y','news.com','news.ycombinator.com',

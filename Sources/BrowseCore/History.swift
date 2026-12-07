@@ -63,6 +63,7 @@ struct HistoryChoice: Codable, Equatable, Sendable {
 // @lat: [[lat.md/architecture/history#Browsing history]]
 public struct BrowsingHistory: Codable, Equatable, Sendable {
     public static let maximumVisits = 10_000
+    public static let maximumChoices = 1_000
     public private(set) var visits: [HistoryVisit] = []
     var choices: [HistoryChoice] = []
 
@@ -175,7 +176,7 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
     public var isValid: Bool {
         visits.count <= Self.maximumVisits && Set(visits.map(\.id)).count == visits.count
             && visits.allSatisfy { Self.webAddress($0.url) == $0.url && $0.date.timeIntervalSince1970.isFinite }
-            && choices.count <= 1_000
+            && choices.count <= Self.maximumChoices
             && Set(choices.map { [$0.query, $0.url] }).count == choices.count
             && choices.allSatisfy { Self.webAddress($0.url) == $0.url && $0.weight.isFinite && $0.weight > 0
                 && $0.date.timeIntervalSince1970.isFinite }
@@ -280,8 +281,12 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
         } else {
             choices.append(HistoryChoice(query: query, url: url, weight: 1, date: date))
         }
+        Self.retainChoices(&choices)
+    }
+
+    private static func retainChoices(_ choices: inout [HistoryChoice]) {
         choices.sort { $0.date > $1.date }
-        if choices.count > 1_000 { choices.removeLast(choices.count - 1_000) }
+        choices.removeSubrange(min(choices.count, maximumChoices)..<choices.count)
     }
 
     /// Host-only input can be a partial domain. Numeric dotted searches have separate IPv4 rules.

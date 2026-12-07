@@ -12,6 +12,14 @@ export const visitInsertionIndex=(visits:readonly {date:number}[],date:number)=>
 export const visitEvictionRange=(count:number)=>[Math.min(count, visitLimit), count] as const;
 export const nextWeight = (weight:number) => weight * 0.9 + 1;
 export const firstWeight = 1;
+const precedes=(a:Choice,b:Choice)=>a.date > b.date;
+export function retainChoices(choices:Choice[]) {
+  choices.sort((a,b)=>precedes(a,b)?-1:precedes(b,a)?1:0);
+  const start=Math.min(choices.length, choiceLimit),end=choices.length;
+  choices.splice(start,end-start);
+  return choices;
+}
+export const choiceIndex=(choices:readonly Choice[],url:string,query:string)=>choices.findIndex(item=>item.url === url && item.query === query);
 export function adaptiveScores(choices:Choice[], query:string, now:number) {
   const scores = new Map<string,number>();
   if (query) for (const choice of choices) if (choice.query.startsWith(query)) {

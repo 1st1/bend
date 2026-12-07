@@ -149,6 +149,13 @@ const insertion=take(history,/func visitInsertionIndex[^\n]+\n\s*return ([^\n]+)
 const eviction=take(history,/func visitEvictionRange[^\n]+\n\s*return ([^\n]+)\n\s*\}/)
   .split('..<').map(bound=>scoreExpr(bound).replaceAll('maximumVisits','visitLimit'));
 assert.equal(eviction.length,2,'Expected a half-open visit eviction range');
+// Swift's stable sort preserves input order on ties. Updates keep their slot;
+// new choices enter at the end, even when they tie with the cutoff choice.
+const retention=/func retainChoices[^\n]*\{\s*choices\.sort \{ (.+?) \}\s*choices\.removeSubrange\((.+?)\.\.<(.+?)\)\s*\}/.exec(history);
+assert(retention,'Unsupported native choice retention');
+const choiceOrder=expression(retention[1]).replaceAll('$0','a').replaceAll('$1','b');
+const choiceBounds=retention.slice(2).map(bound=>scoreExpr(bound).replaceAll('maximumChoices','choiceLimit'));
+const matchChoice=test(history,/if let index = choices\.firstIndex\(where: \{ ([^}]+) \}\)/).replaceAll('$0','item');
 output('history-policy',`
 import {firstIndex} from "../../macos/swiftCollections";
 export const inheritsHistory=(isPrivate:boolean,hasParent:boolean)=>${test(history,/func inheritsHistory[^\n]+\n\s*return ([^\n]+)/)};
@@ -157,12 +164,20 @@ export const webSchemes:string[]=${take(history,/func webAddress[\s\S]+?(\[[^\n]
 export type Choice = {url:string;query:string;weight:number;date:number};
 export type Rank = {url:string;tier:number;fuzzy:number;usage:number;lastVisited:number};
 export const visitLimit = ${take(history,/maximumVisits = ([\d_]+)/)};
-export const choiceLimit = ${take(history,/if choices.count > ([\d_]+)/)};
+export const choiceLimit = ${take(history,/maximumChoices = ([\d_]+)/)};
 export const combineVisit = (elapsed:number) => ${mergeWindow};
 export const visitInsertionIndex=(visits:readonly {date:number}[],date:number)=>${insertion};
 export const visitEvictionRange=(count:number)=>[${eviction.join(', ')}] as const;
 export const nextWeight = (weight:number) => ${take(history,/choices\[index\].weight = (.+)/).replace('choices[index].weight','weight')};
 export const firstWeight = ${take(history,/choices.append\(HistoryChoice\([^\n]+weight: ([\d.]+)/)};
+const precedes=(a:Choice,b:Choice)=>${choiceOrder};
+export function retainChoices(choices:Choice[]) {
+  choices.sort((a,b)=>precedes(a,b)?-1:precedes(b,a)?1:0);
+  const start=${choiceBounds[0]},end=${choiceBounds[1]};
+  choices.splice(start,end-start);
+  return choices;
+}
+export const choiceIndex=(choices:readonly Choice[],url:string,query:string)=>choices.findIndex(item=>${matchChoice});
 export function adaptiveScores(choices:Choice[], query:string, now:number) {
   const scores = new Map<string,number>();
   if (query) for (const choice of choices) if (${test(history,/for choice in choices where ([^\n]+?) \{/)}) {

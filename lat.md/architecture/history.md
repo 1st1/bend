@@ -56,6 +56,8 @@ IPv4-like input with two to four valid numeric octets, optionally ending in a do
 
 Suggestions combine visits into one result per URL. Ranking prefers URL match strength, with visited home pages ahead of deep links for host-prefix queries, then frequency with a 30-day recency half-life plus a bounded learned-choice bonus. A single previous choice cannot permanently outrank repeated visits; path queries still find matching deep links. Learned choices are bounded to 1,000 query/URL pairs and decay over time. Matching runs locally without sending partial queries to a search engine or preloading pages.
 
+[[Sources/BrowseCore/History.swift#BrowsingHistory#retainChoices]] keeps choices in stable date order. Updating an existing query/URL pair preserves its position among ties; a new pair follows earlier arrivals at the same timestamp. The demo uses [[website/src/bend/generated/history-policy.ts#retainChoices]] for live edits and imported desktop history.
+
 Fuzzy ranking draws on [VS Code’s quick-open scorer](https://github.com/microsoft/vscode/blob/main/src/vs/base/common/fuzzyScorer.ts) and [Sublime Text’s Goto Anything interaction](https://www.sublimetext.com/blog/articles/sublime-text-2-public-alpha), implemented independently in Swift.
 
 The interaction draws on [Firefox's address-bar matching](https://support.mozilla.org/en-US/kb/address-bar-autocomplete-firefox), its [frequency/recency and adaptive-input ranking](https://firefox-source-docs.mozilla.org/browser/urlbar/ranking.html), and [Safari's combined search field](https://support.apple.com/en-ie/guide/safari/sfrid73436cb/mac). Bend implements its own bounded ranking over recorded visits.

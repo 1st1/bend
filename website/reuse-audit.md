@@ -14,6 +14,8 @@ The overflow/thumbnail/recent-row/bulk-close pass reduced handwritten React from
 
 Visit insertion and eviction are emitted from `BrowsingHistory.visitInsertionIndex` and `visitEvictionRange`. `policy:check` compares ordered URL, title, and date after each insertion against compiled Swift, including equal timestamps, a backdated visit that evicts itself, and replacement at capacity. The web adapter applies the returned index and half-open range to its array.
 
+Learned choices use `BrowsingHistory.retainChoices` for stable date ordering and overflow removal. An existing `(URL, query)` is updated in place before sorting; a new choice enters at the end of an equal-date group. The choice replay checks every surviving URL, query, timestamp and weight after each event at capacity, including ties at the eviction boundary.
+
 Visit history is driven by navigation, not a list of React actions. The [lifecycle replay](scripts/check-lifecycle.mjs) compares the ordered URLs, titles, and timestamps after each event against `BrowserStore` observing actual WebKit loads on a loopback server. Both hosts call the Swift eligibility rule and use its allowed web schemes. Selection and an unavailable Forward destination do not refresh even the timestamp of the latest visit.
 
 Completion delivery is platform-specific: WebKit observes finished loads, errors, and subsequent document URL/title changes. The demo treats installation of a new simulated page or movement of its navigation cursor as completion, including for background pages. For an external iframe this records the requested document; the demo does not claim to observe cross-origin redirects, failures, or title changes inside it.

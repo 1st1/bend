@@ -1,5 +1,5 @@
 import {emptyHistory,type History} from './history';
-import {choiceLimit,inheritsHistory,visitLimit} from './generated/history-policy';
+import {retainChoices,inheritsHistory,visitLimit} from './generated/history-policy';
 import {reducer,type Action,type Workspace} from './workspace';
 
 // A single owner per simulated desktop, independent of the first or key window.
@@ -25,7 +25,7 @@ export class DesktopHistory {
         for(const c of h?.choices??[]){const k=JSON.stringify([c.query,c.url]);if((choices.get(k)?.date??-Infinity)<c.date)choices.set(k,c)}
       }
       this.value={visits:[...visits.values()].sort((a,b)=>b.date-a.date).slice(0,visitLimit),
-        choices:[...choices.values()].sort((a,b)=>b.date-a.date).slice(0,choiceLimit)};
+        choices:retainChoices([...choices.values()])};
       storage.setItem(this.key,JSON.stringify(this.value));
     }catch{/* Keep the live desktop usable when storage is unavailable. */}
   }

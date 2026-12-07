@@ -1,4 +1,4 @@
-import { acceptsCompletedVisit,webSchemes,choiceLimit, combineVisit, firstWeight, nextWeight, visitInsertionIndex,visitEvictionRange, type Choice } from "./generated/history-policy";
+import { acceptsCompletedVisit,webSchemes,choiceIndex,retainChoices, combineVisit, firstWeight, nextWeight, visitInsertionIndex,visitEvictionRange, type Choice } from "./generated/history-policy";
 import { foldText } from "./searchMatch";
 
 type Visit = {url:string; title:string; date:number};
@@ -28,9 +28,10 @@ export function recordVisit(history:History, raw:string, title:string, date:numb
 export function recordChoice(history:History, raw:string, typed:string, date:number):History {
   const url=historyURL(raw), query=foldText(typed).trim();
   if(!url || !query || !history.visits.some(v=>v.url===url)) return history;
-  const previous=history.choices.find(c=>c.url===url && c.query===query);
-  const choice={url,query,date,weight:previous ? nextWeight(previous.weight) : firstWeight};
-  return {...history,choices:[choice,...history.choices.filter(c=>c!==previous)].sort((a,b)=>b.date-a.date).slice(0,choiceLimit)};
+  const choices=history.choices.slice(),index=choiceIndex(choices,url,query);
+  if(index<0)choices.push({url,query,date,weight:firstWeight});
+  else choices[index]={...choices[index],date,weight:nextWeight(choices[index].weight)};
+  return {...history,choices:retainChoices(choices)};
 }
 export {clearSiteHistory} from './generated/site-history';
 export const visitedURLs = (history:History)=>[...new Set(history.visits.map(v=>v.url))];
