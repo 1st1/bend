@@ -84,7 +84,8 @@ export function recent(s:Workspace){
 }
 export function recentRows(s:Workspace){
   const host=favoriteRead(s);
-  return recent(s).map(tab=>{const p=focused(tab);return {id:tab.id,...recentRow(tabTitle(tab),p,
+  const tabs=s.cycle?s.cycle.order.map(id=>windowTabs(s).find(t=>t.id===id)!):recent(s);
+  return tabs.map(tab=>{const p=focused(tab);return {id:tab.id,...recentRow(tabTitle(tab),p,
     {address:p.address,isStartPage:p.address.startsWith('bend:')},tab.pages.length,native.sidebarFavorite(host,tab))}});
 }
 export const pinnedReturn=(s:Workspace,p:Leaf)=>native.pinnedReturnAddress({session:s,existingController:()=>p},p.id);
@@ -136,11 +137,12 @@ export function partitionWindow(s:Workspace,id:string,pane?:string){
       get pendingAddressEntry(){return draft.pendingEntry??null},
       set pendingAddressEntry(entry){draft.pendingEntry=entry},
     },id,[...ids]);
+    if(draft.cycle)draft.cycle=native.reconcileCycle(draft,draft.cycle);
     draft.mru=native.selectionHistory(draft,draft.mru);
     for(const key of ids)delete draft.navigation[key];
   });
   if(!validWindowSession(source)||!validWindowSession(destination))return null;
-  const detached:Workspace={...s,...destination,serial,mru:native.selectionHistory(destination,[]),
+  const detached:Workspace={...s,...destination,cycle:null,serial,mru:native.selectionHistory(destination,[]),
     navigation:Object.fromEntries(Object.entries(s.navigation).filter(([key])=>ids.has(key))),
     zooms:{},closedItems:[],pendingEntry:null,addressRequest:undefined,player:false,inline:false};
   return movesWindow?{kind:'move' as const,detached}:{kind:'transfer' as const,source,detached};
@@ -251,6 +253,11 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
       case "duplicate":
         native.duplicateTab(store, a.id);
         break;
+      case "cycleStep": s.cycle=native.cycleStep(s,s.cycle??null,s.cycle?[]:recent(s).map(t=>t.id),a.step);break;
+      case "cycleHighlight": s.cycle=native.highlightCycle(s,s.cycle??null,a.index);break;
+      case "cycleFinish": {
+        const target=native.finishCycle(s,s.cycle??null,a.commit);s.cycle=null;if(target)store.select(target);break;
+      }
       case "select": store.select(a.id); break;
       case "focus":
         native.focus(store, a.id);
@@ -336,6 +343,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         throw Error(`Not a native transaction: ${a.type}`);
     }
     if (counters.size) s.serial++;
+    if(s.cycle)s.cycle=native.reconcileCycle(s,s.cycle);
     const order=native.selectionHistory(s,s.mru);
     if(order.length!==s.mru.length || order.some((id,i)=>id!==s.mru[i]))s.mru=order;
   });

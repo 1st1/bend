@@ -31,11 +31,7 @@ final class BrowserStore: ObservableObject {
         tabPreviews.reconcile(Set(session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id)))
         let ids = Set(session.workspaces.flatMap(\.tabs).map(\.id))
         // Closed tabs leave an in-progress cycle; the highlight stays on its tab when possible.
-        if let cycle = tabCycle, cycle.order.contains(where: { !ids.contains($0) }) {
-            let order = cycle.order.filter(ids.contains)
-            tabCycle = order.count > 1 ? TabCycle(order: order,
-                index: order.firstIndex(of: cycle.target) ?? min(cycle.index, order.count - 1)) : nil
-        }
+        if tabCycle != nil { tabCycle = session.reconcileCycle(tabCycle) }
         for id in Array(chats.keys) where !ids.contains(id) {
             chats.removeValue(forKey: id)?.stop()
             openChats.remove(id)
@@ -504,11 +500,6 @@ final class BrowserStore: ObservableObject {
     /// Tab IDs ordered from most to least recently selected.
     private(set) var recentTabs: [UUID] = []
     /// An in-progress Control-Tab selection. The highlighted tab is selected on commit.
-    struct TabCycle: Equatable {
-        var order: [UUID]
-        var index: Int
-        var target: UUID { order[index] }
-    }
     private(set) var tabCycle: TabCycle? {
         didSet { if tabCycle != oldValue { onTabCycleChanged?() } }
     }
@@ -534,31 +525,18 @@ final class BrowserStore: ObservableObject {
     /// Moves the highlight through tabs in most-recently-used order without selecting them.
     /// The order is frozen for the cycle so repeated presses reach older tabs.
     func cycleRecentTabs(backward: Bool = false) {
-        var cycle: TabCycle
-        if let current = tabCycle {
-            cycle = current
-        } else {
-            cycle = TabCycle(order: recentTabOrder(), index: 0)
-        }
-        guard cycle.order.count > 1 else { tabCycle = nil; return }
-        cycle.index = (cycle.index + (backward ? -1 : 1) + cycle.order.count) % cycle.order.count
-        tabCycle = cycle
+        tabCycle = session.cycleStep(tabCycle, order: tabCycle == nil ? recentTabOrder() : [], step: backward ? -1 : 1)
     }
 
-    func highlightTabInCycle(at index: Int) {
-        guard var cycle = tabCycle, cycle.order.indices.contains(index) else { return }
-        cycle.index = index
-        tabCycle = cycle
-    }
+    func highlightTabInCycle(at index: Int) { tabCycle = session.highlightCycle(tabCycle, index: index) }
 
-    /// Selects the highlighted tab, making it most recent.
-    func endTabCycle() {
-        guard let target = tabCycle?.target else { return }
+    private func finishCycle(commit: Bool) {
+        let target = session.finishCycle(tabCycle, commit: commit)
         tabCycle = nil
-        if session.workspaces.contains(where: { $0.tabs.contains { $0.id == target } }) { select(target) }
+        if let target { select(target) }
     }
-
-    func cancelTabCycle() { tabCycle = nil }
+    func endTabCycle() { finishCycle(commit: true) }
+    func cancelTabCycle() { finishCycle(commit: false) }
 
     func select(_ id: UUID) {
         InputDiagnostics.transition(.storeSelection, session.selectedTab == id ? .unchanged : .changed, tabID: id)

@@ -415,6 +415,16 @@ test("address lookup, command split, drag and keyboard switching", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".nativepage h2")).toHaveText("What’s New");
 });
+test("tab cycle highlights without selecting until commit",async({page})=>{
+  await page.goto('/');const win=page.locator('.browser'),selected=await win.getAttribute('data-tab');
+  const open=page.getByRole('button',{name:'Recent tabs',exact:true});await open.click();
+  const dialog=page.getByRole('dialog',{name:'Recent tabs'}),row=dialog.locator('[aria-selected=true]');
+  const first=await row.textContent();await page.keyboard.press('ArrowDown');await expect(row).not.toHaveText(first);
+  await expect(win).toHaveAttribute('data-tab',selected);await page.keyboard.press('ArrowUp');await expect(row).toHaveText(first);
+  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(win).toHaveAttribute('data-tab',selected);
+  await open.click();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await expect(dialog).toHaveCount(0);
+  await expect(win).not.toHaveAttribute('data-tab',selected);
+});
 test("chat persists per tab; local film plays in the sidebar", async ({
   page,
 }) => {

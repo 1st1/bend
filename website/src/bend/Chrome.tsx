@@ -320,6 +320,7 @@ export function Palette({
   completion,
   index,
   setIndex,
+  cycleStep,
   close,
 }: {
   type: "address" | "commands" | "recent";
@@ -329,6 +330,7 @@ export function Palette({
   completion?: string | null;
   index: number;
   setIndex: (i: number) => void;
+  cycleStep: (step:-1|1)=>void;
   close: (escape?:boolean) => void;
 }) {
   const [arrowText,setArrowText]=useState<string|null>(null);
@@ -407,7 +409,7 @@ export function Palette({
               const next=addressArrow(items,index,step);
               setArrowText(items[next]?.addressText??query);setIndex(next);
             } else if(type==='commands')setIndex(commandArrow(items,index,step));
-            else if(items.length)setIndex((index+step+items.length)%items.length);
+            else cycleStep(step);
 
           } else if (e.key === "Enter") {
             e.preventDefault();

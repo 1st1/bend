@@ -19,6 +19,7 @@ export type Tab = {
   messages: { role: "user" | "assistant"; text: string; url?: string }[];
 };
 export type Workspace = NativeSession & {
+  cycle?:import("./generated/application").TabCycle|null;
   navigation:Record<string,Navigation>;
   zooms?:Record<string,string|null>;pendingEntry?:PendingEntry|null;
   closedItems?:ClosedItem[];addressRequest?:number;
@@ -109,6 +110,7 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
   return s;
 }
 export type Action =
+  | {type:"cycleStep";step:-1|0|1} | {type:"cycleHighlight";index:number} | {type:"cycleFinish";commit:boolean}
   | {type:"didTearOff";session:Workspace}
   | { type: "reset"; chapter: Chapter }
   | {
@@ -183,7 +185,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
     case "didTearOff": return a.session;
     case "reset":
       return initial(a.chapter);
-    case "select":
+    case "cycleStep": case "cycleHighlight": case "cycleFinish": case "select":
     case "closeGroup": case "showHistory": case "showChatHistory": case "showChangelog":
     case "new": case "duplicate": case "reopenClosed": case "cancelEntry": case "openLocation":
     case "linkPane": case "navigate": case "forward": case "back": case "closeTab": case "closePane": case "split":

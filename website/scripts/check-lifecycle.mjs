@@ -50,6 +50,7 @@ try {
   const steps = JSON.parse(fs.readFileSync(trace));
   for (const { action: type, arg, ...expected } of steps) {
     const e =
+      type === "cycleStep" ? {type,step:arg} : type === "cycleFinish" ? {type,commit:arg} :
       type === "detachAt" ? {type:'detach',id:ids[arg[0]],anchor:ids[arg[1]],after:false} :
       type === "movePaneToTab" ? {type,from:ids[arg[0]],tab:ids[arg[1]]} :
       type === "movePane" ? {type,from:ids[arg[0]],to:ids[arg[1]],edge:'top'} :
@@ -66,7 +67,7 @@ try {
       pinned: tabPinned(t),zoom:s.zooms?.[t.id]?key(s.zooms[t.id]):-1,
     }));
     assert.deepEqual(
-      { tabs, active: key(s.selectedTab), reopen: !!s.closedItems?.length, recent:recent(s).map(t=>key(t.id)) },
+      { tabs, active: key(s.selectedTab), reopen: !!s.closedItems?.length, recent:recent(s).map(t=>key(t.id)), highlight:s.cycle?key(s.cycle.order[s.cycle.index]):-1, frozen:s.cycle?.order.map(key)??[] },
       expected,
       `${type} ${arg}`,
     );

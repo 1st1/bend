@@ -244,6 +244,12 @@ public enum SidebarSide: String, Codable, CaseIterable, Sendable {
 }
 
 // @lat: [[lat.md/architecture/session#Session restoration]]
+public struct TabCycle: Equatable, Sendable {
+    public let order: [UUID]
+    public let index: Int
+    public var target: UUID { order[index] }
+}
+
 public struct BrowserSession: Codable, Sendable {
     public var workspaces: [Workspace]
     public var selectedTab: UUID
@@ -362,6 +368,36 @@ public struct BrowserSession: Codable, Sendable {
         guard workspaces.contains(where: { $0.tabs.contains { $0.id == id } }) else { return false }
         selectedTab = id
         return true
+    }
+
+    public func cycleStep(_ cycle: TabCycle?, order: [UUID], step: Int) -> TabCycle? {
+        let frozen = cycle?.order ?? order
+        guard frozen.count > 1 else { return nil }
+        let index = ((cycle?.index ?? 0) + step + frozen.count) % frozen.count
+        return TabCycle(order: frozen, index: index)
+    }
+
+    public func highlightCycle(_ cycle: TabCycle?, index: Int) -> TabCycle? {
+        guard let cycle, index >= 0, index < cycle.order.count else { return cycle }
+        return TabCycle(order: cycle.order, index: index)
+    }
+
+    public func reconcileCycle(_ cycle: TabCycle?) -> TabCycle? {
+        guard let cycle else { return nil }
+        let available = Set(workspaces.flatMap(\.tabs).map(\.id))
+        let order = cycle.order.filter { available.contains($0) }
+        if order.count == cycle.order.count { return cycle }
+        guard order.count > 1 else { return nil }
+        let target = cycle.order[cycle.index]
+        let index = order.firstIndex(where: { $0 == target }) ?? min(cycle.index, order.count - 1)
+        return TabCycle(order: order, index: index)
+    }
+
+    public func finishCycle(_ cycle: TabCycle?, commit: Bool) -> UUID? {
+        guard commit, let cycle else { return nil }
+        let target = cycle.order[cycle.index]
+        guard workspaces.contains(where: { $0.tabs.contains { $0.id == target } }) else { return nil }
+        return target
     }
 
     public func selectionHistory(_ previous: [UUID]) -> [UUID] {

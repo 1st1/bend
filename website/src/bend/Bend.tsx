@@ -122,11 +122,12 @@ export default function Bend({
   useLayoutEffect(()=>{liveSession.current=s},[s]);
   useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,serializeWorkspace(s))}catch{/* The live window remains usable. */}},[s,windowStorage]);
   const dispatch = useCallback((action:Action)=>reduce({...action,at:Date.now()/1000}),[]);
-  const [mode, setMode] = useState<Mode>(null),
+  const [requestedMode, setMode] = useState<Mode>(null),
     [q, setQ] = useState(""),
     [index, setIndex] = useState<number | null>(null),
     [allowAutofill, setAllowAutofill] = useState(false),
     [draft, setDraft] = useState("");
+  const mode=s.cycle?"recent":requestedMode;
   const [providerInfo, setProviderInfo] = useState(false);
   const [option, setOption] = useState(false);
   useEffect(() => {
@@ -220,6 +221,7 @@ export default function Bend({
     dispatch(a);
   };
   function close() {
+    if(s.cycle)dispatch({type:"cycleFinish",commit:false});
     setMode(null);
   }
   function open(m: Mode) {
@@ -227,7 +229,7 @@ export default function Bend({
     setDrawer(false);
     setQ("");
     setIndex(null);
-    setMode(m);
+    if(m==="recent")dispatch({type:"cycleStep",step:0});else setMode(m);
   }
   function showTab(id: string) {
     dispatch({ type: "select", id });
@@ -292,11 +294,11 @@ export default function Bend({
   }));
   const items: Item[] =
     mode === "recent"
-      ? recentRows(s).map(row=>({...row, run:()=>{showTab(row.id);close()}}))
+      ? recentRows(s).map((row,i)=>({...row, run:()=>{dispatch({type:"cycleHighlight",index:i});dispatch({type:"cycleFinish",commit:true})}}))
       : mode === "commands"
         ? paletteCommands().filter((i) => fits(q, i.title + " " + i.detail))
         : addressItems;
-  const preferredIndex = index ?? address?.selected ?? 0;
+  const preferredIndex = s.cycle?.index ?? index ?? address?.selected ?? 0;
   const selectedIndex = items[preferredIndex]?.disabled ? items.findIndex(i=>!i.disabled) : preferredIndex;
   const selectedResult = useRef(items[selectedIndex]);
   selectedResult.current = items[selectedIndex];
@@ -321,6 +323,19 @@ export default function Bend({
       window.removeEventListener("blur", blur);
     };
   }, [mode,windowStorage]);
+  useEffect(()=>{
+    const down=(event:KeyboardEvent)=>{
+      if(!windowKey || event.defaultPrevented || !shell.current?.contains(document.activeElement))return;
+      if(event.key==='Tab' && event.ctrlKey && !event.altKey && !event.metaKey){
+        event.preventDefault();setMode(null);dispatch({type:'cycleStep',step:event.shiftKey?-1:1});
+      }
+    };
+    const up=(event:KeyboardEvent)=>{if(event.key==='Control'&&liveSession.current.cycle)dispatch({type:'cycleFinish',commit:true})};
+    const cancel=()=>{if(liveSession.current.cycle)dispatch({type:'cycleFinish',commit:false})};
+    if(!windowKey)cancel();
+    window.addEventListener('keydown',down,true);window.addEventListener('keyup',up,true);window.addEventListener('blur',cancel);
+    return ()=>{window.removeEventListener('keydown',down,true);window.removeEventListener('keyup',up,true);window.removeEventListener('blur',cancel)};
+  },[windowKey,dispatch]);
   const ask = (text: string) => {
     dispatch({ type: "ask", text });
     setDraft("");
@@ -611,7 +626,8 @@ export default function Bend({
           completion={address?.completion}
           setQuery={(value,autofill) => { setQ(value); setAllowAutofill(autofill); setIndex(null); }}
           index={selectedIndex}
-          setIndex={setIndex}
+          cycleStep={step=>dispatch({type:"cycleStep",step})}
+          setIndex={i=>mode==="recent"?dispatch({type:"cycleHighlight",index:i}):setIndex(i)}
           items={items}
           close={escape=>{if(escape&&windowStorage&&mode==="address")dispatch({type:"cancelEntry"});close()}}
         />

@@ -3,6 +3,7 @@ import { firstIndex, removeWhere, zip, equalSets, insertNew, compactMapEnumerate
 import type { WindowContext, DesktopHost, MenuTarget, LaunchHost, RestoreTarget } from "../windowHost";
 import type { NativeSession, NativeTab, SessionHost, StoreHost, LifecycleHost, ClosedItem, PageHandle, Favorite, NavigationRead, FavoriteRead, FavoriteHost, FavoriteTarget } from "../sessionBindings";
 import { optionalMap } from "../../macos/swiftCollections";
+export type TabCycle={order:string[];index:number};
 import type {closeGroups} from "./sidebar-policy";
 import type { Axis, Tree } from "../workspace";
 import type { Edge } from "./pane-ops";
@@ -181,6 +182,41 @@ export function main(self: LaunchHost): void {
   app.delegate = delegate;
   app.setActivationPolicy("regular");
   (() => app.run())();
+}
+
+export function cycleStep(self: NativeSession, cycle: TabCycle|null, order: string[], step: number): TabCycle|null {
+  const frozen = cycle?.order ?? order;
+  if (!(frozen.length > 1)) { return null; }
+  const index = ((cycle?.index ?? 0) + step + frozen.length) % frozen.length;
+  return {order:frozen,index:index};
+}
+
+export function highlightCycle(self: NativeSession, cycle: TabCycle|null, index: number): TabCycle|null {
+  if (!(cycle != null)) { return cycle; }
+  if (!(index >= 0)) { return cycle; }
+  if (!(index < cycle.order.length)) { return cycle; }
+  return {order:cycle.order,index:index};
+}
+
+export function reconcileCycle(self: NativeSession, cycle: TabCycle|null): TabCycle|null {
+  if (!(cycle != null)) { return null; }
+  const available = new Set(self.workspaces.flatMap(v => v.tabs).map(v => v.id));
+  const order = cycle.order.filter(($0) => available.has($0));
+  if (order.length === cycle.order.length) {
+    return cycle;
+  }
+  if (!(order.length > 1)) { return null; }
+  const target = cycle.order[cycle.index];
+  const index = firstIndex(order, ($0) => $0 === target) ?? Math.min(cycle.index, order.length - 1);
+  return {order:order,index:index};
+}
+
+export function finishCycle(self: NativeSession, cycle: TabCycle|null, commit: boolean): string|null {
+  if (!(commit)) { return null; }
+  if (!(cycle != null)) { return null; }
+  const target = cycle.order[cycle.index];
+  if (!(self.workspaces.some(($0) => $0.tabs.some(($0) => $0.id === target)))) { return null; }
+  return target;
 }
 
 export function selectExistingTab(self: NativeSession, id: string): boolean {

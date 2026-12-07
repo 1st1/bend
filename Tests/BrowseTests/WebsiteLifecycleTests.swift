@@ -29,7 +29,7 @@ import BrowseCore
             let id = key(tab.id), layout = shape(tab.layout)
             return ["id":id,"layout":layout,"focus":key(tab.focusedPane),"urls":tab.layout.paneIDs.map { id in tab.pages.first { $0.id == id }!.address },"pinned":tab.isPinned,"zoom":store.zoomedPanes[tab.id].map(key) ?? -1]
         }
-        steps.append(["action":action,"arg":arg,"tabs":tabs,"active":key(store.selectedTab.id),"reopen":store.canReopenClosed,"recent":store.recentTabOrder().map(key)])
+        steps.append(["action":action,"arg":arg,"tabs":tabs,"active":key(store.selectedTab.id),"reopen":store.canReopenClosed,"recent":store.recentTabOrder().map(key),"highlight":store.tabCycle.map { key($0.target) } ?? -1,"frozen":store.tabCycle?.order.map(key) ?? []])
     }
     record("initial")
     store.newTab(); record("new","bend://start")
@@ -88,5 +88,16 @@ import BrowseCore
     record("detachAt",[key(a),key(dest)]) // a single-pane detach onto an insertion slot is a tab reorder
     #expect(store.movePaneToTab(a,from:firstDetached,into:dest)); record("movePaneToTab",[key(a),key(dest)])
     #expect(store.detachPane(a,from:dest,into:workspace)); record("detach",key(a))
+    for n in 1...4 {
+        let url="https://cycle-\(n).example/"
+        store.newTab(address:url); record("new",url)
+    }
+    func step(_ backward:Bool) { store.cycleRecentTabs(backward:backward); record("cycleStep",backward ? -1 : 1) }
+    step(false); step(false); step(true)
+    let highlighted = try #require(store.tabCycle?.target)
+    store.closeTab(highlighted); record("closeTab",key(highlighted))
+    store.cancelTabCycle(); record("cycleFinish",false)
+    step(true); step(false); step(false)
+    store.endTabCycle(); record("cycleFinish",true)
     try JSONSerialization.data(withJSONObject:steps).write(to:URL(fileURLWithPath:url))
 }

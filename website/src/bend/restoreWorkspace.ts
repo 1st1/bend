@@ -9,7 +9,7 @@ import {
 } from "./workspace";
 
 export function serializeWorkspace(state:Workspace){
-  return JSON.stringify({...state,closedItems:undefined,addressRequest:undefined,pendingEntry:undefined});
+  return JSON.stringify({...state,cycle:undefined,closedItems:undefined,addressRequest:undefined,pendingEntry:undefined});
 }
 
 // Desktop v1 embedded navigation and pin state in layout leaves. Upgrade the
