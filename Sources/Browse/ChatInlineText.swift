@@ -107,10 +107,15 @@ struct ChatInlineText: NSViewRepresentable {
 
 private final class ChatLinkTextView: NSTextView {
     override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard type == .string, let textStorage, textStorage.containsAttachments(in: selectedRange()) else {
+        guard type == .string, let textStorage else {
             return super.writeSelection(to: pasteboard, type: type)
         }
-        let selection = textStorage.attributedSubstring(from: selectedRange())
+        let range = selectedRange()
+        guard range.length > 0 else { return false }
+        if !textStorage.containsAttachments(in: range) {
+            return pasteboard.setString((textStorage.string as NSString).substring(with: range), forType: type)
+        }
+        let selection = textStorage.attributedSubstring(from: range)
         let plain = NSMutableString(string: selection.string)
         selection.enumerateAttribute(.attachment, in: NSRange(location: 0, length: selection.length), options: .reverse) { value, range, _ in
             if let formula = (value as? NSTextAttachment)?.image?.accessibilityDescription {
