@@ -33,6 +33,28 @@ import Foundation
                 }
             }
         }
+        // Carry the previous insertion across events. A release at the same
+        // point must retain the gap; removal of its anchor must invalidate it.
+        for removed in [false,true] {
+            var held:SidebarDragHit?, events:[[String:Any]]=[]
+            let clip=CGRect(x:10,y:12,width:200,height:101)
+            for (i,p) in [CGPoint(x:80,y:42),CGPoint(x:80,y:58),CGPoint(x:80,y:58),CGPoint(x:225,y:58),CGPoint(x:80,y:58),CGPoint(x:80,y:115)].enumerated() {
+                let rows=[rowA,sourceID,rowB].enumerated().compactMap { n,id -> SidebarDragRow? in
+                    if removed && i>=2 && id==sourceID { return nil }
+                    return SidebarDragRow(id:id,frame:CGRect(x:10,y:n*41,width:200,height:34),clip:clip,offset:0)
+                }
+                let hit=SidebarDragPolicy.panePlacement(rows:rows,point:p,spacing:7,stride:41,held:held)
+                let input=try rows.map { r -> [String:Any] in ["id":r.id.uuidString,"frame":try json(r.frame),"clip":try json(r.clip),"offset":0] }
+                events.append(["rows":input,"point":try json(p),"kind":try json(hit?.kind.rawValue),"id":try json(hit?.id),"frame":try json(hit?.frame)])
+                held=hit?.kind == .join ? nil : hit
+            }
+            samples.append(["op":"paneSequence","events":events])
+        }
+        for mask in 0..<8 {
+            let a=mask&1 != 0, b=mask&2 != 0, c=mask&4 != 0
+            let delay=SidebarDragPolicy.paneHoverDelay(target:rowA, source:a ? rowA : sourceID, selected:b ? rowA : rowB, sameWindow:c)
+            samples.append(["op":"paneHover","flags":[a,b,c],"delay":try json(delay),"accept":SidebarDragPolicy.acceptsPaneHover(stillTracking:a,sameTarget:b,targetExists:c)])
+        }
         for from in -1..<4 { for target in -1..<4 { for after in [false,true] {
             let offsets=(0..<4).map { SidebarDragPolicy.slotOffset(index:$0,source:from,target:target,after:after) }
             samples.append(["op":"tabOffsets","sourceIndex":from,"targetIndex":target,"after":after,"offsets":offsets])

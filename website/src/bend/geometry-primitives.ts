@@ -24,6 +24,6 @@ export function isDisjoint<T>(set:Set<T>, other:T[]) {
   return other.every(value=>!set.has(value));
 }
 
-export const offsetRect=(r:Rect,dx:number,dy:number):Rect=>({...r,x:r.x+dx,y:r.y+dy});
+export const offsetRect=(r:Rect,dx:number,dy:number):Rect=>({width:r.width,height:r.height,x:r.x+dx,y:r.y+dy});
 export const insetRect=(r:Rect,dx:number,dy:number):Rect=>({x:r.x+dx,y:r.y+dy,width:r.width-2*dx,height:r.height-2*dy});
 export const swiftSorted=<T>(items:T[],less:(a:T,b:T)=>boolean)=>items.slice().sort((a,b)=>less(a,b)?-1:less(b,a)?1:0);

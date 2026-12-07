@@ -283,7 +283,7 @@ final class PaneDragSurface: NSView {
     private(set) var target: PaneDropHost?
     private var hoveredSidebar: PaneSidebarTargetView?
     private(set) var insertion: (id: UUID, after: Bool)?
-    private var insertionFrame: NSRect?
+    private var heldSlot: SidebarDragHit?
     private weak var reorderStore: BrowserStore?
     var sidebarTarget: PaneSidebarTargetView? {
         if case .tab(let id) = hoveredSidebar?.destination, id == source?.tabID { return nil }
@@ -325,28 +325,21 @@ final class PaneDragSurface: NSView {
             ?? sidebar.min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
         if let workspace = sidebar.first(where: { if case .workspace = $0.destination { return true }; return false }),
            let pageID = source.pageID {
-            let rows = targetsInSidebar.compactMap { view -> (UUID, NSRect)? in
+            let rows = targetsInSidebar.compactMap { view -> SidebarDragRow? in
                 guard case .tab(let id) = view.destination else { return nil }
-                return (id, convert(view.bounds, from: view))
-            }.sorted { $0.1.midY < $1.1.midY }
-            // Keep the opened slot stable through mouse-up. Use the fixed row
-            // bounds (outside TabReorderOffset) to locate the next boundary.
-            if reorderStore !== store || insertionFrame?.contains(point) != true {
-                clearInsertion()
-                let stride = Chrome.sidebarTabHeight + Chrome.sidebarTabSpacing
-                for (index, row) in rows.enumerated() {
-                    let after = index == rows.count - 1 && point.y >= row.1.midY
-                    let boundary = after ? row.1.maxY : row.1.minY
-                    guard point.x >= row.1.minX, point.x <= row.1.maxX,
-                          abs(point.y - boundary) <= Chrome.sidebarTabSpacing + row.1.height * 0.2 else { continue }
-                    insertion = (row.0, after)
-                    reorderStore = store
-                    store.tabReorderPreview.show(tabs: store.sidebarTabs, source: pageID, target: row.0, after: after)
-                    insertionFrame = row.1.offsetBy(dx: 0, dy: after ? stride : 0)
-                    break
-                }
+                return SidebarDragRow(id:id, frame:convert(view.bounds, from:view), clip:convert(view.visibleRect, from:view), offset:0)
             }
-            if insertionFrame != nil { hovered = workspace }
+            let hit = SidebarDragPolicy.panePlacement(rows:rows, point:point, spacing:Chrome.sidebarTabSpacing,
+                stride:Chrome.sidebarTabHeight + Chrome.sidebarTabSpacing, held:reorderStore === store ? heldSlot : nil)
+            if let hit, hit.kind != .join {
+                if reorderStore !== store { clearInsertion() }
+                insertion = (hit.id, hit.kind == .after); heldSlot = hit; reorderStore = store
+                store.tabReorderPreview.show(tabs: store.sidebarTabs, source: pageID, target: hit.id, after: hit.kind == .after)
+                hovered = workspace
+            } else {
+                clearInsertion()
+                hovered = hit.flatMap { hit in targetsInSidebar.first { if case .tab(let id) = $0.destination { return id == hit.id }; return false } } ?? workspace
+            }
         } else { clearInsertion() }
         if hoveredSidebar !== hovered {
             if liveCanvas?.window !== window { endLiveCanvas() }
@@ -354,16 +347,17 @@ final class PaneDragSurface: NSView {
             hoverTask?.cancel(); hoverTask = nil
             hoveredSidebar = hovered
             if let hovered, case .tab(let id) = hovered.destination,
-               store.session.selectedTab != id {
-                if id == source.tabID, store === sourceStore {
+               let delay = SidebarDragPolicy.paneHoverDelay(target:id, source:source.tabID, selected:store.session.selectedTab, sameWindow:store === sourceStore) {
+                if delay == 0 {
                     endLiveCanvas()
                     store.select(id)
                     store.zoomedPane = nil
                 } else {
                     hoverTask = Task { @MainActor [weak self, weak store] in
-                        do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
-                        guard let self, self.hoveredSidebar === hovered, let store,
-                              store.session.workspaces.flatMap(\.tabs).contains(where: { $0.id == id }) else { return }
+                        do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+                        guard let self, let store,
+                              SidebarDragPolicy.acceptsPaneHover(stillTracking:self.source?.dragSurface === self, sameTarget:self.hoveredSidebar === hovered,
+                                targetExists:store.session.workspaces.flatMap(\.tabs).contains(where: { $0.id == id })) else { return }
                         self.endLiveCanvas()
                         InputDiagnostics.transition(.paneHoverSelection, .changed, view: self.source, tabID: id)
                         store.select(id)
@@ -483,7 +477,7 @@ final class PaneDragSurface: NSView {
         reorderStore?.tabReorderPreview.clear()
         reorderStore = nil
         insertion = nil
-        insertionFrame = nil
+        heldSlot = nil
     }
 
     override func mouseDown(with event: NSEvent) { source?.cancelDrag() }

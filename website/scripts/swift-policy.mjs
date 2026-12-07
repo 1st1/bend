@@ -113,9 +113,6 @@ export function recentRow(title:string,page:{address:string},controller:{isStart
   return {title:${take(switcher,/hasFavicon: [^\n]+?title: (.+),/).replace('tab.title','title')},detail:${rowDetail},badge:favorite?${take(switcher,/label.stringValue = ("[^"]+")/)}:undefined};
 }
 export const tabThreshold = ${take(tab,/hypot\(point.x[^\n]+? >= (\d+)/)}, paneThreshold = ${take(pane,/hypot\(event.locationInWindow.x[^\n]+? >= (\d+)/)};
-export const paneHover = ${take(pane,/Task.sleep\(for: \.milliseconds\((\d+)\)\)/)};
-export const rowInset = (height:number) => height * ${take(src('BrowseCore/SidebarDragPolicy'),/frame.height \* ([\d.]+)/)};
-export const insertionTolerance = (height:number,spacing:number) => spacing + height * ${take(pane,/abs\(point.y - boundary\) <= Chrome.sidebarTabSpacing \+ row.1.height \* ([\d.]+)/)};
 export const closeGroups = ${JSON.stringify(ids)} as const;
 export const closeGroupIDs = Object.values(closeGroups);
 export const favoriteSchemes = ${take(src('BrowseCore/SidebarFavorite'),/guard let url = URL\(string: address\), (\[[^\]]+\]).contains/)};

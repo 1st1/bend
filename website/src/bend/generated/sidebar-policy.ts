@@ -4,9 +4,6 @@ export function recentRow(title:string,page:{address:string},controller:{isStart
   return {title:favorite?.label ?? title,detail:count > 1 ? `${address} · ${count} panes` : address,badge:favorite?"Favorite":undefined};
 }
 export const tabThreshold = 5, paneThreshold = 5;
-export const paneHover = 400;
-export const rowInset = (height:number) => height * 0.2;
-export const insertionTolerance = (height:number,spacing:number) => spacing + height * 0.2;
 export const closeGroups = {"others":"closeOtherTabs","above":"closeTabsAbove","below":"closeTabsBelow"} as const;
 export const closeGroupIDs = Object.values(closeGroups);
 export const favoriteSchemes = ["https", "http"];

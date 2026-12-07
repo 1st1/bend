@@ -1,5 +1,6 @@
 import {dragAnchor} from './generated/preview-geometry';
-import { paneThreshold, rowInset, insertionTolerance, paneHover } from "./generated/sidebar-policy";
+import {panePlacement,paneHoverDelay,acceptsPaneHover,type SidebarDragHit} from "./generated/sidebar-drag";
+import { paneThreshold } from "./generated/sidebar-policy";
 import { followPointer } from "../macos/drag";
 import {expandDragCard,sizeDragCard,desktopFrame,desktopPoint,dragLayer,floatDragPreview} from "./dragPreview";
 import { hitEdge, paintPlacement } from "./dropPlacement";
@@ -26,9 +27,7 @@ export function trackPane(
     hover = "",
     timer = 0,
     action: Action | null = null,
-    insertion:
-      | { id: string; after: boolean; top: number; bottom: number }
-      | undefined;
+    insertion:SidebarDragHit|null=null;
   let borrowed: HTMLElement | null = null,
     joined: HTMLElement | null = null;
   let shifted: HTMLElement[] = [];
@@ -94,21 +93,10 @@ export function trackPane(
         tablist = sidebar.querySelector(".tablist")!,
         spacing = parseFloat(getComputedStyle(tablist).rowGap),
         list = tablist.getBoundingClientRect();
-      // Hit-test stationary slots, not their sliding children or the lifted
-      // preview. An insertion gap must yield as soon as we enter a row center.
-      const inList =
-        x >= list.left && x < list.right && y >= list.top && y < list.bottom;
-      const dest =
-        inList &&
-        slots.find((slot) => {
-          const r = slot.getBoundingClientRect();
-          return (
-            x >= r.left &&
-            x < r.right &&
-            y >= r.top + rowInset(r.height) &&
-            y < r.bottom - rowInset(r.height)
-          );
-        });
+      const measured=slots.map(slot=>({id:slot.dataset.tabSlot!,frame:slot.getBoundingClientRect(),clip:list,offset:0}));
+      const hit=panePlacement(measured,{x,y},spacing,(measured[0]?.frame.height??0)+spacing,insertion);
+      insertion=hit && hit.kind!=='join'?hit:null;
+      const dest=hit?.kind==='join'?slots.find(slot=>slot.dataset.tabSlot===hit.id):null;
       if (!row) {
         row = (slots[0]?.firstElementChild?.cloneNode(true) ??
           document.createElement("div")) as HTMLElement;
@@ -124,38 +112,10 @@ export function trackPane(
       }
       row.style.width = `${list.width}px`;
       row.style.transform = `translate3d(${pos.x}px,${pos.y}px,0) translate(-50%,-50%)`;
-      if (dest || !inList) insertion = undefined;
-      else if (
-        x < list.left ||
-        x > list.right ||
-        !insertion ||
-        y < insertion.top ||
-        y > insertion.bottom
-      ) {
-        insertion = undefined;
-        slots.some((slot, i) => {
-          const r = slot.getBoundingClientRect(),
-            after = i === slots.length - 1 && y >= r.top + r.height / 2;
-          if (
-            x < r.left ||
-            x > r.right ||
-            Math.abs(y - (after ? r.bottom : r.top)) > insertionTolerance(r.height,spacing)
-          )
-            return false;
-          const top = r.top + (after ? r.height + spacing : 0);
-          insertion = {
-            id: slot.dataset.tabSlot!,
-            after,
-            top: top - spacing,
-            bottom: top + r.height,
-          };
-          return true;
-        });
-      }
       if (insertion) {
         const index =
           slots.findIndex((s) => s.dataset.tabSlot === insertion!.id) +
-          Number(insertion.after);
+          Number(insertion.kind==='after');
         nextShift = slots
           .slice(index)
           .map((s) => s.firstElementChild as HTMLElement);
@@ -163,7 +123,7 @@ export function trackPane(
           type: "detach",
           id,
           anchor: insertion.id,
-          after: insertion.after,
+          after: insertion.kind==='after',
         };
       } else if (dest) {
         nextHover = dest.dataset.tabSlot!;
@@ -182,7 +142,7 @@ export function trackPane(
           : null,
       );
     } else {
-      insertion = undefined;
+      insertion = null;
       // Restore the real pane frames before hit-testing the canvas on re-entry.
       const wasBorrowed = !!borrowed;
       borrow(null);
@@ -205,13 +165,14 @@ export function trackPane(
     if (nextHover !== hover) {
       clearTimeout(timer);
       hover = nextHover;
-      if (hover && hover !== shell.dataset.tab) {
-        if (hover === owner) send({ type: "select", id: owner });
-        else
-          timer = window.setTimeout(() => {
-            borrow(null);
-            send({ type: "select", id: hover });
-          }, paneHover);
+      if(hover){
+        const target=hover,delay=paneHoverDelay(target,owner,shell.dataset.tab!,true);
+        const select=()=>{
+          if(!acceptsPaneHover(shell.dataset.dragKind==='pane'&&shell.dataset.dragId===id,hover===target,
+              !!shell.querySelector(`[data-tab-slot="${CSS.escape(target)}"]`)))return;
+          borrow(null);send({type:'select',id:target});send({type:'clearZoom'});
+        };
+        if(delay===0)select();else if(delay!==null)timer=window.setTimeout(select,delay);
       }
     }
   }

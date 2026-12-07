@@ -59,7 +59,7 @@ function expr(n) {
       if(n.field==='last')return `(${expr(n.base)}.at(-1) ?? null)`;
       if(n.field==='count') return `${expr(n.base)}.length`;
       if(n.field==='isNull') return `(${expr(n.base)}.x === Infinity)`;
-      if(n.field==='isEmpty') return n.base.field==='frame' ? `emptyRect(${expr(n.base)})` : `(!${expr(n.base)}.length)`;
+      if(n.field==='isEmpty') return (n.base.field==='frame'||n.base.fn?.field==='intersection') ? `emptyRect(${expr(n.base)})` : `(!${expr(n.base)}.length)`;
       if(n.field==='contains' && n.base.name==='hidden') return 'id => hidden.has(id)';
       if(n.base.name === 'Self' && ['gap','minimumSize'].includes(n.field)) return n.field;
       const base = ['origin','size'].includes(n.base.field) ? n.base.base : n.base;
@@ -88,7 +88,7 @@ function expr(n) {
       if(fn.field==='offsetBy')return `offsetRect(${receiver}, ${values.join(', ')})`;
       if(fn.field==='insetBy')return `insetRect(${receiver}, ${values.join(', ')})`;
       if(fn.field==='sorted')return `swiftSorted(${receiver}, ${only(values)})`;
-      if(fn.field==='contains' && fn.base.name==='zone')return `containsPoint(${receiver}, ${only(values)})`;
+      if(fn.field==='contains' && (fn.base.name==='zone'||fn.base.field==='frame'))return `containsPoint(${receiver}, ${only(values)})`;
       if(fn.field==='remappingPanes')return `remappingPanes(${receiver}, ${only(values)}, uuid)`;
       if(fn.field==='map' && values[0]==='Self.pane')return `(${receiver} == null ? null : {id:${receiver}!})`;
       if(fn.field==='contains') return fn.base.fn?.name==='CGRect' ? `containsPoint(${receiver}, ${only(values)})` : `${receiver}.includes(${only(values)})`;
@@ -112,6 +112,7 @@ function expr(n) {
       const f = expr(fn);
       if (f === 'Double' || f === 'CGFloat') return only(values);
       if (['min','max','minimumSize','place','transform','regions','ids','clippedPaneIDs'].includes(f)) return `${['min','max'].includes(f)?'Math.':''}${f}(${values.join(', ')})`;
+      if(f==='abs')return `Math.abs(${only(values)})`;
       if(f==='CGRect' && args[0].label==='x') return `{ ${args.map((a,i)=>`${a.label}: ${values[i]}`).join(', ')} }`;
       if (f === 'CGRect') {
         assert.deepEqual(args.map(a=>a.label),['origin','size']); assert.equal(values[0],'"zero"');
@@ -273,6 +274,9 @@ emit(new URL('pane-ops.ts',output),ops);
 
 const dragPolicy=member(ast('SidebarDragPolicy.swift'),'SidebarDragPolicy').members;
 const dragSignatures={
+  panePlacement:'(rows:SidebarDragRow[],point:{x:number;y:number},spacing:number,stride:number,held:SidebarDragHit|null):SidebarDragHit|null',
+  paneHoverDelay:'(target:string,source:string|null,selected:string,sameWindow:boolean):number|null',
+  acceptsPaneHover:'(stillTracking:boolean,sameTarget:boolean,targetExists:boolean):boolean',
   canJoinCanvas:'(source:string|null,selected:string,zoomed:string|null):boolean',
   slotOffset:'(index:number,source:number,target:number,after:boolean):number',
   tabPlacement:'(rows:SidebarDragRow[],point:{x:number;y:number},source:string):SidebarDragHit|null',
@@ -284,6 +288,6 @@ emit(new URL('sidebar-drag.ts',output),[
   '// Generated from BrowseCore/SidebarDragPolicy.swift by npm run layout:generate.',
   'import {intersection,emptyRect,containsPoint,offsetRect,insetRect,swiftSorted,type Rect} from "../geometry-primitives";',
   'type SidebarDragRow={id:string;frame:Rect;clip:Rect;offset:number};',
-  'type SidebarDragHit={kind:"before"|"after"|"join";id:string;frame:Rect};',
+  'export type SidebarDragHit={kind:"before"|"after"|"join";id:string;frame:Rect};',
   ...Object.entries(dragSignatures).flatMap(([key,sig])=>[`export function ${key}${sig} {`,...body(member(dragPolicy,key)),'}']),
 ]);

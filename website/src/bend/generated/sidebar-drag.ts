@@ -1,7 +1,42 @@
 // Generated from BrowseCore/SidebarDragPolicy.swift by npm run layout:generate.
 import {intersection,emptyRect,containsPoint,offsetRect,insetRect,swiftSorted,type Rect} from "../geometry-primitives";
 type SidebarDragRow={id:string;frame:Rect;clip:Rect;offset:number};
-type SidebarDragHit={kind:"before"|"after"|"join";id:string;frame:Rect};
+export type SidebarDragHit={kind:"before"|"after"|"join";id:string;frame:Rect};
+export function panePlacement(rows:SidebarDragRow[],point:{x:number;y:number},spacing:number,stride:number,held:SidebarDragHit|null):SidebarDragHit|null {
+  const visible = swiftSorted(rows.filter((row) => (!(emptyRect(intersection(row.frame, row.clip))))), (a, b) => (((a.frame.y + a.frame.height/2) < (b.frame.y + b.frame.height/2))));
+  if (held != null) {
+    for (const row of visible) {
+      if ((row.id === held.id && containsPoint(held.frame, point))) {
+        return held;
+      }
+    }
+  }
+  const last = (visible.at(-1) ?? null);
+  if (last == null) return null;
+  for (const row of visible) {
+    const after = (row.id === last.id && point.y >= (row.frame.y + row.frame.height/2));
+    const boundary = (row.frame.y + ((after ? row.frame.height : 0)));
+    if ((point.x >= row.frame.x && point.x <= row.frame.x + row.frame.width && Math.abs((point.y - boundary)) <= spacing + row.frame.height * 0.2)) {
+      return { kind: (after ? "after" : "before"), id: row.id, frame: offsetRect(row.frame, 0, (after ? stride : 0)) };
+    }
+  }
+  for (const row of visible) {
+    const zone = intersection(row.frame, row.clip);
+    if (containsPoint(zone, point)) {
+      return { kind: "join", id: row.id, frame: zone };
+    }
+  }
+  return null;
+}
+export function paneHoverDelay(target:string,source:string|null,selected:string,sameWindow:boolean):number|null {
+  if ((target === selected)) {
+    return null;
+  }
+  return (sameWindow && target === source ? 0 : 400);
+}
+export function acceptsPaneHover(stillTracking:boolean,sameTarget:boolean,targetExists:boolean):boolean {
+  return (stillTracking && sameTarget && targetExists);
+}
 export function canJoinCanvas(source:string|null,selected:string,zoomed:string|null):boolean {
   return (zoomed === null && selected !== source);
 }

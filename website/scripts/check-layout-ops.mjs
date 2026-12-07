@@ -23,6 +23,13 @@ try {
   for(const row of rows) {
     const {op,edge,target}=row; counts[op]=(counts[op]??0)+1;
     const [width,height]=row.size??[], size={width,height};
+    if(op==='paneHover'){const [a,b,c]=row.flags;assert.equal(drag.paneHoverDelay('target',a?'target':'source',b?'target':'other',c),row.delay);assert.equal(drag.acceptsPaneHover(a,b,c),row.accept);continue}
+    if(op==='paneSequence'){
+      let held=null;for(const e of row.events){const [x,y]=e.point;
+        const hit=drag.panePlacement(e.rows.map(r=>({...r,frame:rect(r.frame),clip:rect(r.clip)})),{x,y},7,41,held);
+        assert.deepEqual(hit,e.kind?{kind:e.kind,id:e.id,frame:rect(e.frame)}:null);held=hit?.kind==='join'?null:hit;
+      }continue;
+    }
     if(op==='tabPlacement'){
       const [x,y]=row.point,hit=drag.tabPlacement(row.rows.map(r=>({...r,frame:rect(r.frame),clip:rect(r.clip)})),{x,y},row.source);
       assert.deepEqual(hit,row.kind?{kind:row.kind,id:row.id,frame:rect(row.frame)}:null);continue;

@@ -549,7 +549,7 @@ test("pane drag opens a sidebar slot without clipping the displaced last row", a
 });
 
 for (const waitForPreview of [false, true])
-  test(`pane title merges onto a tab after crossing its insertion edge (hover=${waitForPreview})`, async ({
+  test(`pane title holds its insertion gap until exit, then joins on reentry (hover=${waitForPreview})`, async ({
     page,
   }) => {
     await page.goto("/");
@@ -567,7 +567,12 @@ for (const waitForPreview of [false, true])
       x = r.x + r.width / 2;
     await page.mouse.down();
     await page.mouse.move(x, r.y + 1, { steps: 6 });
+    await expect(row).toHaveCSS('--slots','1');
     await page.mouse.move(x, r.y + r.height / 2, { steps: 4 });
+    await expect(row).toHaveCSS('--slots','1');
+    await expect(row).not.toHaveAttribute('data-placement','join');
+    await page.mouse.move(r.x+r.width+35,r.y+r.height/2);
+    await page.mouse.move(x,r.y+r.height/2);
     await expect(target.locator(".tabrow")).toHaveAttribute(
       "data-placement",
       "join",

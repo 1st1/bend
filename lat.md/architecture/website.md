@@ -32,7 +32,7 @@ Tabs, panes, favorites, dividers and window nudges share [[website/src/macos/dra
 
 Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] temporarily suppresses selection inside page content too. Playground controls accept keyboard focus without drawing focus outlines.
 
-[[website/src/bend/paneTracking.ts#trackPane]] previews a pane as a centered sidebar row, inserts at row boundaries, and joins at row centers. [[website/src/bend/PaneOverflow.tsx#PaneOverflow]] groups clipped panes and exposes the same separate-tabs recovery as [[lat.md/architecture/pane-layout#Layouts that do not fit]].
+[[website/src/bend/paneTracking.ts#trackPane]] previews a pane as a centered sidebar row, uses [[website/src/bend/generated/sidebar-drag.ts#panePlacement]] to hold open an insertion gap until exit, and revalidates delayed tab previews with [[website/src/bend/generated/sidebar-drag.ts#acceptsPaneHover]]. [[website/src/bend/PaneOverflow.tsx#PaneOverflow]] groups clipped panes and exposes the same separate-tabs recovery as [[lat.md/architecture/pane-layout#Layouts that do not fit]].
 
 ## Glass rendering
 
