@@ -89,6 +89,9 @@ export function SlidingPanel({
   ) : null;
 }
 
+// Layout animations and native overflow policy use pre-camera CSS pixels.
+// SplitTree positions every leaf in the same canvas coordinate system.
+export const paneFrame=(el:HTMLElement)=>({x:el.offsetLeft,y:el.offsetTop,width:el.offsetWidth,height:el.offsetHeight});
 type LayoutProps = { identity: string; topology: string; children: ReactNode };
 // Snapshot before React commits a split-tree edit. Only structural edits
 // animate: focus, tab selection, scrolling and pointer-driven resizing do not.
@@ -109,18 +112,18 @@ export class PaneMotion extends Component<LayoutProps> {
     )
       return null;
     return new Map(
-      this.panes().map((el) => [el.dataset.pane, el.getBoundingClientRect()]),
+      this.panes().map((el) => [el.dataset.pane, paneFrame(el)]),
     );
   }
   componentDidUpdate(
     _prev: LayoutProps,
     _state: unknown,
-    old: Map<string | undefined, DOMRect> | null,
+    old: Map<string | undefined, ReturnType<typeof paneFrame>> | null,
   ) {
     if (!old) return;
     for (const el of this.panes()) {
       const before = old.get(el.dataset.pane),
-        now = el.getBoundingClientRect();
+        now = paneFrame(el);
       if (!now.width || !now.height || !el.animate) continue;
       const opts = { duration: 180, easing: "ease-out" };
       if (before) {

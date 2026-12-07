@@ -89,6 +89,7 @@ function Dock({
         <TabsPanel className="dock-actions" key={section} value={section}>
           {section === sections[0] && (
             <>
+              <a href="?cinema" className="desktop-launch">Split study ↗</a>
               <a href="?app" className="desktop-launch">Open desktop</a>
               <button onClick={() => open("address")}>
                 <Search />

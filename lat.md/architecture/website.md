@@ -40,6 +40,8 @@ Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] te
 
 Tab switches and divider resizes do not animate pane layout. [motion.spec.mjs](../../website/tests/motion.spec.mjs) checks in-flight geometry, retained exits, and immediate layout with Reduce Motion.
 
+[[website/src/playground/Cinema.tsx#Cinema]] frames a real workspace with a CSS perspective camera. Its shots use normal split actions and interruptible playback. [[website/src/bend/Motion.tsx#paneFrame]] measures unprojected layout so zoom changes neither overflow decisions nor split animation endpoints.
+
 ## Shared pane geometry
 
 [[website/src/bend/SplitTree.tsx#SplitTree]] measures its viewport and renders the frames from [[website/src/bend/generated/pane-layout.ts#paneGeometry]]. Automatic splits share space equally along their axis; dragging freezes the measured fractions, and Escape discards the preview.

@@ -1,3 +1,4 @@
+import {paneFrame} from "./Motion";
 import { useLayoutEffect, useRef, useState } from "react";
 import { overflowPlacement } from "./generated/pane-ops";
 import type { Tree } from "./workspace";
@@ -29,11 +30,8 @@ export function PaneOverflow({
       ),
     );
     function measure() {
-      const v = canvas.getBoundingClientRect();
-      const placements = Array.from(panes, ([id,el]) => {
-        const r = el.getBoundingClientRect();
-        return {id,frame:{x:r.left-v.left,y:r.top-v.top,width:r.width,height:r.height}};
-      });
+      const v={width:canvas.clientWidth,height:canvas.clientHeight};
+      const placements=Array.from(panes,([id,el])=>({id,frame:paneFrame(el)}));
       const mobileSingle = panes.size === 1 && matchMedia("(max-width:760px)").matches;
       const result = mobileSingle ? {clipped:[], regions:[]} : overflowPlacement(tree,placements,{width:v.width,height:v.height});
       for (const [id,el] of panes) {

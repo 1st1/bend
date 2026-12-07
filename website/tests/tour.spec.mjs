@@ -960,3 +960,19 @@ test('the playground window stays key while focus moves to controls or the host 
   await page.locator('.stage').click({position:{x:2,y:2}});
   await expect(win).toBeFocused();
 });
+
+for(const reducedMotion of ['reduce','no-preference']) test(`cinema follows real splits and returns to the wide shot (${reducedMotion})`,async({page})=>{
+  await page.emulateMedia({reducedMotion});
+  if(reducedMotion==='reduce')await page.setViewportSize({width:390,height:844});
+  await page.goto('/?cinema');
+  const panes=page.locator('.cinema-window .tree-leaf'),rig=page.locator('.cinema-rig');
+  await page.getByRole('button',{name:'Play sequence'}).click();
+  await expect(panes).toHaveCount(2);await expect(panes).toHaveCount(3);
+  await expect(page.getByRole('button',{name:/Wide/})).toHaveAttribute('aria-current','step');
+  await expect(page.locator('.cinema-window [data-clipped]')).toHaveCount(0);
+  if(reducedMotion==='reduce')await expect(rig).toHaveCSS('transform','none');
+  else await expect(rig).toHaveCSS('transform',/^matrix3d/);
+  await page.getByRole('button',{name:'Play sequence'}).click();await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'Play sequence'})).toBeVisible();
+  await expect(panes).toHaveCount(1);
+});

@@ -12,7 +12,7 @@ export function WindowFrame() {
     const svg = ref.current!,
       frame = svg.parentElement!;
     function size() {
-      const { width: w, height: h } = frame.getBoundingClientRect();
+      const w = frame.offsetWidth, h = frame.offsetHeight;
       const css = getComputedStyle(frame);
       const r = parseFloat(css.getPropertyValue("--curve-extent")),
         k = parseFloat(css.getPropertyValue("--curve-handle"));
