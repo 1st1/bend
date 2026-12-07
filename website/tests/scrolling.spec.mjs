@@ -124,6 +124,13 @@ test('titlebar glass draft tunes two distinct blur bands and exports the visible
   const topOpacity=page.getByRole('slider',{name:'Strong blur opacity'}),bottomOpacity=page.getByRole('slider',{name:'Light blur opacity'});
   await light.press('End');await topOpacity.press('Home');
   if(browserName==='chromium'){expect(await contrast(9)).toBeGreaterThan(clear-10);expect(await contrast(36)).toBeLessThan(30)}
+  const solo=page.getByRole('button',{name:'Solo light blur'});
+  await solo.click();
+  if(browserName==='chromium'){
+    expect(await contrast(9)).toBeLessThan(30);
+    await light.press('Home');expect(await contrast(9)).toBeGreaterThan(clear-10);await light.press('End');
+  }
+  await solo.click();
   await bottomOpacity.press('Home');await topOpacity.press('End');
   if(browserName==='chromium'){expect(await contrast(9)).toBeLessThan(clear-30);expect(await contrast(36)).toBeGreaterThan(30)}
   await bottomOpacity.press('End');await light.press('Home');
