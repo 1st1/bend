@@ -5,7 +5,7 @@ import {
   type Edge,
 } from "./generated/pane-ops";
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
-import { clearSiteHistory, emptyHistory, recordChoice, recordVisit, type History } from "./history";
+import { clearSiteHistory, emptyHistory, type History } from "./history";
 export type Axis = "horizontal" | "vertical";
 export type Navigation = { history:string[]; cursor:number };
 export type Leaf = {id:string;address:string;isPinned:boolean;pinnedAddress:string|null;originPageID?:string;favoriteID?:string|null};
@@ -160,23 +160,6 @@ export type Action =
     }
   | { type: "detach"; id: string; anchor?: string; after?: boolean };
 export function reducer(s: Workspace, a: Action & {at?:number}): Workspace {
-  const next=reduceWorkspace(s,a);
-  // The view supplies the clock at dispatch, so replay and React's double invocation
-  // are deterministic. Selection, drag moves and chapter initialization aren't visits.
-  if(a.at===undefined || next===s) return next;
-  if(a.type==='new' && a.inBackground){const page=windowTabs(next).find(t=>!windowTabs(s).some(old=>old.id===t.id));return page?{...next,history:recordVisit(next.history,a.url,paneTitle(a.url),a.at)}:next}
-  const page=focused(activeTab(next));
-  if(a.type==="openLocation" || a.type==="navigate" || a.type==="returnPinned" || a.type==="split" || a.type==="linkPane" || a.type==="new" ||
-     (a.type==="openFavorite" && windowTabs(next).length>windowTabs(s).length) ||
-     ((a.type==="back" || a.type==="forward") && page.id===focused(activeTab(s)).id && navigationFor(next,page).cursor!==navigationFor(s,focused(activeTab(s))).cursor)) {
-    const url=urlOf(page);
-    const history=(a.type==="navigate" || a.type==="openLocation") && a.chosenQuery
-      ? recordChoice(s.history,url,a.chosenQuery,a.at) : s.history;
-    return {...next,history:recordVisit(history,url,paneTitle(url),a.at)};
-  }
-  return next;
-}
-function reduceWorkspace(s: Workspace, a: Action): Workspace {
   const t = activeTab(s),
     p = focused(t);
   const withTabs=(tabs:Tab[])=>({...s,workspaces:[{...s.workspaces[0],tabs}]});
@@ -215,7 +198,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
     case "dismissPlayer":
       return { ...s, player: false, inline: false };
     case "openFavorite":
-      return s.favorites.some(f=>f.id===a.url)?sessionTransaction(s,{type:"openFavorite",url:a.url}):sessionTransaction(s,{type:"new",url:a.url});
+      return s.favorites.some(f=>f.id===a.url)?sessionTransaction(s,a):sessionTransaction(s,{type:"new",url:a.url,at:a.at});
     case "ask": {
       const text = a.text.trim();
       if (!text) return s;

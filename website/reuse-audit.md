@@ -12,6 +12,10 @@ The overflow/thumbnail/recent-row/bulk-close pass reduced handwritten React from
 
 ## Measured: address ranking
 
+Visit history is driven by navigation, not a list of React actions. The [lifecycle replay](scripts/check-lifecycle.mjs) compares the ordered URLs, titles, and timestamps after each event against `BrowserStore` observing actual WebKit loads on a loopback server. Both hosts call the Swift eligibility rule and use its allowed web schemes. Selection and an unavailable Forward destination do not refresh even the timestamp of the latest visit.
+
+Completion delivery is platform-specific: WebKit observes finished loads, errors, and subsequent document URL/title changes. The demo treats installation of a new simulated page or movement of its navigation cursor as completion, including for background pages. For an external iframe this records the requested document; the demo does not claim to observe cross-origin redirects, failures, or title changes inside it.
+
 `npm run policy:check` in `website/` compares history candidates, tiers, fuzzy and usage scores, ordered popup rows, completion and Enter with compiled BrowseCore. The competing `/jit` and `/jit-lat` fixture is required in both visit orders: an exact component beats a newer prefix. A seven-character commit prefix is excluded, and `10.23` only matches an IPv4 host.
 
 [The exporter](scripts/swift-history-match.mjs) lowers the ordered-component scoring loop and match tiers from `History.swift`, and the opaque-token predicate from `OpaqueURLText.swift`. Browser URL decomposition and Unicode folding remain adapters. Parity checks cover the listed fixtures, not every difference between Foundation and browser URL parsing.

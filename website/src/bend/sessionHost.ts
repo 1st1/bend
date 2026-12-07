@@ -2,6 +2,7 @@ import { createDraft,finishDraft,current, isDraft, produce } from "immer";
 import { aliases } from "./generated/address-policy";
 import { linkTabBack, linkPaneBack, originSchemes } from "./generated/navigation-policy";
 import { recentRow,favoriteSchemes } from "./generated/sidebar-policy";
+import {recordChoice,recordVisit} from "./history";
 import catalog from "./generated/actions.json";
 import * as native from "./generated/application";
 import {
@@ -61,11 +62,12 @@ export function findFavorite(s: Workspace, url: string) {
 export function isTabPinned(t: Tab) {
   return native.isPinned(t);
 }
-function controller(s: Workspace, p: Leaf) {
+function controller(s: Workspace, p: Leaf, completed?:(url:string)=>void) {
   const nav = navigationFor(s, p);
   function move(cursor: number, history = nav.history) {
     p.address = history[cursor];
     s.navigation[p.id] = { history, cursor };
+    completed?.(p.address);
   }
   return {
     address: p.address,
@@ -94,7 +96,7 @@ export function canNavigateBack(s: Workspace, p: Leaf) {
   return native.canGoBack({ ...backSettings, session: s, existingController: () => controller(s, p) }, p.id);
 }
 
-function makeSessionHost(id:(kind:string)=>string):SessionHost {
+function makeSessionHost(id:(kind:string)=>string, completed?:(url:string)=>void):SessionHost {
     const host: SessionHost = {
       uuid: () => id("split"),
       axis,
@@ -102,7 +104,7 @@ function makeSessionHost(id:(kind:string)=>string):SessionHost {
       moving:(tree,source,target,edge)=>moving(tree,source,target,edge,host.uuid()),
       removing,
       paneIDs: (t) => leaves(t).map((p) => p.id),
-      page: (address) => leaf(id("p"), address),
+      page: (address) => {completed?.(address);return leaf(id("p"),address)},
       tab: (title, pages = [host.page("bend://start")]) => ({
         ...makeTab(id("tab"), pages[0], title),
         pages,
@@ -150,7 +152,7 @@ export function partitionWindow(s:Workspace,id:string,pane?:string){
 
 // The generated mutating Swift methods operate on the same session React reads.
 // Immer copies changed paths only; tree leaves are IDs, never copies of pages.
-export function sessionTransaction(state: Workspace, a: Action): Workspace {
+export function sessionTransaction(state: Workspace, a: Action & {at?:number}): Workspace {
   return produce(state, (s) => {
     const tabs = windowTabs(s),
       counters = new Map<string, number>();
@@ -161,7 +163,14 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
       counters.set(kind, n + 1);
       return `${kind}-${state.serial + 1}${n ? "-" + n : ""}`;
     };
-    const host=makeSessionHost(id);
+    // Page creation and cursor movement deliver completed demo documents. UI
+    // selection and rejected commands never reach either navigation binding.
+    const completed=(url:string)=>{
+      if(a.at===undefined)return;
+      const history='chosenQuery' in a && a.chosenQuery?recordChoice(s.history,url,a.chosenQuery,a.at):s.history;
+      s.history=recordVisit(history,url,paneTitle(url),a.at);
+    };
+    const host=makeSessionHost(id,completed);
     const store: LifecycleHost = {
       get sidebarTabs(){return visibleTabs(s)},
       isPrivate:false,
@@ -197,10 +206,10 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         return Object.fromEntries(tabs.flatMap((t) => t.pages.map((p) => [p.id, {address:p.address,title:paneTitle(p.address)}])));
       },
       sleepingPanes: s.navigation,
-      controller: (p) => controller(s,p),
+      controller: (p) => controller(s,p,completed),
       existingController: (id) => {
         const p = page(id);
-        return p && controller(s, p);
+        return p && controller(s, p,completed);
       },
       closedPaneStates: (ids) => ids.map((id) => [id, navigationFor(s, page(id)!)]),
       removeController: (id) => {
@@ -269,10 +278,10 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         native.cancelInitialAddressEntry(store, activeTab(s).focusedPane);
         break;
       case "navigate":
-        controller(s, focused(activeTab(s))).navigate(a.url);
+        store.controller(focused(activeTab(s))).navigate(a.url);
         break;
       case "forward":
-        controller(s, focused(activeTab(s))).forward();
+        controller(s, focused(activeTab(s)),completed).forward();
         break;
       case "back":
         native.goBack(store, activeTab(s).focusedPane);

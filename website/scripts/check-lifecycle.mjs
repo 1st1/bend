@@ -10,9 +10,10 @@ const root = fileURLToPath(new URL("../", import.meta.url)),
 let server;
 try {
   const trace = path.join(tmp, "trace.json");
-  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace"], {
+  const visitTrace=path.join(tmp,"visits.json");
+  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace|websiteVisitsTrace"], {
     stdio: "inherit",
-    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace },
+    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace, BEND_VISITS_TRACE: visitTrace },
   });
   server = await createServer({
     root,
@@ -48,6 +49,18 @@ try {
     return "axis" in t ? `${t.axis}:${t.ratio}(${shape(t.a)},${shape(t.b)})` : `p${key(t.id)}`;
   }
   const steps = JSON.parse(fs.readFileSync(trace));
+  let visiting=s, lastCount=0;
+  for(const {action,arg,visits,baseSelected} of JSON.parse(fs.readFileSync(visitTrace))){
+    const background=visiting.workspaces[0].tabs.find(t=>t.id!=='base');
+    const event=action==='background'?{type:'new',url:arg,inBackground:true}:
+      action==='selectBackground'||action==='selectBase'?{type:'select',id:action==='selectBase'?'base':background.id}:
+      {type:action,url:arg,id:'base-page'};
+    // Distinct time on no-op events catches spurious visits even when merged.
+    visiting=reducer(visiting,{...event,at:visits[0].date+(visits.length===lastCount?1:0)});
+    assert.equal(visiting.selectedTab==='base',baseSelected);
+    assert.deepEqual(visiting.history.visits,visits,action);lastCount=visits.length;
+    console.log(`WebKit visit replay: ${action} → ${visits.length}`);
+  }
   for (const { action: type, arg, ...expected } of steps) {
     const e =
       type === "cycleStep" ? {type,step:arg} : type === "cycleFinish" ? {type,commit:arg} :

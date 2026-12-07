@@ -1,4 +1,4 @@
-import { choiceLimit, combineVisit, firstWeight, nextWeight, visitLimit, type Choice } from "./generated/history-policy";
+import { acceptsCompletedVisit,webSchemes,choiceLimit, combineVisit, firstWeight, nextWeight, visitLimit, type Choice } from "./generated/history-policy";
 import { foldText } from "./searchMatch";
 
 type Visit = {url:string; title:string; date:number};
@@ -7,14 +7,14 @@ export const emptyHistory = ():History => ({visits:[],choices:[]});
 
 function historyURL(raw:string) {
   const u=URL.parse(raw);
-  if(!u || !["http:","https:"].includes(u.protocol) || !u.hostname) return null;
+  if(!u || !webSchemes.includes(u.protocol.slice(0,-1)) || !u.hostname) return null;
   u.username=""; u.password="";
   // Foundation doesn't synthesize a slash for an empty authority-relative path.
   return /^https?:\/\/[^/?#]+(?:[?#]|$)/i.test(raw) ? u.href.replace(/\/(?=[?#]|$)/,"") : u.href;
 }
 export function recordVisit(history:History, raw:string, title:string, date:number):History {
   const url=historyURL(raw);
-  if(!url) return history;
+  if(!acceptsCompletedVisit(raw.startsWith("bend:"),false,url!==null) || !url) return history;
   const first=history.visits[0], visits=history.visits.slice();
   if(first?.url===url && combineVisit(date-first.date)) {
     visits[0]={url,date,title:title.trim() || first.title};

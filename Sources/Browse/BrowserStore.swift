@@ -2133,8 +2133,8 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     private var historyTitle = ""
 
     private func recordCompletedVisit() {
-        guard !isStartPage, error == nil, let url = webView.url,
-              BrowsingHistory.webAddress(url.absoluteString) != nil else { return }
+        guard let url = webView.url, BrowsingHistory.acceptsCompletedVisit(internalPage: isStartPage, failed: error != nil,
+              webAddress: BrowsingHistory.webAddress(url.absoluteString) != nil) else { return }
         completedAddress = url.absoluteString
         historyTitle = title
         onVisit?(url.absoluteString, title)

@@ -181,6 +181,10 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
                 && $0.date.timeIntervalSince1970.isFinite }
     }
 
+    public static func acceptsCompletedVisit(internalPage: Bool, failed: Bool, webAddress: Bool) -> Bool {
+        return !internalPage && !failed && webAddress
+    }
+
     public static func webAddress(_ address: String) -> String? {
         guard var url = URLComponents(string: address),
               ["http", "https"].contains(url.scheme?.lowercased() ?? ""),

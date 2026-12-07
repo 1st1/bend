@@ -3,6 +3,41 @@ import Testing
 import BrowseCore
 @testable import Browse
 
+// Wait on the store's actual WebKit completion, not the requested address.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_VISITS_TRACE"] != nil))
+@MainActor func websiteVisitsTrace() async throws {
+    _ = NSApplication.shared
+    let path = try #require(ProcessInfo.processInfo.environment["BEND_VISITS_TRACE"])
+    let fixture = try await ExtensionHTTPFixture.start()
+    defer { fixture.listener.cancel() }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let store = BrowserStore(sessionFile: root.appendingPathComponent("session.json"), persistentExtensions: false)
+    defer { store.stopWindow(); try? FileManager.default.removeItem(at: root) }
+    await store.historyLoad?.value
+    let base = store.selectedTab, controller = store.controller(for: base.pages[0])
+    let origin = "http://127.0.0.1:\(fixture.port)"
+    var steps: [[String:Any]] = []
+    func record(_ action: String, _ arg: String = "", expecting count: Int) async throws {
+        for _ in 0..<200 where store.history.visits.count < count { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(store.history.visits.count == count)
+        let visits = store.history.visits.map { ["url":$0.url,"title":$0.title,"date":$0.date.timeIntervalSince1970] as [String:Any] }
+        steps.append(["action":action,"arg":arg,"visits":visits,"baseSelected":store.session.selectedTab == base.id])
+    }
+    controller.navigate(origin+"/a"); try await record("navigate",origin+"/a",expecting:1)
+    controller.navigate(origin+"/b"); try await record("navigate",origin+"/b",expecting:2)
+    store.newTab(address:origin+"/background",inBackground:true)
+    try await record("background",origin+"/background",expecting:3)
+    let background = try #require(store.session.workspaces[0].tabs.first { $0.id != base.id })
+    store.select(background.id); try await record("selectBackground",expecting:3)
+    store.select(base.id); try await record("selectBase",expecting:3)
+    store.goBack(from:base.focusedPane); try await record("back",expecting:4)
+    controller.webView.goForward(); try await record("forward",expecting:5)
+    #expect(!controller.webView.canGoForward)
+    controller.webView.goForward(); try await record("forward",expecting:5)
+    store.returnToPinnedURL(base.focusedPane); try await record("returnPinned",expecting:5)
+    try JSONSerialization.data(withJSONObject:steps).write(to:URL(fileURLWithPath:path))
+}
+
 // Export an action trace from a real store. Normalize UUIDs by first appearance;
 // closing/reopening must restore the same identity, not just a similar layout.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_LIFECYCLE_TRACE"] != nil))
