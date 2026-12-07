@@ -75,12 +75,12 @@ export function Guest({id}:{id:string}){
 }
 function GuestContent({children,controls:c,state:s,zoom}:{children:React.ReactNode;controls:WorkspaceControls;state:Workspace;zoom:(id:string)=>void}){
   const tab=activeTab(s);
-  const target:MenuTarget={browserWindows:{newWindow:()=>notify('newWindow')},store:{selectedTab:{id:tab.id,focusedPane:tab.focus},
+  const target:MenuTarget={browserWindows:{newWindow:()=>notify('newWindow')},store:{selectedTab:{id:tab.id,focusedPane:tab.focusedPane},
     requestAddress:()=>c.open('address'),newTab:()=>c.send({type:'new',url:'bend://start'}),
     split:c.split,closeTab:id=>c.send({type:'closeTab',id}),toggleZoom:zoom}};
   const client=useRef<WindowClient>(null);
   const canReopen=!!s.closedItems?.length;
-  client.current={canReopen:()=>canReopen,requestAddress:target.store.requestAddress,shouldClose:()=>swift.windowShouldClose({store:{session:{workspaces:[{tabs:s.tabs.map(t=>({isPinned:tabPinned(t)}))}]}}},null),
+  client.current={canReopen:()=>canReopen,requestAddress:target.store.requestAddress,shouldClose:()=>swift.windowShouldClose({store:{session:{workspaces:[{tabs:s.workspaces[0].tabs.map(t=>({isPinned:tabPinned(t)}))}]}}},null),
     perform:id=>{if(id==='reopenClosed' && canReopen){c.open(null);c.send({type:'reopenClosed'});return}if(Object.hasOwn(menu,id))menu[id as keyof typeof menu](target)}};
   useEffect(()=>{
     notify({client:{canReopen:()=>client.current!.canReopen(),requestAddress:()=>client.current!.requestAddress(),shouldClose:()=>client.current!.shouldClose(),perform:(id:string)=>client.current!.perform(id)}});

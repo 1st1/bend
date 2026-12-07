@@ -13,9 +13,9 @@ const onlyIfFlag=(n,key)=>!n.else_stmt && n.conditions.length===1 && n.condition
 const indent=s=>s.split('\n').map(x=>'  '+x).join('\n');
 const args=n=>(n.args?.args??[]).map(a=>a.expr);
 const bindings={Favorites:['favorites','session','selectedTab','preferencesStore','isPrivate'],BrowserSession:['workspaces','selectedTab'],BrowserTab:['layout','pages','focusedPane','commandClickPaneID'],BrowserWindows:['windows','lastActive'],BrowserWindowSession:['store'],AppDelegate:['store','browserWindows','browserWindowsReady'],BrowserStore:['session','selectedTab','pendingAddressEntry','zoomedPanes','closedItems','sleepingPanes','browsers','zoomedPane','linkOpeners','closeLinkTabOnBack','closeLinkPaneOnBack']};
-export const entries={Favorites:{sidebarTabs:'NativeTab[]',sidebarFavorite:'Favorite | null',favoritePage:'PageHandle | null',favorite:'Favorite | null',canFavorite:'boolean',addFavorite:'string|null',removeFavorite:'void',favoriteTarget:'FavoriteTarget | null',associateFavorite:'void',openFavorite:'void',moveFavorite:'boolean',openLocation:'boolean'},BrowseApp:{main:'void'},BrowserSession:{transferPane:'boolean',detachPane:'string | null',joinTabs:'boolean',removeTransferredPane:'void'},BrowserStore:{isPanePinned:'boolean',setPanePinned:'void',setTabPinned:'void',toggleTabPinned:'void'},BrowserTab:{isPinned:'boolean',split:'void',closePane:'void',removePaneForTransfer:'void'},BrowserWindows:{newWindow:'WindowContext',active:'WindowContext | undefined'},BrowserWindowSession:{windowShouldClose:'boolean'},AppDelegate:Object.fromEntries(['newWindow','newTab','openLocation','splitRight','splitBelow','closeTab','zoomPane'].map(key=>[key,'void']))};
+export const entries={Favorites:{sidebarTabs:'NativeTab[]',sidebarFavorite:'Favorite | null',favoritePage:'PageHandle | null',favorite:'Favorite | null',canFavorite:'boolean',addFavorite:'string|null',removeFavorite:'void',favoriteTarget:'FavoriteTarget | null',associateFavorite:'void',openFavorite:'void',moveFavorite:'boolean',openLocation:'boolean'},BrowseApp:{main:'void'},BrowserSession:{transferPane:'boolean',detachPane:'string | null',joinTabs:'boolean',removeTransferredPane:'void'},BrowserStore:{isPanePinned:'boolean',setPanePinned:'void',setTabPinned:'void',toggleTabPinned:'void'},BrowserTab:{hasValidLayout:'boolean',isPinned:'boolean',split:'void',closePane:'void',removePaneForTransfer:'void'},BrowserWindows:{newWindow:'WindowContext',active:'WindowContext | undefined'},BrowserWindowSession:{windowShouldClose:'boolean'},AppDelegate:Object.fromEntries(['newWindow','newTab','openLocation','splitRight','splitBelow','closeTab','zoomPane'].map(key=>[key,'void']))};
 const nav={linkPaneToCloseOnBack:'PageHandle | null',linkTabToCloseOnBack:'NativeTab | null',canCloseOnBack:'boolean',canGoBack:'boolean',goBack:'void',closeOnBack:'void'};
-const lifecycle={...nav,focus:'void',toggleZoom:'void',split:'void',finishInitialAddressEntry:'void',cancelInitialAddressEntry:'boolean',newTab:'void',closeTab:'void',closePage:'void',rememberClosed:'void',reopenClosed:'void',reorderTab:'boolean'};
+const lifecycle={...nav,duplicateTab:'void',focus:'void',toggleZoom:'void',split:'void',finishInitialAddressEntry:'void',cancelInitialAddressEntry:'boolean',newTab:'void',closeTab:'void',closePage:'void',rememberClosed:'void',reopenClosed:'void',reorderTab:'boolean'};
 Object.assign(entries.BrowserStore,lifecycle);
 entries.AppDelegate.restoreBrowserWindows='void';
 const types={tab:'NativeTab',item:'ClosedItem',workspace:'string | null',inBackground:'boolean',afterCurrent:'boolean',closeIfDownload:'false',pinned:'boolean',axis:'Axis',show:'boolean',sender:'unknown',edge:'Edge',after:'boolean',anchor:'string | null',target:'string'};
@@ -24,7 +24,7 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
  const parsed=new Map();
  function membersOf(type){const f=modules[type];if(!parsed.has(f))parsed.set(f,JSON.parse(execFileSync('swiftc',['-frontend','-dump-parse','-dump-ast-format','json',f],{maxBuffer:32<<20})));return only(parsed.get(f).items.filter(n=>type==='Favorites'?n._kind==='extension_decl':name(n)===type)).members;}
  const output=['// Generated from unchanged native application, session and favorite declarations. Run npm run application:generate.',
- 'import { firstIndex, removeWhere } from "../../macos/swiftCollections";',
+ 'import { firstIndex, removeWhere, zip, equalSets } from "../../macos/swiftCollections";',
  'import type { WindowContext, DesktopHost, MenuTarget, LaunchHost, RestoreTarget } from \"../windowHost\";',
  'import type { NativeSession, NativeTab, SessionHost, StoreHost, LifecycleHost, ClosedItem, PageHandle, Favorite, NavigationRead, FavoriteRead, FavoriteHost, FavoriteTarget } from "../sessionBindings";',
  'import { optionalMap } from \"../../macos/swiftCollections\";',
@@ -36,6 +36,7 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
   const lookup=k=>{assert(/^[\w$]+$/.test(k),`Unknown identifier ${k}`);return !locals.has(k)&&(bindings[type]??[]).includes(k)?'self.'+k:aliases.get(k)??k};
   function expr(n){
    switch(n._kind){
+    case 'emitted':return n.value;
     case 'string_literal_expr':return JSON.stringify(n.value);
     case 'nil_literal_expr':return 'null';
     case 'boolean_literal_expr':case 'integer_literal_expr':case 'float_literal_expr':return String(n.value);
@@ -50,6 +51,7 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
     case 'tuple_expr':if(type==='Favorites'&&method==='favoriteTarget'){assert.equal(n.elements.length,2);return `{tab:${expr(n.elements[0])},page:${expr(n.elements[1])}}`;}return `[${n.elements.map(expr)}] as const`;
     case 'discard_assignment_expr':return 'void';
     case 'sequence_expr':if(type==='Favorites' && n.elements[0].name==='googleAccountEmail' && n.elements[1].name==='==' && n.elements[2]._kind==='nil_literal_expr' && n.elements[3]?._kind==='ternary_expr')return expr(n.elements[3].then_expr);
+      if(method==='hasValidLayout'){const i=n.elements.findIndex(x=>x.fn?.name==='Set');if(i>=0){assert.equal(n.elements[i+1].name,'==');return expr({...n,elements:[...n.elements.slice(0,i),{_kind:'emitted',value:`equalSets(${expr(n.elements[i])}, ${expr(n.elements[i+2])})`},...n.elements.slice(i+3)]})}}
       if(n.elements[1]?._kind==='assign_expr' && n.elements.length>3)return `${expr(n.elements[0])} = ${expr({...n,elements:n.elements.slice(2)})}`;
       if(type==='Favorites' && n.elements[0].name==='favorites' && n.elements[1].name==='+')return `${expr(n.elements[0])}.concat(${expr(n.elements[2])})`;
       if(n.elements[0]._kind==='discard_assignment_expr')return 'void '+expr(n.elements[2]);return n.elements.map((x,i)=>{
@@ -63,7 +65,8 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
       if(type==='BrowserStore' && n.field==='isPinned' && ['tab','replacement'].includes(n.base.name))return `isPinned(${expr(n.base)})`;
       if(type==='BrowseApp' && n.base.name==='NSApplication' && n.field==='shared')return 'self.application';
       if(n.base._kind==='bind_optional_expr')return `${expr(n.base.sub_expr)}?.${n.field}`;
-      const v=expr(n.base);if(type==='Favorites'&&v==='SidebarFavorite'&&n.field==='limit')return 'self.limit';if(type==='Favorites'&&n.field==='absoluteString')return v+'.href';if(n.base.name==='self' && n.field==='zoomedPane')return 'self.zoomedPane';if(n.field==='indices')return `${v}.keys()`;if(n.field==='uuidString')return v;if(n.field==='last')return v+'.at(-1)';if(n.field==='count')return v+'.length';if(n.field==='isEmpty')return `(${v}.length === 0)`;
+      const v=expr(n.base);if(type==='Favorites'&&v==='SidebarFavorite'&&n.field==='limit')return 'self.limit';if(type==='Favorites'&&n.field==='absoluteString')return v+'.href';if(n.base.name==='self' && n.field==='zoomedPane')return 'self.zoomedPane';if(n.field==='indices')return `${v}.keys()`;if(n.field==='uuidString')return v;if(n.field==='last')return v+'.at(-1)';if(n.field==='count'&&method==='hasValidLayout'&&v==='pageIDs')return `${v}.size`;if(n.field==='count')return v+'.length';if(n.field==='isEmpty')return `(${v}.length === 0)`;
+      if(n.field==='hasValidLayout')return `hasValidLayout(self.host, ${v})`;
       if(n.field==='paneIDs')return `h.paneIDs(${v})`;
       if(n.field==='axis'||n.field==='isBefore')return `h.${n.field}(${v})`;
       return `${v}.${n.field}`;
@@ -73,6 +76,7 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
         assert.deepEqual(args(n).map(arg=>arg.name),['input','searchEngine','customSearchEngine']);return 'self.resolve(input)';
       }
       const f=n.fn,a=args(n).map(expr),v=f.base&&expr(f.base),k=f.field??f.name;
+      if(method==='hasValidLayout'){if(k==='Set')return `new Set(${only(a)})`;if(k==='map')return `${v}.map(${only(a)})`;if(k==='contains')return `${v}.has(${only(a)})`;}
       if(type==='Favorites'){
         if(k==='websiteURL')return `self.websiteURL(${only(a)})`;
         if(k==='SidebarFavorite')return `self.createFavorite(${a.join(', ')})`;
@@ -87,10 +91,13 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
         if(k==='navigate'||k==='saveSoon')return `${v}.${k}(${a.join(', ')})`;
       }
       if(type==='BrowserStore' && Object.hasOwn(lifecycle,method)){
+        if(k==='zip')return `zip(${a.join(', ')})`;
+        if(k==='Dictionary')return `Object.fromEntries(${only(a)})`;
+        if(k==='remappingPanes')return `self.host.remapping(${v}, new Map(Object.entries(${only(a)})))`;
         if(k==='split' && v)return `split(self.host, ${v}, ${only(a)})`;
         if(k==='editTab' && a.length===1)return `self.editTab(self.selectedTab.id, ${only(a)})`;
         if(['canonicalAddress','nativePageTitle'].includes(k)&&v==='AddressResolver')return `self.${k}(${only(a)})`;
-        if(k==='flatMap'&&f.base.field==='originTabID'||k==='map'&&f.base.fn?.field==='firstIndex')return `optionalMap(${v}, ${only(a)})`;
+        if(k==='flatMap'&&['originTabID','commandClickPaneID'].includes(f.base.field)||k==='map'&&f.base.fn?.field==='firstIndex')return `optionalMap(${v}, ${only(a)})`;
         if(k==='map')return `${v}.map(${only(a)})`;
         if(k==='min')return `Math.min(${a.join(', ')})`;
         if(k==='send'&&f.base.name==='blockedPinClose')return `self.blocked(${only(a)})`;

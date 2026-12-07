@@ -34,8 +34,8 @@ try {
       if(!t) return null;
       if(t.pane) {
         const id=t.pane._0;
-        if(!pages.has(id)) pages.set(id,{id,pinned:true,cursor:1,history:["bend://start","https://example.org"]});
-        return pages.get(id);
+        if(!pages.has(id)) pages.set(id,{id,isPinned:true,pinnedAddress:"https://example.org",address:"https://example.org"});
+        return {id};
       }
       const {id,axis,fraction,first,second,isAutomatic}=t.split;
       if(input) old.add(id);
@@ -44,12 +44,12 @@ try {
     if(op==="transactions") {
       const tabs=row.initial.workspaces[0].tabs.map(t=>{
         const layout=tree(t.layout,true);
-        return {...makeTab(t.id,leaves(layout)[0]),tree:layout,focus:t.focusedPane};
+        return {...makeTab(t.id,pages.get(leaves(layout)[0].id)),pages:t.pages.map(p=>pages.get(p.id)),layout,focusedPane:t.focusedPane};
       });
-      let state={...initial(),tabs,active:row.initial.selectedTab,mru:tabs.map(t=>t.id)};
+      let state={...initial(),workspaces:[{id:row.initial.workspaces[0].id,tabs}],selectedTab:row.initial.selectedTab,mru:tabs.map(t=>t.id)};
       const tabIDs=new Map(tabs.map(t=>[t.id,t.id])), splitIDs=new Map([...old].map(id=>[id,id]));
       function compareTree(web,native) {
-        if(native.pane) return assert.equal(web,pages.get(native.pane._0),"transfers must retain the live leaf");
+        if(native.pane) return assert.equal(web.id,native.pane._0);
         const split=native.split;
         if(!splitIDs.has(split.id)) {
           assert(![...splitIDs.values()].includes(web.id),"new split reused an ID");
@@ -65,17 +65,18 @@ try {
         const nativeTabs=expected.workspaces[0].tabs;
         for(const t of nativeTabs) if(!tabIDs.has(t.id)) {
           assert.equal(event.type,"detach");
-          assert(![...tabIDs.values()].includes(state.active),"detach reused a tab ID");
-          tabIDs.set(t.id,state.active);
+          assert(![...tabIDs.values()].includes(state.selectedTab),"detach reused a tab ID");
+          tabIDs.set(t.id,state.selectedTab);
         }
-        assert.equal(state.active,tabIDs.get(expected.selectedTab));
-        assert.deepEqual(state.tabs.map(t=>t.id),nativeTabs.map(t=>tabIDs.get(t.id)));
-        assert(state.mru.every(id=>state.tabs.some(t=>t.id===id)));
+        assert.equal(state.selectedTab,tabIDs.get(expected.selectedTab));
+        assert.deepEqual(state.workspaces[0].tabs.map(t=>t.id),nativeTabs.map(t=>tabIDs.get(t.id)));
+        assert(state.mru.every(id=>state.workspaces[0].tabs.some(t=>t.id===id)));
         nativeTabs.forEach((t,i)=>{
-          const web=state.tabs[i];
-          assert.equal(web.focus,t.focusedPane);
-          assert.deepEqual(leaves(web.tree).map(p=>p.id).sort(),t.pages.map(p=>p.id).sort());
-          compareTree(web.tree,t.layout);
+          const web=state.workspaces[0].tabs[i];
+          web.pages.forEach(p=>assert.equal(p,pages.get(p.id),"transfers must retain the live page"));
+          assert.equal(web.focusedPane,t.focusedPane);
+          assert.deepEqual(leaves(web.layout).map(p=>p.id).sort(),t.pages.map(p=>p.id).sort());
+          compareTree(web.layout,t.layout);
         });
       }
       counts[op]=row.steps.length;

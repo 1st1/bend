@@ -81,6 +81,8 @@ function expr(n) {
     case 'call_expr': {
       const fn = n.fn, args = n.args.args ?? [], values = args.map(a=>expr(a.expr));
       const receiver=fn.base && expr(fn.base);
+      if(fn.field==='remappingPanes')return `remappingPanes(${receiver}, ${only(values)}, uuid)`;
+      if(fn.field==='map' && values[0]==='Self.pane')return `(${receiver} == null ? null : {id:${receiver}!})`;
       if(fn.field==='contains') return fn.base.fn?.name==='CGRect' ? `containsPoint(${receiver}, ${only(values)})` : `${receiver}.includes(${only(values)})`;
       if(fn.field==='isDisjoint') return `isDisjoint(${receiver}, ${only(values)})`;
       if(['union','intersection'].includes(fn.field)) return `${fn.field}(${receiver}, ${only(values)})`;
@@ -144,6 +146,7 @@ function statements(nodes) {
       });
       case 'guard_stmt': {
         const [test,...rest]=n.conditions, pat=test.pattern?.sub_expr;
+        if(test._kind==='pattern' && !pat)return n.conditions.flatMap(c=>{const local=name(c.pattern.sub_pattern);assert(local);return [`const ${local} = ${expr(c.initializer)};`,`if (${local} == null) ${only(statements(n.body.elements))}`]});
         if (!pat) return `if (!(${n.conditions.map(expr).join(' && ')})) ${only(statements(n.body.elements))}`;
         assert.equal(pat?.fn?.name,'split'); const subject=expr(test.initializer);
         const fail=only(statements(n.body.elements)); assert(fail.startsWith('return '));
@@ -224,7 +227,7 @@ assert.equal(whole.elements[1]._kind,'assign_expr');
 assert.equal(whole.elements[2].fn.name,'split');
 const ops=[
   '// Generated from BrowseCore/{Session,PaneDropEdge,PaneGeometry}.swift by npm run layout:generate.',
-  'import type { Axis, Tree, Leaf } from "../workspace";',
+  'import type { Axis, Tree, PaneID } from "../workspace";',
   'import { containsPoint, emptyRect, intersection, isDisjoint, nullRect, swiftMin, union, type Rect, type Size } from "../geometry-primitives";',
   `export type Edge = ${edgeCases.map(s=>JSON.stringify(s)).join(' | ')};`,
   ...['axis','isBefore'].flatMap(key=>[
@@ -233,13 +236,14 @@ const ops=[
   'export function edgeAt(point: {x:number;y:number}, size: Size): Edge | null {',...body(member(edges,'at')),'}',
   'export function previewRect(edge: Edge, size: Size): Rect {','switch (edge) {',
   ...preview.cases.map(c=>`case ${expr(only(c.case_label_items).pattern.sub_expr)}: return ${expr(only(c.body.elements))};`),'}','}',
-  'export function splitting(layout: Tree, target: string, newID: Leaf, axis: Axis, splitID: string): Tree {',...body(member(layout,'splitting')),'}',
+  'export function splitting(layout: Tree, target: string, newID: PaneID, axis: Axis, splitID: string): Tree {',...body(member(layout,'splitting')),'}',
   'export function removing(layout: Tree, target: string): Tree | null {',...body(member(layout,'removing')),'}',
   'export function replacingNode(layout: Tree, target: string, transform: (node: Tree)=>Tree): Tree | null {',...body(member(layout,'replacingNode')),'}',
+  'export function remappingPanes(layout:Tree,ids:Map<string,string>,uuid:()=>string):Tree|null {',...body(member(layout,'remappingPanes')).map(line=>line.replace('id: splitID','id: uuid()')),'}',
   'function nodeIDs(layout:Tree):string[] {',...body(only(member(layout,'nodeIDs').accessors)),'}',
   'function equalLayout(a:Tree|null,b:Tree):boolean {',
   'return !!a && a.id===b.id && ("axis" in a ? "axis" in b && a.axis===b.axis && a.ratio===b.ratio && a.isAutomatic===b.isAutomatic && equalLayout(a.a,b.a) && equalLayout(a.b,b.b) : !("axis" in b));','}',
-  'export function restoring(layout:Tree,target:string,previous:Tree,page:Leaf,splitID:string):Tree|null {',...body(member(layout,'restoring')),'}',
+  'export function restoring(layout:Tree,target:string,previous:Tree,page:PaneID,splitID:string):Tree|null {',...body(member(layout,'restoring')),'}',
   'function ids(node: Tree): string[] {',...body(ids),'}','const paneIDs = ids;',
   'export function inserting(layout: Tree, source: Tree, target: string, edge: Edge, splitID: string): Tree | null {',...body(inserting),'}',
   'export function joinRoot(destination: {layout:Tree}, source: {layout:Tree}, edge: Edge, splitID: string): Tree {',`return ${expr(whole.elements[2])};`,'}',

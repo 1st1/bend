@@ -40,7 +40,7 @@ import {
   tabPinned,
   paneTitle,
   urlOf,
-  type Leaf,
+  type Leaf,pageIn,focused as focusedPage,
   type Tab,
   type Workspace,
   type Action,
@@ -146,10 +146,10 @@ export function TabRow({
   onPin?: () => void;
   onPreview?: (el: HTMLElement | null) => void;
 }) {
-  const panes = leaves(tab.tree), count = panes.length, pinned = tabPinned(tab);
+  const panes = tab.pages, count = panes.length, pinned = tabPinned(tab);
   const icon = (
-    <span key={count > 1 ? tab.focus : "single"} className={"tab-icon " + (count > 1 ? "stacked" : "")} aria-hidden="true">
-      {count > 1 && <span className="back-icon"><TabSiteGlyph url={urlOf(panes.find(p => p.id !== tab.focus)!)} /></span>}
+    <span key={count > 1 ? tab.focusedPane : "single"} className={"tab-icon " + (count > 1 ? "stacked" : "")} aria-hidden="true">
+      {count > 1 && <span className="back-icon"><TabSiteGlyph url={urlOf(panes.find(p => p.id !== tab.focusedPane)!)} /></span>}
       <TabSiteGlyph url={urlOf(focused(tab))} />
     </span>
   );
@@ -497,7 +497,7 @@ export function Pane({
   pageCount,
   zoomed,
   toggleZoom,
-  hostsControls,canBack,
+  hostsControls,canBack,canForward,
   send,
   openAddress,
   children,
@@ -508,7 +508,7 @@ export function Pane({
   pageCount: number;
   zoomed: boolean;
   toggleZoom: () => void;
-  hostsControls: boolean;canBack:boolean;
+  hostsControls: boolean;canBack:boolean;canForward:boolean;
   send: Send;
   openAddress: () => void;
   children: ReactNode;
@@ -568,9 +568,9 @@ export function Pane({
           </span>
           <span>{title}</span>
         </button>
-        <PaneTools back={canBack} forward={pane.cursor < pane.history.length - 1}
+        <PaneTools back={canBack} forward={canForward}
           start={d.kind === "native"} loading={false} zoomed={zoomed} pageCount={pageCount}
-          returnAddress={pane.pinned && pane.pinnedURL !== d.url ? pane.pinnedURL : undefined}
+          returnAddress={pane.isPinned && pane.pinnedAddress !== d.url ? pane.pinnedAddress ?? undefined : undefined}
           act={action => {
             switch (action) {
               case "focus": return send({type: "focus", id: pane.id});
@@ -578,14 +578,14 @@ export function Pane({
               case "reload": return setReload(n => n + 1);
               case "zoom": return toggleZoom();
               case "returnPinned":
-                if (pane.pinnedURL) { send({type: "focus", id: pane.id}); send({type: "navigate", url: pane.pinnedURL}); }
+                if (pane.pinnedAddress) { send({type: "focus", id: pane.id}); send({type: "navigate", url: pane.pinnedAddress}); }
                 return;
               case "stop": return; // Embedded documents expose no WebKit loading controller.
             }
           }}
           permissions={<SiteMenu key={d.url} url={d.url} host={d.host} send={send} />}
-          pinClose={<PinClose tab={false} pinned={!!pane.pinned} option={option} glyph={pinCloseGlyph}
-            setPinned={value => { if (value !== !!pane.pinned) send({type:"pinPane",id:pane.id}); }}
+          pinClose={<PinClose tab={false} pinned={pane.isPinned} option={option} glyph={pinCloseGlyph}
+            setPinned={value => { if (value !== pane.isPinned) send({type:"pinPane",id:pane.id}); }}
             close={() => send({type:"closePane",id:pane.id})} />}
         />
       </header>
@@ -623,8 +623,8 @@ export function Sidebar({
   onEnter?: () => void;
   onLeave?: () => void;
 }) {
-  const active = s.tabs.find((t) => t.id === s.active)!;
-  const targets = s.favorites.map((url) => ({
+  const active = s.workspaces[0].tabs.find((t) => t.id === s.selectedTab)!;
+  const targets = s.favorites.map(({id:url}) => ({
     url,
     target: favoriteTarget(s, url),
   }));
@@ -658,7 +658,7 @@ export function Sidebar({
       el.removeEventListener("scroll", measure);
       ro.disconnect();
     };
-  }, [s.tabs, s.favorites]);
+  }, [s.workspaces[0].tabs, s.favorites]);
   const [preview, setPreview] = useState<{ tab: Tab; y: number } | null>(null),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     warm = useRef(0);
@@ -712,10 +712,10 @@ export function Sidebar({
         </IconButton>
       </div>
       <Favorites
-        urls={s.favorites}
+        urls={s.favorites.map(f=>f.id)}
         active={
-          s.favorites.find((u) => s.favoritePanes[u] === active.focus) ??
-          targets.find(({ target }) => target?.pane.id === active.focus)?.url
+          s.favorites.find(f=>f.id===focusedPage(active).favoriteID)?.id ??
+          targets.find(({ target }) => target?.pane.id === active.focusedPane)?.url
         }
         preview={(url, el) =>
           hover(targets.find((f) => f.url === url)?.target?.tab, el)
@@ -739,7 +739,7 @@ export function Sidebar({
           {rows.map((tab) => (
             <div
               data-tab-slot={tab.id}
-              data-focus={tab.focus}
+              data-focus={tab.focusedPane}
               key={tab.id}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -761,7 +761,7 @@ export function Sidebar({
               <TabRow sidebarWidth={s.sidebarWidth}
                 tab={tab}
                 option={option}
-                selected={tab.id === s.active}
+                selected={tab.id === s.selectedTab}
                 onSelect={() => {
                   cancel();
                   select(tab.id);
@@ -806,9 +806,9 @@ export function Sidebar({
         >
           <div className="preview-viewport">
             <SplitTree
-              tree={preview.tab.tree}
+              tree={preview.tab.layout}
               resize={() => {}}
-              render={(p) => (
+              render={(id) => {const p=pageIn(preview.tab,id);return (
                 <div className={"preview-page " + documentFor(urlOf(p)).kind}>
                   <PageContent
                     preview
@@ -822,7 +822,7 @@ export function Sidebar({
                   />
                   <small>{paneTitle(urlOf(p))}</small>
                 </div>
-              )}
+              )}}
             />
           </div>
         </div>

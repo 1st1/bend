@@ -26,6 +26,6 @@ try {
   const w=await server.ssrLoadModule('/src/bend/workspace.ts');
   let state=w.initial();const tab=()=>w.activeTab(state);
   app.menu_splitRight({store:{split(axis){state=w.reducer(state,{type:'split',axis,url:'bend://start'})}}});
-  assert.equal(tab().tree.axis,'vertical');assert.equal(tab().focus,'notes');assert.equal(w.leaves(tab().tree).length,2);
+  assert.equal(tab().layout.axis,'vertical');assert.equal(tab().focusedPane,'notes');assert.equal(w.leaves(tab().layout).length,2);
   console.log('Changed Swift menu axis and session focus reached the running workspace reducer without editing its JS host.');
 } finally {await server?.close();fs.rmSync(tmp,{recursive:true,force:true});}

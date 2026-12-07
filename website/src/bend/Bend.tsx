@@ -1,3 +1,4 @@
+import {restoreWorkspace} from "./restoreWorkspace";
 import {canNavigateBack} from "./sessionHost";
 import {hostsControls,linkOptions} from "./generated/navigation-policy";
 import "./app.css";
@@ -30,7 +31,7 @@ import {
   sidebarTabs,
   focused,
   initial,
-  leaves,
+  leaves,pageIn,navigationFor,
   recent,
   reducer,
   tabTitle,
@@ -102,10 +103,10 @@ export default function Bend({
     if (!key) return state;
     try {
       const raw=sessionStorage.getItem(key);
-      if(raw){const saved=JSON.parse(raw) as Workspace;if(saved.tabs.length && focused(activeTab(saved)))return saved;}
+      if(raw){return restoreWorkspace(raw);}
     } catch { /* Start fresh if storage is unavailable or obsolete. */ }
     const tab=makeTab("main",leaf("page","bend://start"));
-    return {...state,tabs:[tab],active:tab.id,mru:[tab.id],favorites:[],favoritePanes:{}};
+    return {...state,workspaces:[{id:"workspace",tabs:[tab]}],selectedTab:tab.id,mru:[tab.id],favorites:[]};
   });
   useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,JSON.stringify({...s,closedItems:undefined,addressRequest:undefined,pendingEntry:undefined}))}catch{/* The live window remains usable. */}},[s,windowStorage]);
   const dispatch = useCallback((action:Action)=>reduce({...action,at:Date.now()/1000}),[]);
@@ -160,19 +161,19 @@ export default function Bend({
   const t = activeTab(s),
     p = focused(t),
     url = urlOf(p),
-    favorite = s.favorites.find((u) => s.favoritePanes[u] === p.id);
+    nav=navigationFor(s,p), favorite=s.favorites.find(f=>f.id===p.favoriteID);
   const zoom=s.zooms?.[t.id];
-  const zoomed = zoom === p.id && leaves(t.tree).length > 1;
+  const zoomed = zoom === p.id && leaves(t.layout).length > 1;
 
   const send: typeof dispatch = (a: Action) => {
     if (a.type === "closePane" || a.type === "closeTab") {
       const tab =
-        a.type === "closePane" ? t : s.tabs.find((tab) => tab.id === a.id);
+        a.type === "closePane" ? t : s.workspaces[0].tabs.find((tab) => tab.id === a.id);
       if (
         tab &&
         (a.type === "closeTab"
           ? tabPinned(tab)
-          : leaves(tab.tree).find((p) => p.id === a.id)?.pinned)
+          : tab.pages.find((p) => p.id === a.id)?.isPinned)
       ) {
         const pin = shell.current?.querySelector<SVGElement>(
           `[data-tab-id="${CSS.escape(tab.id)}"] .tab-close svg`,
@@ -243,13 +244,13 @@ export default function Bend({
     sidebar: () => send({type:"sidebar"}),
     pinPane: () => send({type:"pinPane",id:p.id}),
     back: canNavigateBack(s,p) ? () => send({type:"back"}) : undefined,
-    forward: p.cursor+1 < p.history.length && url!=="bend://start" ? () => send({type:"forward"}) : undefined,
+    forward: nav.cursor+1 < nav.history.length && url!=="bend://start" ? () => send({type:"forward"}) : undefined,
     changelog: () => send({type:"navigate",url:"bend://log"}),
     history: () => send({type:"navigate",url:"bend://history"}),
     "chat-history": () => send({type:"navigate",url:"bend://chats"}),
     copyPageURL: navigator.clipboard ? () => void navigator.clipboard.writeText(url).catch(()=>{}) : undefined,
   });
-  const commandState = {tabPinned:tabPinned(t),panePinned:!!p.pinned,favorite:!!favorite,sidebarVisible:s.sidebar};
+  const commandState = {tabPinned:tabPinned(t),panePinned:p.isPinned,favorite:!!favorite,sidebarVisible:s.sidebar};
   const commands: Item[] = (mode === "commands" ? native.commands : []).map(row => {
     const perform = commandRuns[row.id], Icon = symbols[row.icon] ?? Command;
     return {...row, ...(alternateCommand(row.id,commandState) ? native.variants[row.id as keyof typeof native.variants] : {}),
@@ -267,7 +268,7 @@ export default function Bend({
   }
   commands.push({id:"recent",title:"Recent Tabs",detail:"Switch in most-recently-used order",icon:<Layers/>,run:()=>open("recent")},
     {id:"film",title:"Open Screening Room",detail:"Play the demo film in the mini-player",icon:<ArrowUpRight/>,run:run({type:"openFavorite",url:film.url})});
-  if (leaves(t.tree).length > 1) commands.push({id:"detach",title:"Move Pane to New Tab",detail:"Separate the focused pane",icon:<ExternalLink/>,run:run({type:"detach",id:p.id})});
+  if (leaves(t.layout).length > 1) commands.push({id:"detach",title:"Move Pane to New Tab",detail:"Separate the focused pane",icon:<ExternalLink/>,run:run({type:"detach",id:p.id})});
   const address = useMemo(()=>mode === "address" ? addressModel(q,s.history,allowAutofill,Date.now()/1000,docs) : null,
     [mode,q,s.history,allowAutofill]);
   const addressItems: Item[] = (address?.rows ?? []).map((row,i)=>({
@@ -283,11 +284,11 @@ export default function Bend({
             (urlOf(focused(tab)) === "bend://start"
               ? "Start Page"
               : urlOf(focused(tab))) +
-            (leaves(tab.tree).length > 1
-              ? ` · ${leaves(tab.tree).length} panes`
+            (leaves(tab.layout).length > 1
+              ? ` · ${leaves(tab.layout).length} panes`
               : ""),
           badge: s.favorites.some(
-            (url) => favoriteTarget(s, url)?.pane.id === tab.focus,
+            (url) => favoriteTarget(s, url.id)?.pane.id === tab.focusedPane,
           )
             ? "Favorite"
             : undefined,
@@ -401,19 +402,19 @@ export default function Bend({
     <main className="canvas" aria-label="Browsing panes">
       <PaneMotion
         identity={`${chapter}/${t.id}/${zoomed}`}
-        topology={layoutShape(t.tree)}
+        topology={layoutShape(t.layout)}
       >
         <SplitTree
-          tree={zoomed ? p : t.tree}
+          tree={zoomed ? {id:p.id} : t.layout}
           resize={resize}
-          render={(pane) => (
+          render={(id) => {const pane=pageIn(t,id);return (
             <Pane
-              option={option}
+              option={option} canForward={navigationFor(s,pane).cursor+1<navigationFor(s,pane).history.length}
               canBack={canNavigateBack(s,pane)}
-              hostsControls={hostsControls(sidebarVisible,false,pane.id,zoomed?p.id:null,leaves(t.tree)[0].id)}
+              hostsControls={hostsControls(sidebarVisible,false,pane.id,zoomed?p.id:null,leaves(t.layout)[0].id)}
               pane={pane}
               active={pane.id === p.id}
-              pageCount={leaves(t.tree).length}
+              pageCount={leaves(t.layout).length}
               zoomed={zoomed}
               toggleZoom={() => dispatch({type:"toggleZoom",id:pane.id})}
               send={send}
@@ -430,7 +431,7 @@ export default function Bend({
                 mediaVisible={
                   s.player &&
                   pane.id ===
-                    leaves(t.tree).find((v) => urlOf(v) === film.url)?.id
+                    t.pages.find((v) => urlOf(v) === film.url)?.id
                 }
                 borrowed={s.inline}
                 play={showMovie}
@@ -438,11 +439,11 @@ export default function Bend({
                 history={s.history}
               />
             </Pane>
-          )}
+          )}}
         />
         <PaneOverflow
-          tree={zoomed ? p : t.tree}
-          canSeparate={leaves(t.tree).length > 1}
+          tree={zoomed ? {id:p.id} : t.layout}
+          canSeparate={leaves(t.layout).length > 1}
           separate={(ids) => send({ type: "separate", ids })}
         />
       </PaneMotion>
@@ -490,7 +491,7 @@ export default function Bend({
                   {m.url && (
                     <button
                       onClick={() => {
-                        const target = leaves(t.tree).find(
+                        const target = t.pages.find(
                           (x) => urlOf(x) === m.url,
                         );
                         if (target) send({ type: "focus", id: target.id });

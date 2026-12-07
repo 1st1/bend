@@ -44,7 +44,7 @@ Tab switches and divider resizes do not animate pane layout. [motion.spec.mjs](.
 
 [swift-layout.mjs](../../website/scripts/swift-layout.mjs) translates selected placement and resize declarations from BrowseCore, mapping split payloads onto web tree fields. [check-pane-size.mjs](../../website/scripts/check-pane-size.mjs) compares generated geometry and edits with [compiled Swift samples](../../Tests/BrowseCoreTests/WebsiteMinimumSizeTests.swift); the web build consumes the checked-in output.
 
-Tab and pane drags use [[website/src/bend/generated/pane-ops.ts#edgeAt]] to choose a destination and [[website/src/bend/generated/pane-ops.ts#previewRect]] to paint it. [[website/src/bend/workspace.ts#reducer]] applies generated tree edits, retaining the web leaf’s navigation history and pin while supplying the new split identity.
+Tab and pane drags use [[website/src/bend/generated/pane-ops.ts#edgeAt]] to choose a destination and [[website/src/bend/generated/pane-ops.ts#previewRect]] to paint it. [[website/src/bend/workspace.ts#reducer]] applies generated tree edits, retaining the page record and its ID-keyed navigation history while supplying the new split identity.
 
 [[website/src/bend/PaneOverflow.tsx#PaneOverflow]] passes measured frames to [[website/src/bend/generated/pane-ops.ts#overflowPlacement]] for clipping and grouping. It owns the mobile single-pane exception and offscreen recovery button. [The comparison](../../website/scripts/check-layout-ops.mjs) verifies drop, overflow and edit results against compiled BrowseCore.
 
@@ -82,7 +82,7 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [[website/src/bend/Desktop.tsx#Desktop]] launches the no-arguments [[website/src/bend/generated/application.ts#main]] on a JavaScript window server. Each window owns its document, workspace and session storage; commands target the active window.
 
-[[website/src/macos/application.ts#HostApplication]] delivers the launch callback. [[website/src/macos/windowServer.ts#WindowServer]] owns stacking and lifetime. [[website/src/bend/sessionHost.ts#sessionTransaction]] supplies the value copies and page handles on which reflected store and session methods operate.
+[[website/src/macos/application.ts#HostApplication]] delivers the launch callback. [[website/src/macos/windowServer.ts#WindowServer]] owns stacking and lifetime. [[website/src/bend/sessionHost.ts#sessionTransaction]] runs reflected methods on copy-on-write drafts of the same session React reads. Layouts store page IDs; navigation stacks are keyed by those IDs. [[website/src/bend/restoreWorkspace.ts#restoreWorkspace]] migrates older desktop snapshots on read.
 
 [The mutation check](../../website/scripts/check-application.mjs) changes Swift menu dispatch and focus in scratch sources and executes the result in the reducer. [The desktop test](../../website/tests/desktop.spec.mjs) checks key-window routing, independent restoration and the pinned-window close veto.
 

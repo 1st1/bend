@@ -10,3 +10,10 @@ export function removeWhere<T>(items:T[], predicate:(item:T)=>boolean) {
 export function optionalMap<T,U>(value:T|null|undefined, transform:(v:T)=>U):U|null {
   return value==null ? null : transform(value);
 }
+
+export function zip<A,B>(left:A[],right:B[]):[A,B][] {
+  return left.slice(0,right.length).map((v,i)=>[v,right[i]]);
+}
+export function equalSets<T>(left:Set<T>,right:Set<T>) {
+  return left.size===right.size && [...left].every(v=>right.has(v));
+}

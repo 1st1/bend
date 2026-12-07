@@ -1,39 +1,28 @@
-import type {ClosedItem,PendingEntry} from "./sessionBindings";
+import type {ClosedItem,PendingEntry,Favorite,NativeSession} from "./sessionBindings";
 import { sessionTransaction, isTabPinned,visibleTabs,findFavorite } from "./sessionHost";
 import {
-  removing as remove, replacingNode, inserting, type Edge,
+  removing as remove, inserting, type Edge,
 } from "./generated/pane-ops";
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
 import { clearSiteHistory, emptyHistory, recordChoice, recordVisit, type History } from "./history";
 export type Axis = "horizontal" | "vertical";
-export type Leaf = {
-  id: string;
-  history: string[];
-  cursor: number;
-  pinned?: boolean;
-  pinnedURL?: string;
-  originPageID?:string;
-};
-export type Tree =
-  | Leaf
-  | { id: string; axis: Axis; ratio: number; isAutomatic?: boolean; a: Tree; b: Tree };
+export type Navigation = { history:string[]; cursor:number };
+export type Leaf = {id:string;address:string;isPinned:boolean;pinnedAddress:string|null;originPageID?:string;favoriteID?:string|null};
+export type PaneID = {id:string};
+export type Tree = PaneID | {id:string;axis:Axis;ratio:number;a:Tree;b:Tree;isAutomatic?:boolean};
 export type Tab = {
-  id: string;
-  tree: Tree;
-  focus: string;
+  id:string; title:string; pages:Leaf[]; layout:Tree; focusedPane:string;
   originTabID?:string;
-  commandClickPaneID?:string;
+  commandClickPaneID:string|null;
   chat: boolean;
   messages: { role: "user" | "assistant"; text: string; url?: string }[];
 };
-export type Workspace = {
+export type Workspace = NativeSession & {
+  navigation:Record<string,Navigation>;
   zooms?:Record<string,string|null>;pendingEntry?:PendingEntry|null;
   closedItems?:ClosedItem[];addressRequest?:number;
-  tabs: Tab[];
-  active: string;
   mru: string[];
-  favorites: string[];
-  favoritePanes: Record<string, string>;
+  favorites: Favorite[];
   sidebar: boolean;
   sidebarWidth: number;
   chatWidth: number;
@@ -63,32 +52,24 @@ export function reorder<T>(
   next.splice(next.indexOf(target) + Number(after), 0, source);
   return next;
 }
-export const leaf = (id: string, url: string): Leaf => ({
-  id,
-  history: [url],
-  cursor: 0,
-});
-export const leaves = (t: Tree): Leaf[] =>
-  "axis" in t ? [...leaves(t.a), ...leaves(t.b)] : [t];
-export function tabPinned(tab:Tab){return isTabPinned(tab)}
-export const urlOf = (p: Leaf) => p.history[p.cursor];
-export const focused = (t: Tab) =>
-  leaves(t.tree).find((p) => p.id === t.focus)!;
-export const activeTab = (s: Workspace) =>
-  s.tabs.find((t) => t.id === s.active)!;
-export function sidebarTabs(s:Workspace) {
-  return visibleTabs(s);
-}
-export function favoriteTarget(s: Workspace, url: string) {
-  return findFavorite(s,url);
-}
-export const paneTitle = (url: string) =>
-  url === "bend://start" ? "New tab" : documentFor(url).title;
-export const tabTitle = (t: Tab) => paneTitle(urlOf(leaves(t.tree)[0]));
+export const leaf=(id:string,address:string):Leaf=>({id,address,isPinned:false,pinnedAddress:null});
+export const leaves=(t:Tree):PaneID[]=>'axis' in t?[...leaves(t.a),...leaves(t.b)]:[t];
+export const windowTabs=(s:NativeSession)=>s.workspaces[0].tabs;
+export const tabPinned=isTabPinned;
+export const urlOf=(page:Leaf)=>page.address;
+export const pageIn=(tab:Tab,id:string)=>tab.pages.find(p=>p.id===id)!;
+export const focused=(tab:Tab)=>pageIn(tab,tab.focusedPane);
+export const activeTab=(s:NativeSession)=>windowTabs(s).find(t=>t.id===s.selectedTab)!;
+export const navigationFor=(s:Workspace,p:Leaf):Navigation=>s.navigation[p.id]??{history:[p.address],cursor:0};
+export const sidebarTabs=visibleTabs;
+export const favoriteTarget=findFavorite;
+export const paneTitle=(url:string)=>url==='bend://start'?'New tab':documentFor(url).title;
+export const tabTitle=(tab:Tab)=>paneTitle(pageIn(tab,leaves(tab.layout)[0].id).address);
+export const favoriteRecord=(url:string,title=paneTitle(url)):Favorite=>({id:url,address:url,launchAddress:url,title});
 export function recent(s: Workspace) {
   const seen = new Set<string>();
-  return [s.active, ...s.mru, ...s.tabs.map((t) => t.id)].flatMap((id) => {
-    const t = s.tabs.find((t) => t.id === id);
+  return [s.selectedTab, ...s.mru, ...windowTabs(s).map((t) => t.id)].flatMap((id) => {
+    const t = windowTabs(s).find((t) => t.id === id);
     if (!t) return [];
     const u = urlOf(focused(t));
     if (seen.has(u)) return [];
@@ -96,11 +77,8 @@ export function recent(s: Workspace) {
     return [t];
   });
 }
-function replace(t: Tree, id: string, fn: (x: Tree) => Tree): Tree {
-  return replacingNode(t,id,fn) ?? t;
-}
-export function makeTab(id: string, p: Leaf): Tab {
-  return { id, tree: p, focus: p.id, chat: false, messages: [] };
+export function makeTab(id:string,p:Leaf,title=paneTitle(p.address)):Tab {
+  return {id,title,pages:[p],layout:{id:p.id},focusedPane:p.id,commandClickPaneID:null,chat:false,messages:[]};
 }
 export function initial(chapter: Chapter = "workspace"): Workspace {
   const tabs = [
@@ -117,11 +95,9 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
     makeTab("screen", leaf("movie", film.url)),
   ];
   let s: Workspace = {
-    tabs,
-    active: "field",
+    workspaces:[{id:"workspace",tabs}], selectedTab:"field", navigation:{},
     mru: ["field", "reading", "screen"],
-    favorites: [atlas.url, "bend://log", "bend://guide", news.url],
-    favoritePanes: {},
+    favorites: [atlas.url, "bend://log", "bend://guide", news.url].map(url=>favoriteRecord(url)),
     sidebar: true,
     sidebarWidth: 250,
     chatWidth: 360,
@@ -192,11 +168,11 @@ export function reducer(s: Workspace, a: Action & {at?:number}): Workspace {
   // The view supplies the clock at dispatch, so replay and React's double invocation
   // are deterministic. Selection, drag moves and chapter initialization aren't visits.
   if(a.at===undefined || next===s) return next;
-  if(a.type==='new' && a.inBackground){const page=next.tabs.find(t=>!s.tabs.some(old=>old.id===t.id));return page?{...next,history:recordVisit(next.history,a.url,paneTitle(a.url),a.at)}:next}
+  if(a.type==='new' && a.inBackground){const page=windowTabs(next).find(t=>!windowTabs(s).some(old=>old.id===t.id));return page?{...next,history:recordVisit(next.history,a.url,paneTitle(a.url),a.at)}:next}
   const page=focused(activeTab(next));
   if(a.type==="openLocation" || a.type==="navigate" || a.type==="split" || a.type==="new" ||
-     (a.type==="openFavorite" && next.tabs.length>s.tabs.length) ||
-     ((a.type==="back" || a.type==="forward") && page.id===focused(activeTab(s)).id && page.cursor!==focused(activeTab(s)).cursor)) {
+     (a.type==="openFavorite" && windowTabs(next).length>windowTabs(s).length) ||
+     ((a.type==="back" || a.type==="forward") && page.id===focused(activeTab(s)).id && navigationFor(next,page).cursor!==navigationFor(s,focused(activeTab(s))).cursor)) {
     const url=urlOf(page);
     const history=(a.type==="navigate" || a.type==="openLocation") && a.chosenQuery
       ? recordChoice(s.history,url,a.chosenQuery,a.at) : s.history;
@@ -207,102 +183,28 @@ export function reducer(s: Workspace, a: Action & {at?:number}): Workspace {
 function reduceWorkspace(s: Workspace, a: Action): Workspace {
   const t = activeTab(s),
     p = focused(t);
-  const edit = (tab: Tab) => ({
-    ...s,
-    tabs: s.tabs.map((x) => (x.id === tab.id ? tab : x)),
-  });
-  const select = (state: Workspace, id: string) => ({
-    ...state,
-    active: id,
-    mru: [id, ...state.mru.filter((k) => k !== id)],
-  });
-  const finishTransfer = (tabs: Tab[], active: string) => select({
-    ...s, tabs, serial:s.serial+1,
-    mru:s.mru.filter(id=>tabs.some(tab=>tab.id===id)),
-  },active);
+  const withTabs=(tabs:Tab[])=>({...s,workspaces:[{...s.workspaces[0],tabs}]});
+  const edit=(tab:Tab)=>withTabs(windowTabs(s).map(t=>t.id===tab.id?tab:t));
+  const select=(state:Workspace,id:string)=>({...state,selectedTab:id,mru:[id,...state.mru.filter(k=>k!==id)]});
   switch (a.type) {
     case "reset":
       return initial(a.chapter);
     case "select":
-      return s.tabs.some((t) => t.id === a.id) ? select(s, a.id) : s;
-    case "new": case "reopenClosed": case "cancelEntry": case "openLocation": return sessionTransaction(s,a);
-    case "duplicate": {
-      const index = s.tabs.findIndex((tab) => tab.id === a.id);
-      if (index < 0) return s;
-      const source = s.tabs[index],
-        prefix = `dup-${s.serial + 1}-`;
-      const clone = (tree: Tree): Tree =>
-        "axis" in tree
-          ? {
-              ...tree,
-              id: prefix + tree.id,
-              a: clone(tree.a),
-              b: clone(tree.b),
-            }
-          : leaf(prefix + tree.id, urlOf(tree));
-      const copy: Tab = {
-        ...source,
-        id: prefix,
-        tree: clone(source.tree),
-        focus: prefix + source.focus,
-        chat: false,
-        messages: [],
-      };
-      return select(
-        {
-          ...s,
-          serial: s.serial + 1,
-          tabs: [
-            ...s.tabs.slice(0, index + 1),
-            copy,
-            ...s.tabs.slice(index + 1),
-          ],
-        },
-        prefix,
-      );
-    }
+      return windowTabs(s).some((t) => t.id === a.id) ? select(s, a.id) : s;
+    case "new": case "duplicate": case "reopenClosed": case "cancelEntry": case "openLocation":
+    case "navigate": case "forward": case "back": case "closeTab": case "closePane": case "split":
+    case "focus": case "toggleZoom": case "pin": case "pinPane": case "favorite": case "joinTabs": case "reorder":
+      return sessionTransaction(s,a);
     case "clearSite": {
       return {...s,history:clearSiteHistory(s.history,a.url)};
     }
-    case "pin": case "pinPane": return sessionTransaction(s,{type:a.type,id:a.id});
-    case "closeTab": return sessionTransaction(s,{type:a.type,id:a.id});
     case "clearZoom": return {...s,zooms:{...s.zooms,[t.id]:null}};
-    case "focus": case "toggleZoom": return sessionTransaction(s,{type:a.type,id:a.id});
-    case "navigate": {
-      const next = edit({
-        ...t,
-        tree: replace(t.tree, p.id, () => ({
-          ...p,
-          history: [...p.history.slice(0, p.cursor + 1), a.url],
-          cursor: p.cursor + 1,
-        })),
-      });
-      return next;
-    }
-    case "back": return sessionTransaction(s,{type:"back"});
-    case "forward":
-      return edit({
-        ...t,
-        tree: replace(t.tree, p.id, () => ({
-          ...p,
-          cursor: Math.max(
-            0,
-            Math.min(
-              p.history.length - 1,
-              p.cursor + 1,
-            ),
-          ),
-        })),
-      });
-    case "split": return sessionTransaction(s,a);
-    case "closePane":
-      return sessionTransaction(s,{type:"closePane",id:a.id});
     case "detach": {
-      const owner = s.tabs.find((tab) =>
-        leaves(tab.tree).some((x) => x.id === a.id),
+      const owner = windowTabs(s).find((tab) =>
+        leaves(tab.layout).some((x) => x.id === a.id),
       );
       if (!owner) return s;
-      if (owner && !('axis' in owner.tree) && a.anchor)
+      if (owner && !('axis' in owner.layout) && a.anchor)
         return reducer(s,{type:"reorder",kind:"tab",from:owner.id,to:a.anchor,after:!!a.after});
       return sessionTransaction(s,a);
     }
@@ -311,18 +213,18 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
         first = "";
       for (const id of a.ids) {
         const moved = reducer(
-          { ...next, active: t.id },
+          { ...next, selectedTab: t.id },
           { type: "detach", id },
         );
-        if (moved.active !== t.id) {
+        if (moved.selectedTab !== t.id) {
           next = moved;
-          first ||= moved.active;
+          first ||= moved.selectedTab;
         }
       }
       return first ? select(next, first) : s;
     }
     case "resize":
-      return a.base === t.tree ? edit({ ...t, tree: a.next }) : s;
+      return a.base === t.layout ? edit({ ...t, layout: a.next }) : s;
     case "width":
       return a.side === "chat"
         ? { ...s, chatWidth: Math.max(200, Math.min(600, a.width)) }
@@ -339,23 +241,20 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
       return { ...s, player: true, inline: !s.inline };
     case "dismissPlayer":
       return { ...s, player: false, inline: false };
-    case "favorite": return sessionTransaction(s,a);
     case "openFavorite":
-      return s.favorites.includes(a.url)?sessionTransaction(s,{type:"openFavorite",url:a.url}):sessionTransaction(s,{type:"new",url:a.url});
-    case "reorder": return sessionTransaction(s,a);
-    case "joinTabs": return sessionTransaction(s,a);
+      return s.favorites.some(f=>f.id===a.url)?sessionTransaction(s,{type:"openFavorite",url:a.url}):sessionTransaction(s,{type:"new",url:a.url});
     case "movePane": {
       // In-tab movement belongs to PaneLayout; cross-tab movement to BrowserSession.
-      const owner=s.tabs.find(t=>leaves(t.tree).some(p=>p.id===a.from));
-      if (!owner || !leaves(owner.tree).some(p=>p.id===a.to)) return sessionTransaction(s,a);
-      const moving=leaves(owner.tree).find(p=>p.id===a.from)!, rest=remove(owner.tree,a.from);
+      const owner=windowTabs(s).find(t=>leaves(t.layout).some(p=>p.id===a.from));
+      if (!owner || !leaves(owner.layout).some(p=>p.id===a.to)) return sessionTransaction(s,a);
+      const moving=leaves(owner.layout).find(p=>p.id===a.from)!, rest=remove(owner.layout,a.from);
       const tree=rest && inserting(rest,moving,a.to,a.edge,`split-${s.serial+1}`);
-      return tree ? finishTransfer(s.tabs.map(t=>t===owner?{...t,tree,focus:moving.id}:t),owner.id) : s;
+      return tree ? select({...edit({...owner,layout:tree,focusedPane:moving.id}),serial:s.serial+1},owner.id) : s;
     }
     case "ask": {
       const text = a.text.trim();
       if (!text) return s;
-      const pages = leaves(t.tree).map((p) => documentFor(urlOf(p))),
+      const pages = t.pages.map((p) => documentFor(urlOf(p))),
         doc = documentFor(urlOf(p));
       const reply = /compare|both|panes/i.test(text)
         ? pages.map((d) => `${d.title}: ${d.summary}`).join("\n\n")

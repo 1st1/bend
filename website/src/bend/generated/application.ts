@@ -1,5 +1,5 @@
 // Generated from unchanged native application, session and favorite declarations. Run npm run application:generate.
-import { firstIndex, removeWhere } from "../../macos/swiftCollections";
+import { firstIndex, removeWhere, zip, equalSets } from "../../macos/swiftCollections";
 import type { WindowContext, DesktopHost, MenuTarget, LaunchHost, RestoreTarget } from "../windowHost";
 import type { NativeSession, NativeTab, SessionHost, StoreHost, LifecycleHost, ClosedItem, PageHandle, Favorite, NavigationRead, FavoriteRead, FavoriteHost, FavoriteTarget } from "../sessionBindings";
 import { optionalMap } from "../../macos/swiftCollections";
@@ -381,6 +381,28 @@ export function closeOnBack(self: LifecycleHost, pageID: string): void {
   }
 }
 
+export function duplicateTab(self: LifecycleHost, id: string): void {
+  const wi = firstIndex(self.session.workspaces, ($0) => $0.tabs.some(($0) => $0.id === id));
+  if (!(wi != null)) { return; }
+  const ti = firstIndex(self.session.workspaces[wi].tabs, ($0) => $0.id === id);
+  if (!(ti != null)) { return; }
+  const source = self.session.workspaces[wi].tabs[ti];
+  if (!(hasValidLayout(self.host, source))) { return; }
+  const pages = source.pages.map(($0) => self.host.page(self.existingController($0.id)?.address ?? $0.address));
+  const ids = Object.fromEntries(zip(source.pages.map(v => v.id), pages.map(v => v.id)));
+  const layout = self.host.remapping(source.layout, new Map(Object.entries(ids)));
+  if (!(layout != null)) { return; }
+  const focus = ids[source.focusedPane];
+  if (!(focus != null)) { return; }
+  let tab = self.host.tab(source.title, pages);
+  tab.layout = layout;
+  tab.focusedPane = focus;
+  tab.commandClickPaneID = optionalMap(source.commandClickPaneID, ($0) => ids[$0]);
+  self.session.workspaces[wi].tabs.splice(ti + 1, 0, tab);
+  self.pendingAddressEntry = null;
+  self.select(tab.id);
+}
+
 export function focus(self: LifecycleHost, id: string): void {
   if (!(self.selectedTab.focusedPane !== id)) { return; }
   if (!(self.selectedTab.pages.some(($0) => $0.id === id))) { return; }
@@ -635,6 +657,12 @@ export function reorderTab(self: LifecycleHost, source: string, target: string, 
   self.session.workspaces[wi].tabs = tabs;
   self.saveSoon();
   return true;
+}
+
+export function hasValidLayout(h: SessionHost, self: NativeTab): boolean {
+  const paneIDs = h.paneIDs(self.layout);
+  const pageIDs = new Set(self.pages.map(v => v.id));
+  return !((self.pages.length === 0)) && pageIDs.size === self.pages.length && paneIDs.length === self.pages.length && equalSets(new Set(paneIDs), pageIDs) && pageIDs.has(self.focusedPane);
 }
 
 export function isPinned(self: Pick<NativeTab,"pages">): boolean {

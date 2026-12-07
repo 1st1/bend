@@ -50,6 +50,7 @@ import BrowseCore
     store.split(.horizontal); record("split","horizontal"); let removed=store.selectedTab.focusedPane
     store.closePane(removed); record("closePane",key(removed)); store.split(.vertical); record("split","vertical")
     store.reopenClosed(); record("reopenClosed") // preserve the intervening split
+    store.duplicateTab(store.selectedTab.id); record("duplicate",key(child))
     store.openFavorite(favorite.id); record("openFavorite",favorite.address)
     #expect(store.openLocation("https://other.test/",for:store.selectedTab.focusedPane)); record("openLocation","https://other.test/")
     store.openFavorite(favorite.id); record("openFavorite",favorite.address)

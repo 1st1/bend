@@ -1,5 +1,5 @@
 // Generated from BrowseCore/{Session,PaneDropEdge,PaneGeometry}.swift by npm run layout:generate.
-import type { Axis, Tree, Leaf } from "../workspace";
+import type { Axis, Tree, PaneID } from "../workspace";
 import { containsPoint, emptyRect, intersection, isDisjoint, nullRect, swiftMin, union, type Rect, type Size } from "../geometry-primitives";
 export type Edge = "left" | "right" | "top" | "bottom";
 export function axis(layout: Edge): Axis {
@@ -23,7 +23,7 @@ export function previewRect(edge: Edge, size: Size): Rect {
     case "bottom": return { x: 0, y: (size.height / 2), width: size.width, height: (size.height / 2) };
   }
 }
-export function splitting(layout: Tree, target: string, newID: Leaf, axis: Axis, splitID: string): Tree {
+export function splitting(layout: Tree, target: string, newID: PaneID, axis: Axis, splitID: string): Tree {
   if (!("axis" in layout)) {
     const id = layout.id;
     return (id === target ? { id: splitID, axis: axis, ratio: 0.5, a: layout, b: newID } : layout);
@@ -85,6 +85,23 @@ export function replacingNode(layout: Tree, target: string, transform: (node: Tr
     return null;
   }
 }
+export function remappingPanes(layout:Tree,ids:Map<string,string>,uuid:()=>string):Tree|null {
+  if (!("axis" in layout)) {
+    const id = layout.id;
+    return (ids.get(id) == null ? null : {id:ids.get(id)!});
+  } else {
+    const axis = layout.axis;
+    const fraction = layout.ratio;
+    const first = layout.a;
+    const second = layout.b;
+    const automatic = layout.isAutomatic;
+    const a = remappingPanes(first, ids, uuid);
+    if (a == null) return null;
+    const b = remappingPanes(second, ids, uuid);
+    if (b == null) return null;
+    return { id: uuid(), axis: axis, ratio: fraction, a: a, b: b, isAutomatic: automatic };
+  }
+}
 function nodeIDs(layout:Tree):string[] {
   if (!("axis" in layout)) {
     const id = layout.id;
@@ -99,7 +116,7 @@ function nodeIDs(layout:Tree):string[] {
 function equalLayout(a:Tree|null,b:Tree):boolean {
   return !!a && a.id===b.id && ("axis" in a ? "axis" in b && a.axis===b.axis && a.ratio===b.ratio && a.isAutomatic===b.isAutomatic && equalLayout(a.a,b.a) && equalLayout(a.b,b.b) : !("axis" in b));
 }
-export function restoring(layout:Tree,target:string,previous:Tree,page:Leaf,splitID:string):Tree|null {
+export function restoring(layout:Tree,target:string,previous:Tree,page:PaneID,splitID:string):Tree|null {
   if (!(!(paneIDs(layout).includes(target)))) return null;
   if (equalLayout(removing(previous, target),layout)) {
     return previous;

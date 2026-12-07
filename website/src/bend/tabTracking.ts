@@ -10,9 +10,8 @@ import {
   tabPinned,
   reorder,
   tabTitle,
-  urlOf,
   type Action,
-  type Tree,
+  type Tree, type Tab,pageIn,
   type Workspace,
 } from "./workspace";
 
@@ -24,18 +23,18 @@ export function floatDragPreview(el: HTMLElement) {
     el.showPopover();
   }
 }
-function thumbnail(tree: Tree): HTMLElement {
+function thumbnail(tree: Tree,tab:Tab): HTMLElement {
   const node = document.createElement("div");
   if ("axis" in tree) {
     node.className = "mini-split " + tree.axis;
-    const first = thumbnail(tree.a),
-      second = thumbnail(tree.b);
+    const first = thumbnail(tree.a,tab),
+      second = thumbnail(tree.b,tab);
     first.style.flexGrow = String(tree.ratio);
     second.style.flexGrow = String(1 - tree.ratio);
     node.append(first, second);
   } else {
     node.className = "mini-page";
-    node.textContent = paneTitle(urlOf(tree));
+    node.textContent = paneTitle(pageIn(tab,tree.id).address);
   }
   return node;
 }
@@ -77,7 +76,7 @@ export function useTabTracking(
       startY: number,
     ): TabGesture {
       stop?.();
-      const id = row.dataset.tabId!, original = live.current.s.active,
+      const id = row.dataset.tabId!, original = live.current.s.selectedTab,
         box = row.getBoundingClientRect(),
         gx = startX - box.left,
         gy = startY - box.top;
@@ -135,7 +134,7 @@ export function useTabTracking(
           return;
         }
         if (!floating) {
-          const source = live.current.s.tabs.find((t) => t.id === id);
+          const source = live.current.s.workspaces[0].tabs.find((t) => t.id === id);
           if (!source) {
             finish();
             return;
@@ -161,7 +160,7 @@ export function useTabTracking(
           outside.ariaHidden = "true";
           outside.append(
             document.createTextNode(tabTitle(source)),
-            thumbnail(source.tree),
+            thumbnail(source.layout,source),
           );
           document.body.append(outside);
           shell!.append(floating, badge);
@@ -278,18 +277,18 @@ export function useTabTracking(
         resetSlots();
         arm("");
         const hit = () => document.elementFromPoint(x, y)?.closest<HTMLElement>(".canvas .tree-leaf:not([data-clipped])");
-        if (inside && !previewed && original !== id && live.current.s.active === id && hit())
+        if (inside && !previewed && original !== id && live.current.s.selectedTab === id && hit())
           flushSync(() => live.current.previewTab(original));
         const pane =
           inside &&
           (replayPane ?? hit());
-        if (pane && shell!.contains(pane) && live.current.s.active !== id) {
+        if (pane && shell!.contains(pane) && live.current.s.selectedTab !== id) {
           const edge = hitEdge(pane,x,y);
           if (!edge) { paneMarker?.remove(); return; }
           action = {
             type: "joinTabs",
             from: id,
-            to: live.current.s.active,
+            to: live.current.s.selectedTab,
             pane: pane.dataset.pane,
             edge,
           };

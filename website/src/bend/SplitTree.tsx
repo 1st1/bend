@@ -1,13 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useResizeDrag } from "../macos/drag";
 import { fixingSizes, fraction, paneGeometry, type Divider } from "./generated/pane-layout";
-import { leaves, type Leaf, type Tree } from "./workspace";
+import { type Tree } from "./workspace";
 
 type Frame = { x: number; y: number; width: number; height: number };
 const style = ({x, y, width, height}: Frame) => ({left:x, top:y, width, height});
 
 export function SplitTree({tree, render, resize}: {
-  tree: Tree; render(pane: Leaf): ReactNode; resize(base: Tree, next: Tree): void;
+  tree: Tree; render(id:string): ReactNode; resize(base: Tree, next: Tree): void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({width:0, height:0});
@@ -27,7 +27,6 @@ export function SplitTree({tree, render, resize}: {
   const [preview, setPreview] = useState<{base:Tree; next:Tree} | null>(null);
   const layout = preview?.base === tree ? preview.next : tree;
   const geometry = useMemo(() => paneGeometry(layout, viewport), [layout, viewport]);
-  const pages = useMemo(() => new Map(leaves(layout).map(p => [p.id,p])), [layout]);
   const fractions = useMemo(() => new Map(geometry.dividers.map(d => [d.id, d.firstLength/d.available])), [geometry]);
   function changed(d: Divider, length: number, started = false) {
     const ratio = fraction(d, length);
@@ -38,7 +37,7 @@ export function SplitTree({tree, render, resize}: {
     {geometry.panes.map(({id,frame,insertionAxis}) => (
       <div className="tree-leaf" data-pane={id} data-insertion-axis={insertionAxis} key={id}
         style={geometry.panes.length === 1 ? {inset:0} : style(frame)}>
-        {render(pages.get(id)!)}
+        {render(id)}
       </div>
     ))}
     {geometry.dividers.map(d => {

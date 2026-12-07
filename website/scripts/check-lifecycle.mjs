@@ -20,15 +20,25 @@ try {
     optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false, watch: null },
   });
-  const { initial, makeTab, leaf, activeTab, leaves, urlOf, tabPinned, reducer } =
+  const { initial, favoriteRecord, makeTab, leaf, activeTab, leaves, urlOf, tabPinned, reducer } =
     await server.ssrLoadModule("/src/bend/workspace.ts");
   let s = {
     ...initial(),
-    tabs: [makeTab("base", leaf("base-page", "bend://start"))],
-    active: "base",
+    workspaces:[{id:"workspace",tabs: [makeTab("base", leaf("base-page", "bend://start"))]}],
+    selectedTab: "base",
     mru: ["base"],
-    favorites: ["https://example.test/home"],
+    favorites: [favoriteRecord("https://example.test/home")],
   };
+  // An existing desktop window can still go Back after migration and reload.
+  const {restoreWorkspace}=await server.ssrLoadModule('/src/bend/restoreWorkspace.ts');
+  const url='https://example.test/home', tree={id:'old-page',cursor:1,history:['bend://start',url],pinned:true,pinnedURL:url};
+  const migrated=restoreWorkspace(JSON.stringify({...initial(),navigation:undefined,workspaces:undefined,
+    tabs:[{id:'old',tree,focus:tree.id,chat:false,messages:[]}],active:'old',mru:['old'],favorites:[url],favoritePanes:{[url]:tree.id}}));
+  const restored=restoreWorkspace(JSON.stringify(migrated));
+  assert.equal(activeTab(restored).pages[0].favoriteID,url);
+  assert(tabPinned(activeTab(restored)));
+  assert.equal(activeTab(reducer(restored,{type:'back'})).pages[0].address,'bend://start');
+  assert.equal(activeTab(restored).pages[0].address,url);
   const ids = [];
   function key(id) {
     if (!ids.includes(id)) ids.push(id);
@@ -41,18 +51,18 @@ try {
   for (const { action: type, arg, ...expected } of steps) {
     const e =
       type === "child"
-        ? { type: "new", url: arg, originPageID: activeTab(s).focus, afterCurrent: true }
+        ? { type: "new", url: arg, originPageID: activeTab(s).focusedPane, afterCurrent: true }
         : { type, url: type === "split" ? "bend://start" : arg, id: ids[arg], axis: arg };
     if (type !== "initial") s = reducer(s, e);
-    const tabs = s.tabs.map((t) => ({
+    const tabs = s.workspaces[0].tabs.map((t) => ({
       id: key(t.id),
-      layout: shape(t.tree),
-      focus: key(t.focus),
-      urls: leaves(t.tree).map(urlOf),
+      layout: shape(t.layout),
+      focus: key(t.focusedPane),
+      urls: leaves(t.layout).map(({id})=>urlOf(t.pages.find(p=>p.id===id))),
       pinned: tabPinned(t),
     }));
     assert.deepEqual(
-      { tabs, active: key(s.active), reopen: !!s.closedItems?.length },
+      { tabs, active: key(s.selectedTab), reopen: !!s.closedItems?.length },
       expected,
       `${type} ${arg}`,
     );

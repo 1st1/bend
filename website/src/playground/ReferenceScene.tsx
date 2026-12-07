@@ -46,7 +46,7 @@ export function ReferenceScene() {
         <SplitTree
           tree={tree}
           resize={() => {}}
-          render={(p) => <div>{p.id}</div>}
+          render={(p) => <div>{p}</div>}
         />
       </div>
     </div>

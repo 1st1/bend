@@ -11,7 +11,7 @@ import native from "./generated/actions.json";
 // Dispatch is platform-specific. Titles, separators and item order come from Swift.
 export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action) => void) {
   const pane = focused(tab), url = urlOf(pane), pinned = tabPinned(tab);
-  const saved = s.favorites.find(u => s.favoritePanes[u] === pane.id);
+  const saved = s.favorites.find(f=>f.id===pane.favoriteID)?.id;
   const full = s.favorites.length >= native.favoriteLimit;
   const key = `${+pinned}${+!!saved}${+full}` as keyof typeof native.menus;
   const anchor = rows.indexOf(tab);
@@ -23,14 +23,14 @@ export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action
       ? () => send({type:"favorite",url:saved ?? url,pane:pane.id,add:!saved}) : undefined,
     pinTab: () => send({type:"pin",id:tab.id}),
     close: pinned ? undefined : () => send({type:"closeTab",id:tab.id}),
-    returnPinned: pane.pinnedURL && pane.pinnedURL !== url ? () => {
-      send({type:"select",id:tab.id}); send({type:"navigate",url:pane.pinnedURL!});
+    returnPinned: pane.pinnedAddress && pane.pinnedAddress !== url ? () => {
+      send({type:"select",id:tab.id}); send({type:"navigate",url:pane.pinnedAddress!});
     } : undefined,
   };
   for (const id of closeGroupIDs) {
     const targets = rows.filter((t,i) => closeMember(id,anchor,i,tabPinned(t)));
     if (targets.length) bindings[id] = () => {
-      if (targets.some(t=>t.id===s.active)) send({type:"select",id:tab.id});
+      if (targets.some(t=>t.id===s.selectedTab)) send({type:"select",id:tab.id});
       targets.reverse().forEach(t=>send({type:"closeTab",id:t.id}));
     };
   }

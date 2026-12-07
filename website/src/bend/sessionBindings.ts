@@ -1,27 +1,9 @@
 // Host ABI for the native store. All imports here are erased in the browser build.
-import type { Leaf, Tree, Tab, Axis } from "./workspace";
+import type { Leaf, Tree, Tab, Axis, Navigation } from "./workspace";
 import type { Edge, removing } from "./generated/pane-ops";
 
-export type PageHandle = {
-  favoriteID?: string | null;
-  originPageID?: string;
-  id: string;
-  isPinned: boolean;
-  leaf: Leaf;
-  address: string;
-  pinnedAddress: string | null;
-};
-
-export type NativeTab = {
-  originTabID?: string;
-  title: string;
-  web?: Tab;
-  id: string;
-  pages: PageHandle[];
-  layout: Tree;
-  focusedPane: string;
-  commandClickPaneID: string | null;
-};
+export type PageHandle = Leaf;
+export type NativeTab = Tab;
 export type NativeSession = { workspaces: { id: string; tabs: NativeTab[] }[]; selectedTab: string };
 export type Favorite = {
   googleAccountEmail?: null;
@@ -65,9 +47,10 @@ export type ClosedItem = {
   tabIndex: number;
   paneID: string | null;
   replacementID: string | null;
-  paneStates: [string, Leaf][];
+  paneStates: [string, Navigation][];
 };
 type NavController = {
+  title: string;
   address: string;
   backItemClosesPage: boolean;
   webView: { canGoBack: boolean; goBack: () => void };
@@ -94,10 +77,10 @@ export type LifecycleHost = Omit<StoreHost, "existingController"> &
     pendingAddressEntry: PendingEntry | null;
     zoomedPanes: Record<string, string | null>;
     zoomedPane: string | null;
-    sleepingPanes: Record<string, Leaf>;
+    sleepingPanes: Record<string, Navigation>;
     browsers: Record<string, { address: string }>;
     snapshot: (tab: NativeTab) => NativeTab;
-    closedPaneStates: (ids: string[]) => [string, Leaf][];
+    closedPaneStates: (ids: string[]) => [string, Navigation][];
     removeController: (id: string) => void;
     focus: (id: string) => void;
     select: (id: string) => void;
@@ -110,6 +93,7 @@ export type LifecycleHost = Omit<StoreHost, "existingController"> &
   };
 
 export type SessionHost = {
+  remapping: (layout: Tree, ids: Map<string, string>) => Tree | null;
   uuid: () => string;
   tab: (title?: string, pages?: PageHandle[]) => NativeTab;
   axis: (edge: Edge) => Axis;
