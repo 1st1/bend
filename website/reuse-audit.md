@@ -2,19 +2,11 @@
 
 This is an audit of **product decisions maintained in both Swift and TypeScript**, not a count of similar-looking lines. A generated file is one source of truth, not a second implementation. The findings below distinguish observed differences from candidates found by reading code.
 
-## Measured: history matching, upstream of the shared score
+## Measured: address ranking
 
-From `website/`, run `node scripts/check-address.mjs --audit`. It compiles the real BrowseCore oracle, checks the passing address fixtures, then prints both implementations’ rows for three diagnostic probes based on [HistoryTests.swift](../Tests/BrowseCoreTests/HistoryTests.swift). The diagnostic probes intentionally report differences rather than counting them as parity passes.
+`npm run policy:check` in `website/` compares history candidates, tiers, fuzzy and usage scores, ordered popup rows, completion and Enter with compiled BrowseCore. The competing `/jit` and `/jit-lat` fixture is required in both visit orders: an exact component beats a newer prefix. A seven-character commit prefix is excluded, and `10.23` only matches an IPv4 host.
 
-| Query and fixture | Native result | Playground result | Consequence |
-|---|---|---|---|
-| `github/jit`; older `/1st1/jit` and newer `/1st1/jit-lat` | `/jit` first | `/jit-lat` first | **Enter opens a different page.** |
-| `84a19ce`; Git commit URL containing the hash | Search action only | Also offers the commit URL | Partial identifiers create suggestion noise. |
-| `10.23`; router `10.23.4.1` and `example.com/10.23` | Offers only the router as a history hit | Also offers the unrelated path | Numeric input matches outside the hostname. |
-
-[History.swift](../Sources/BrowseCore/History.swift) prepares masked URL text, groups decoded path components, scores anchored paths and handles partial IP addresses. [address.ts](src/bend/address.ts) still assembles candidates, checks host labels and uses a simpler ordered-substring path test. Sharing the fuzzy alignment loop and the final usage comparator does not share the decisions **about which candidates enter the comparator, and at what tier**.
-
-**Recommendation:** tackle the `/jit` fixture first. Reflect path tier and component scoring together; extracting just the numeric tiers would preserve the wrong winner. Promote a diagnostic fixture to the required parity suite once both the candidate order and Enter agree.
+[The exporter](scripts/swift-history-match.mjs) lowers the ordered-component scoring loop and match tiers from `History.swift`, and the opaque-token predicate from `OpaqueURLText.swift`. Browser URL decomposition and Unicode folding remain adapters. Parity checks cover the listed fixtures, not every difference between Foundation and browser URL parsing.
 
 ## Source audit: other rules still maintained twice
 

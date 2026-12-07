@@ -819,6 +819,21 @@ test("repeated visits rank a host first until a history choice promotes its comp
   await expect(page.getByRole("option",{selected:true})).toContainText("rank-a.example");
 });
 
+test("Enter opens the exact path component ahead of a more recent prefix", async ({page}) => {
+  const exact="https://github.com/1st1/jit", newer=exact+"-lat";
+  await page.route("https://github.com/**",route=>route.fulfill({contentType:"text/html",body:"Path ranking fixture"}));
+  await page.goto("/");
+  const address=page.getByRole("button",{name:"Address",exact:true}), input=page.getByLabel("Address or search");
+  for(const url of [exact,newer]){
+    await address.click(); await input.fill(url); await input.press("Enter");
+    await expect(page.locator(`iframe[src="${url}"]`)).toBeVisible();
+  }
+  await address.click(); await input.fill("github/jit");
+  await expect(input).toHaveValue("github/jit");
+  await input.press("Enter");
+  await expect(page.locator(`iframe[src="${exact}"]`)).toBeVisible();
+});
+
 test("address Enter follows native selection and respects deletion of an inline completion", async ({page}) => {
   await page.goto("/");
   await page.getByRole("button",{name:"Address",exact:true}).click();

@@ -34,6 +34,22 @@ try {
   for(let n=1;n<=sequence.length;n++) for(const age of [0,30,1000]) for(const query of ['','al','alp','alpha']) {
     cases.push({query,visits:[],autofill:true,events:sequence.slice(0,n),now:start+110+age*86400});
   }
+  // Regressions from native HistoryTests. Reverse visit order independently of
+  // match quality; the full list, scores and the actual Enter target must agree.
+  const hash='84a19ce4e02faa73bc649f38ad758f2d06408b61';
+  const suites=[
+    [['github/jit','gh/jit','gh/jit-l','GITHUB/JIT','https://github/jit','gh/jit compiler','github/zzzz','tij/buhtig'],
+     ['https://github.com/1st1/jit','https://github.com/1st1/jit-lat','https://github.com/another/project/just-in-time']],
+    [['news.y/p','news.y/post','http://news.y/post','https://news.y/post','news.y','news.ycombinator.com'],
+     ['https://news.ycombinator.com/','https://news.ycombinator.com/post','https://news.ycombinator.com/p/other','http://news.ycombinator.com/post']],
+    [['site/café','site/a/b','site/other','site/a%2Fb'],['https://www.site.com/caf%C3%A9','https://site.com/a%2Fb','https://site.com/a/b?other']],
+    [['84a19ce','commit/84a1','8acf73bc','commit 84a19ce','84a19ce4','CE4E02FA','repo/commit/84a19ce4','repo ce4e02fa'],['https://git.example/repo/commit/'+hash]],
+    [['jit','JITkhOd','jitkhodv','motherboard jitkhodv','motherboard qlbi'],['https://www.google.com/search?q=best+motherboard#eVpDQlBibVVhQTAzFia1JITkhOdV']],
+    [['10.23','10.23.','10.23/foo','https://10.23','10.256','10.23 notes'],['https://example.com/10.23','https://10.23.4.1/','https://10.23.4.1/foo']],
+  ];
+  for(const [queries,urls] of suites)for(const order of [urls,[...urls].reverse()])for(const query of queries)for(const autofill of [true,false]){
+    cases.push({query,autofill,visits:order.map(url=>({url,title:url.includes('github')?'Compiler':url})),now:start});
+  }
   const expected=JSON.parse(execFileSync(exe,{input:JSON.stringify(cases),maxBuffer:8*1024*1024}));
   const errors=[];
   cases.forEach(({query,visits,autofill,now=start,events},i)=>{
@@ -44,8 +60,9 @@ try {
     const row=m.rows[m.selected];
     const actual={intent:intent?(intent.visit?'visit':intent.direct?'direct-search':'search'):null,directURL:intent?.url??null,
       destination:row?.url??intent?.url??null,completion:m.completion,selected:m.selected,rows:m.rows.map(r=>[r.title,r.detail,r.url]),visitCount:state.visits.length};
-    if(events) for(const hit of rankedHits(state,query,now)) {
-      const native=expected[i].usage[hit.url];
+    for(const hit of rankedHits(state,query,now)) {
+      const {usage:native,tier,fuzzy}=expected[i].scores[hit.url];
+      assert.deepEqual([hit.tier,hit.fuzzy],[tier,fuzzy],`${query}: ${hit.url}`);
       assert(Math.abs(hit.usage-native)<=Math.max(1e-20,Math.abs(native)*1e-12),`usage ${hit.url}: ${hit.usage} != ${native}`);
     }
     for(const [k,v] of Object.entries(actual)) if(JSON.stringify(v)!==JSON.stringify(expected[i][k]??null))
@@ -53,18 +70,4 @@ try {
   });
   assert.equal(errors.length,0,JSON.stringify(errors.slice(0,18),null,2));
   console.log(`${cases.length} address cases matched compiled BrowseCore: intent, ordered rows, completion, selection and Enter destination.`);
-  if(process.argv.includes('--audit')) {
-    // Diagnostic probes drawn from HistoryTests, not part of the passing parity count.
-    const probes = [
-      ['github/jit',['https://github.com/1st1/jit-lat','https://github.com/1st1/jit']],
-      ['84a19ce',['https://git.example/repo/commit/84a19ce4e02faa73bc649f38ad758f2d06408b61']],
-      ['10.23',['https://example.com/10.23','https://10.23.4.1/']],
-    ].map(([query,urls])=>({query,visits:urls.map(url=>({url,title:url})),autofill:true,now:start}));
-    const native=JSON.parse(execFileSync(exe,{input:JSON.stringify(probes)}));
-    for(const [i,p] of probes.entries()) {
-      const h=[...p.visits].reverse().reduce((state,v,j)=>recordVisit(state,v.url,v.title,start-p.visits.length+j),emptyHistory());
-      const model=addressModel(p.query,h,true,start);
-      console.log(JSON.stringify({query:p.query,swift:native[i].rows.map(r=>r[2]),web:model.rows.map(r=>r.url)}));
-    }
-  }
 } finally {await server.close();fs.rmSync(tmp,{recursive:true,force:true});}

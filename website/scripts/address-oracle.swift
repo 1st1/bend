@@ -12,7 +12,7 @@ import Foundation
         let intent, directURL, destination, completion: String?
         let selected: Int
         let rows: [[String?]]
-        let usage: [String:Double]?
+        let scores: [String:HistoryMatchScore]
         let visitCount: Int
     }
     static func main() throws {
@@ -48,9 +48,9 @@ import Foundation
                           destination:AddressResolver.resolve(selected)?.absoluteString, completion:model.completion,
                           selected:model.selected,rows:model.rows.map {
                               [$0.title, $0.detail, AddressResolver.resolve($0.address)?.absoluteString]
-                          }, usage:c.events.map { _ in Dictionary(uniqueKeysWithValues:
-                            fixed.rankedSuggestions(for:c.query,now:Date(timeIntervalSince1970:now)).map { ($0.suggestion.url,$0.score.usage) })
-                          },visitCount:fixed.visits.count)
+                          }, scores:Dictionary(uniqueKeysWithValues:
+                            fixed.rankedSuggestions(for:c.query,now:Date(timeIntervalSince1970:now)).map { ($0.suggestion.url,$0.score) }),
+                          visitCount:fixed.visits.count)
         }
         FileHandle.standardOutput.write(try JSONEncoder().encode(results))
     }

@@ -1,3 +1,4 @@
+import {historyMatch} from './swift-history-match.mjs';
 // Export only the decisions the static playground can execute. Platform parsing,
 // event delivery, and history storage remain adapters; swiftc is not needed to serve the site.
 import assert from 'node:assert/strict';
@@ -180,3 +181,5 @@ export const linkOptions={afterCurrent:${take(linkTab,/afterCurrent: (true|false
 export const linkTabBack=${take(store,/session.closeLinkTabOnBack \?\? (true|false)/)},linkPaneBack=${take(store,/session.closeLinkPaneOnBack \?\? (true|false)/)};
 export const originSchemes=${take(src('Browse/FaviconLoader'),/static func sameOrigin[\s\S]*?(\[[^\]]+\]).contains\(scheme\)/)};
 `);
+
+output('history-match',historyMatch(history,src('BrowseCore/OpaqueURLText'),take,expression));

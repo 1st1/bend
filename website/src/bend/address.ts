@@ -1,6 +1,7 @@
+import {historyMatcher} from "./generated/history-match";
 import * as policy from "./generated/address-policy";
 import native from "./generated/actions.json";
-import { addressScore, foldText } from "./searchMatch";
+import { foldText } from "./searchMatch";
 import { historyRecords, type History } from "./history";
 import { adaptiveScores, compareRank, usageScore } from "./generated/history-policy";
 
@@ -55,38 +56,13 @@ export function classify(query:string): Intent|null {
 }
 
 export function rankedHits(history:History,query:string,now:number,seeds:AddressRecord[]=[]) {
-  const key=foldText(query).trim(), words=key.split(/\s+/u).filter(Boolean);
-  const records=historyRecords(history,seeds), boosts=adaptiveScores(history.choices,key,now);
-  const hostQuery=display(key), prefixes=hostQuery.split('.');
-  const domain=prefixes.length>=2 && /^\p{L}/u.test(prefixes.at(-1)!) &&
-    prefixes.every(l=>/^[\p{L}\p{N}-]+$/u.test(l) && !l.startsWith('-') && !l.endsWith('-'));
-  return records.flatMap(item=>{
-    if(!/^https?:\/\//i.test(item.url)) return [];
-    const detail=display(item.url), address=detail.toLowerCase(), alias=address.replace(/^www\./,''), full=item.url.toLowerCase();
-    let domainFuzzy=false;
-    if(domain) {
-      const host=new URL(item.url).host.toLowerCase(), labels=host.split('.');
-      if (key.includes('://') && !full.startsWith(key.split(':')[0]+':')) return [];
-      if (!(key.includes('://') ? full.startsWith(key) : host.startsWith(key))) {
-        if (!labels.some((_,i)=>prefixes.every((p,j)=>labels[i+j]?.startsWith(p)))) return [];
-        domainFuzzy=true;
-      }
-    }
-    const haystack=foldText(item.title+' '+full);
-    const literal=words.every(w=>haystack.includes(w));
-    const path=key.replace(/^https?:\/\//,'').split('/').filter(Boolean);
-    const groups=address.split('/');
-    // Path abbreviations are ordered: "github/jit" can match github.com/.../jit.
-    let at=0;
-    const isPathMatch=path.length>=2 && !/[\s?#]/.test(key) && path.every(p=>{
-      while(at<groups.length) if(groups[at++].includes(p)) return true;
-      return false;
-    });
-    const fuzzy=key && !literal && !isPathMatch ? addressScore(key,item.title,detail) : 0;
-    if(fuzzy===null) return [];
-    const prefix=[address,alias,full].some(s=>s.startsWith(key));
-    const tier=!key?0:isPathMatch?5:prefix?2:literal?1:0;
-    return [{...item,detail,kind:'history' as const,isFuzzyMatch:domainFuzzy || !literal,isPathMatch,tier,fuzzy,
+  const key=foldText(query).trim(), match=historyMatcher(key), boosts=adaptiveScores(history.choices,key,now);
+  return historyRecords(history,seeds).flatMap(item=>{
+    if(!/^https?:\/\//i.test(item.url))return [];
+    const best=match(item.url,item.title,item.url), alias=item.url.replace(/^(https?:\/\/)www\./i,'$1');
+    const alt=alias!==item.url && key && !key.includes('://')?match(alias,item.title,item.url):null;
+    const hit=alt && (!best || alt.tier>best.tier || alt.tier===best.tier&&alt.fuzzy>best.fuzzy)?alt:best;
+    return !hit?[]:[{...item,...hit,detail:display(item.url),kind:'history' as const,
       usage:usageScore(item.dates,boosts.get(item.url) ?? 0,now),lastVisited:item.dates[0] ?? -Infinity}];
   }).sort(compareRank).slice(0,policy.historyLimit);
 }

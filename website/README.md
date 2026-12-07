@@ -56,7 +56,7 @@ The draggable title, permission control, favicon drawing, responsive layout, gla
 
 After changing `FuzzyMatch.swift`, run `npm run search:generate` and `npm run search:check`. The address bar uses the generated subsequence scoring and alignment loop. JS handles text segmentation, demo history, and DOM highlights. Native history persistence, visit-frequency ranking and autofill are separate from this matcher.
 
-`npm run policy:generate` reflects address, history-ranking and sidebar rules from Swift. The playground keeps timestamped visits and learned query choices in memory. Demo documents are searchable seeds with no artificial visit weight. `npm run policy:check` compares rows, usage scores, inline completion, selection and Enter against compiled BrowseCore, including repeated visits and choices at a fixed clock. Type `https://` for a direct visit to a reserved demo domain. See the [duplication audit](reuse-audit.md) for reproduced gaps and the next reuse targets.
+`npm run policy:generate` reflects address, history-ranking and sidebar rules from Swift. The playground keeps timestamped visits and learned query choices in memory. Demo documents are searchable seeds with no artificial visit weight. `npm run policy:check` compares rows, match tiers, component and usage scores, inline completion, selection and Enter against compiled BrowseCore, including repeated visits and choices at a fixed clock. Type `https://` for a direct visit to a reserved demo domain. See the [duplication audit](reuse-audit.md) for reproduced gaps and the next reuse targets.
 
 | Location | Owns | Example |
 |---|---|---|
