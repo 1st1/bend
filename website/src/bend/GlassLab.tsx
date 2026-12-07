@@ -5,7 +5,8 @@ import './glass-lab.css';
 
 // The keys are also the CSS variable suffixes and the portable recipe format.
 const knobs = [
-  ['strongBlur','Strong blur','px',0,60,24], ['lightBlur','Light blur','px',0,20,3],
+  ['strongBlur','Strong blur','px',0,60,24], ['strongOpacity','Strong blur opacity','%',0,100,100],
+  ['lightBlur','Light blur','px',0,20,3], ['lightOpacity','Light blur opacity','%',0,100,100],
   ['strongCoverage','Strong blur area','%',0,100,68],
   ['saturation','Backdrop saturation','%',0,250,100], ['brightness','Backdrop brightness','%',0,200,100],
   ['tint','Dark tint','%',0,90,38],

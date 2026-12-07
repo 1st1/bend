@@ -13,12 +13,12 @@
     .browser[data-glass-lab]:not(.opaque) .pane .pane-head::after {
       content:'';position:absolute;inset:0 0 -6px;z-index:-3;pointer-events:none;background:none;
       backdrop-filter:blur(var(--glass-strongBlur)) var(--glass-color);-webkit-backdrop-filter:blur(var(--glass-strongBlur)) var(--glass-color);
-      mask-image:linear-gradient(to bottom,#000 var(--glass-start),transparent var(--glass-end));
+      mask-image:linear-gradient(to bottom,rgb(0 0 0 / var(--glass-strongOpacity)) var(--glass-start),transparent var(--glass-end));
       mask-size:100% calc(100% - 6px);mask-repeat:no-repeat;
     }
     .browser[data-glass-lab]:not(.opaque) .pane .pane-head::after {
       z-index:-2;backdrop-filter:blur(var(--glass-lightBlur)) var(--glass-color);-webkit-backdrop-filter:blur(var(--glass-lightBlur)) var(--glass-color);
-      mask-image:linear-gradient(to bottom,transparent var(--glass-start),#000 var(--glass-end));
+      mask-image:linear-gradient(to bottom,transparent var(--glass-start),rgb(0 0 0 / var(--glass-lightOpacity)) var(--glass-end));
     }
     .browser[data-glass-lab]:not(.opaque) .glass-ridge {position:absolute;inset:0;z-index:-1;pointer-events:none;
       background:linear-gradient(to bottom,rgb(255 255 255 / var(--glass-highlight)),transparent var(--glass-ridgeWidth)),

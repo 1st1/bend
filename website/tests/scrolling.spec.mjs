@@ -121,6 +121,12 @@ test('titlebar glass draft tunes two distinct blur bands and exports the visible
   if(browserName==='chromium'){expect(await contrast(9)).toBeLessThan(clear-30);expect(await contrast(36)).toBeGreaterThan(30)}
   const filters=()=>header.evaluate(el=>['::before','::after'].map(k=>getComputedStyle(el,k).backdropFilter));
   expect(await filters()).toEqual([expect.stringContaining('blur(60px)'),expect.stringContaining('blur(0px)')]);
+  const topOpacity=page.getByRole('slider',{name:'Strong blur opacity'}),bottomOpacity=page.getByRole('slider',{name:'Light blur opacity'});
+  await light.press('End');await topOpacity.press('Home');
+  if(browserName==='chromium'){expect(await contrast(9)).toBeGreaterThan(clear-10);expect(await contrast(36)).toBeLessThan(30)}
+  await bottomOpacity.press('Home');await topOpacity.press('End');
+  if(browserName==='chromium'){expect(await contrast(9)).toBeLessThan(clear-30);expect(await contrast(36)).toBeGreaterThan(30)}
+  await bottomOpacity.press('End');await light.press('Home');
   await page.addStyleTag({content:'.web-pane .page-body::before{background:#eb4136}'});
   async function pixel(){const im=PNG.sync.read(await header.screenshot({scale:'css'}));const i=4*(36*im.width+175);return [...im.data.slice(i,i+3)]}
   const tinted=await pixel();expect(tinted[0]-tinted[2]).toBeGreaterThan(30);
@@ -129,8 +135,9 @@ test('titlebar glass draft tunes two distinct blur bands and exports the visible
   await page.getByRole('slider',{name:'Backdrop brightness'}).press('Home');
   if(browserName==='chromium')expect((await pixel())[0]).toBeLessThan(gray[0]-15);
   for(const filter of await filters())expect(filter).toMatch(/saturate\(0%?\) brightness\(0%?\)/);
+  await topOpacity.press('Home');await bottomOpacity.press('ArrowLeft');
   await page.getByRole('button',{name:'Copy settings'}).click();const recipe=await page.evaluate(()=>JSON.parse(window.copiedGlass));
-  expect(recipe).toMatchObject({material:'bend-pane-titlebar',version:1,strongBlur:60,lightBlur:0,saturation:0,brightness:0,ridgeWidth:5});
+  expect(recipe).toMatchObject({material:'bend-pane-titlebar',version:1,strongBlur:60,strongOpacity:0,lightBlur:0,lightOpacity:99,saturation:0,brightness:0,ridgeWidth:5});
   await page.getByRole('button',{name:'Show original'}).click();await expect(page.locator('.browser')).not.toHaveAttribute('data-glass-lab','');
   await page.reload();await toggle.click();await expect(strong).toHaveValue('60');await expect(light).toHaveValue('0');
   await page.getByRole('button',{name:'Reset',exact:true}).click();await expect(strong).toHaveValue('24');
