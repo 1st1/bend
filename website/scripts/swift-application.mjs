@@ -12,15 +12,15 @@ const only=a=>{assert.equal(a.length,1);return a[0]};
 const onlyIfFlag=(n,key)=>!n.else_stmt && n.conditions.length===1 && n.conditions[0].name===key;
 const indent=s=>s.split('\n').map(x=>'  '+x).join('\n');
 const args=n=>(n.args?.args??[]).map(a=>a.expr);
-const bindings={Favorites:['favorites','session','selectedTab','preferencesStore','isPrivate'],BrowserSession:['workspaces','selectedTab'],BrowserTab:['layout','pages','focusedPane','commandClickPaneID'],BrowserWindows:['windows','lastActive'],BrowserWindowSession:['store'],AppDelegate:['store','browserWindows','browserWindowsReady'],BrowserStore:['sidebarTabs','isPrivate','recentTabs','session','selectedTab','pendingAddressEntry','zoomedPanes','closedItems','sleepingPanes','browsers','zoomedPane','linkOpeners','closeLinkTabOnBack','closeLinkPaneOnBack']};
+const bindings={Favorites:['favorites','session','selectedTab','preferencesStore','isPrivate'],BrowserSession:['workspaces','selectedTab'],BrowserTab:['layout','pages','focusedPane','commandClickPaneID'],BrowserWindows:['windows','lastActive'],BrowserWindowSession:['store'],AppDelegate:['store','browserWindows','browserWindowsReady'],BrowserStore:['paneMoveRevision','sidebarTabs','isPrivate','recentTabs','session','selectedTab','pendingAddressEntry','zoomedPanes','closedItems','sleepingPanes','browsers','zoomedPane','linkOpeners','closeLinkTabOnBack','closeLinkPaneOnBack']};
 export const entries={Favorites:{sidebarTabs:'NativeTab[]',sidebarFavorite:'Favorite | null',favoritePage:'PageHandle | null',favorite:'Favorite | null',canFavorite:'boolean',addFavorite:'string|null',removeFavorite:'void',favoriteTarget:'FavoriteTarget | null',associateFavorite:'void',openFavorite:'void',moveFavorite:'boolean',openLocation:'boolean'},BrowseApp:{main:'void'},BrowserSession:{transferPane:'boolean',detachPane:'string | null',joinTabs:'boolean',removeTransferredPane:'void'},BrowserStore:{isPanePinned:'boolean',setPanePinned:'void',setTabPinned:'void',toggleTabPinned:'void'},BrowserTab:{hasValidLayout:'boolean',isPinned:'boolean',split:'void',closePane:'void',removePaneForTransfer:'void'},BrowserWindows:{newWindow:'WindowContext',active:'WindowContext | undefined'},BrowserWindowSession:{windowShouldClose:'boolean'},AppDelegate:Object.fromEntries(['newWindow','newTab','openLocation','splitRight','splitBelow','closeTab','zoomPane'].map(key=>[key,'void']))};
 const nav={linkPaneToCloseOnBack:'PageHandle | null',linkTabToCloseOnBack:'NativeTab | null',canCloseOnBack:'boolean',canGoBack:'boolean',goBack:'void',closeOnBack:'void'};
-const lifecycle={...nav,closeTargets:'string[]',closeTabs:'void',showChangelog:'void',showHistory:'void',showChatHistory:'void',showPageOrNewTab:'void',recentTabOrder:'string[]',pinnedReturnAddress:'string | null',returnToPinnedURL:'void',openPane:'void',duplicateTab:'void',focus:'void',toggleZoom:'void',split:'void',finishInitialAddressEntry:'void',cancelInitialAddressEntry:'boolean',newTab:'void',closeTab:'void',closePage:'void',rememberClosed:'void',reopenClosed:'void',reorderTab:'boolean'};
+const lifecycle={...nav,movePane:'boolean',movePaneToTab:'boolean',detachPane:'boolean',separatePanes:'void',refreshTransferredTitles:'void',closeTargets:'string[]',closeTabs:'void',showChangelog:'void',showHistory:'void',showChatHistory:'void',showPageOrNewTab:'void',recentTabOrder:'string[]',pinnedReturnAddress:'string | null',returnToPinnedURL:'void',openPane:'void',duplicateTab:'void',focus:'void',toggleZoom:'void',split:'void',finishInitialAddressEntry:'void',cancelInitialAddressEntry:'boolean',newTab:'void',closeTab:'void',closePage:'void',rememberClosed:'void',reopenClosed:'void',reorderTab:'boolean'};
 Object.assign(entries.BrowserStore,lifecycle);
 entries.AppDelegate.restoreBrowserWindows='void';
-const types={group:'keyof typeof closeGroups',fromMainFrame:'boolean',tab:'NativeTab',item:'ClosedItem',workspace:'string | null',inBackground:'boolean',afterCurrent:'boolean',closeIfDownload:'false',pinned:'boolean',axis:'Axis',show:'boolean',sender:'unknown',edge:'Edge',after:'boolean',anchor:'string | null',target:'string'};
-export function compileApplication(file=source, appSource=root+'Sources/Browse/BrowseApp.swift', targets=entries){
- const modules={Favorites:root+'Sources/Browse/BrowserFavorites.swift',BrowserSession:file,BrowserTab:file,BrowserStore:root+'Sources/Browse/BrowserStore.swift',BrowserWindows:root+'Sources/Browse/BrowserWindows.swift',BrowserWindowSession:root+'Sources/Browse/BrowserWindows.swift',AppDelegate:appSource,BrowseApp:appSource};
+const types={ids:'string[]',next:'NativeSession',group:'keyof typeof closeGroups',fromMainFrame:'boolean',tab:'NativeTab',item:'ClosedItem',workspace:'string | null',inBackground:'boolean',afterCurrent:'boolean',closeIfDownload:'false',pinned:'boolean',axis:'Axis',show:'boolean',sender:'unknown',edge:'Edge',after:'boolean',anchor:'string | null',target:'string'};
+export function compileApplication(file=source, appSource=root+'Sources/Browse/BrowseApp.swift', targets=entries, storeSource=root+'Sources/Browse/BrowserStore.swift'){
+ const modules={Favorites:root+'Sources/Browse/BrowserFavorites.swift',BrowserSession:file,BrowserTab:file,BrowserStore:storeSource,BrowserWindows:root+'Sources/Browse/BrowserWindows.swift',BrowserWindowSession:root+'Sources/Browse/BrowserWindows.swift',AppDelegate:appSource,BrowseApp:appSource};
  const parsed=new Map();
  function membersOf(type){const f=modules[type];if(!parsed.has(f))parsed.set(f,JSON.parse(execFileSync('swiftc',['-frontend','-dump-parse','-dump-ast-format','json',f],{maxBuffer:32<<20})));return only(parsed.get(f).items.filter(n=>type==='Favorites'?n._kind==='extension_decl':name(n)===type)).members;}
  const output=['// Generated from unchanged native application, session and favorite declarations. Run npm run application:generate.',
@@ -36,6 +36,7 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
   const lookup=k=>{assert(/^[\w$]+$/.test(k),`Unknown identifier ${k}`);return !locals.has(k)&&(bindings[type]??[]).includes(k)?'self.'+k:aliases.get(k)??k};
   function expr(n){
    switch(n._kind){
+    case 'inout_expr':return expr(n.sub_expr);
     case 'emitted':return n.value;
     case 'string_literal_expr':return JSON.stringify(n.value);
     case 'nil_literal_expr':return 'null';
@@ -59,7 +60,7 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
       if(n.elements[i+1]?._kind==='nil_literal_expr' && (x.name==='=='||x.name==='!='))return x.name;
       if(x._kind==='assign_expr')return '=';
       if(x._kind==='ternary_expr')return `? ${expr(x.then_expr)} :`;
-      return ({'==':'===','!=':'!==','>':'>','+':'+','-':'-','<':'<','-=':'-=','||':'||','&&':'&&','??':'??'})[x.name]??expr(x);
+      return ({'==':'===','!=':'!==','>':'>','+':'+','-':'-','<':'<','+=':'+=','-=':'-=','||':'||','&&':'&&','??':'??'})[x.name]??expr(x);
     }).join(' ');
     case 'subscript_expr':return `${expr(n.base)}[${expr(only(args(n)))}]`;
     case 'unresolved_dot_expr':{
@@ -67,7 +68,7 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
       if(type==='BrowserStore' && n.field==='isPinned' && ['tab','replacement'].includes(n.base.name))return `isPinned(${expr(n.base)})`;
       if(type==='BrowseApp' && n.base.name==='NSApplication' && n.field==='shared')return 'self.application';
       if(n.base._kind==='bind_optional_expr')return `${expr(n.base.sub_expr)}?.${n.field}`;
-      const v=expr(n.base);if(type==='Favorites'&&v==='SidebarFavorite'&&n.field==='limit')return 'self.limit';if(type==='Favorites'&&n.field==='absoluteString')return v+'.href';if(n.base.name==='self' && n.field==='zoomedPane')return 'self.zoomedPane';if(n.field==='indices')return `${v}.keys()`;if(n.field==='uuidString')return v;if(n.field==='last')return v+'.at(-1)';if(n.field==='count'&&method==='hasValidLayout'&&v==='pageIDs')return `${v}.size`;if(n.field==='count')return v+'.length';if(n.field==='isEmpty')return `(${v}.length === 0)`;
+      const v=expr(n.base);if(type==='Favorites'&&v==='SidebarFavorite'&&n.field==='limit')return 'self.limit';if(type==='Favorites'&&n.field==='absoluteString')return v+'.href';if(n.base.name==='self' && n.field==='zoomedPane')return 'self.zoomedPane';if(n.field==='first')return `${v}[0]`;if(n.field==='indices')return `${v}.keys()`;if(n.field==='uuidString')return v;if(n.field==='last')return v+'.at(-1)';if(n.field==='count'&&method==='hasValidLayout'&&v==='pageIDs')return `${v}.size`;if(n.field==='count')return v+'.length';if(n.field==='isEmpty')return `(${v}.length === 0)`;
       if(n.field==='hasValidLayout')return `hasValidLayout(self.host, ${v})`;
       if(n.field==='paneIDs')return `h.paneIDs(${v})`;
       if(n.field==='axis'||n.field==='isBefore')return `h.${n.field}(${v})`;
@@ -96,6 +97,8 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
         if(k==='navigate'||k==='saveSoon')return `${v}.${k}(${a.join(', ')})`;
       }
       if(type==='BrowserStore' && Object.hasOwn(lifecycle,method)){
+        if(f.base?.name==='next' && ['detachPane','transferPane'].includes(k))return `${k}(self.host, ${v}, ${a.join(', ')})`;
+        if(k==='moving')return `self.host.moving(${v}, ${a.join(', ')})`;
         if(k==='reversed')return `${v}.slice().reverse()`;
         if(k==='contains' && args(n)[0]._kind!=='closure_expr')return `${v}.includes(${only(a)})`;
         if(k==='filter')return `${v}.filter(${only(a)})`;
@@ -188,8 +191,8 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
      const id=name(p.pattern.sub_pattern??p.pattern);assert(id);
      const init=p.original_init && expr(p.original_init), target=locals.has(id)?id+'$local':id;locals.add(id);aliases.set(id,target);
      const mutable=!nodes.find(x=>x._kind==='var_decl'&&name(x)===id)?.let;
-     const copied=mutable && (id==='ordered'||id==='tabs')?`${init}.slice()`:init;
-     return init?`${mutable?'let':'const'} ${target} = ${copied};`:`let ${id}: ${type==='Favorites'?'Favorite':'Tree'};`;
+     const copied=mutable && init==='self.session'?'self.copySession()':mutable && (id==='ordered'||id==='tabs')?`${init}.slice()`:init;
+     return init?`${mutable?'let':'const'} ${target} = ${copied};`:`let ${id}: ${id==='firstDestination'?'string | null = null':type==='Favorites'?'Favorite':'Tree'};`;
    });
    if(n._kind==='guard_stmt'||n._kind==='if_stmt'){
      const guard=n._kind==='guard_stmt',out=[],tests=[];
@@ -213,7 +216,7 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
   const host={Favorites:['favoriteTarget','sidebarTabs','sidebarFavorite','favoritePage','favorite','canFavorite'].includes(method)?'self: FavoriteRead':'self: FavoriteHost',BrowseApp:'self: LaunchHost',BrowserSession:'h: SessionHost, self: NativeSession',BrowserTab:method==='isPinned'?'self: Pick<NativeTab,"pages">':'h: SessionHost, self: NativeTab',BrowserStore:method==='closeTargets'?'self: Pick<LifecycleHost,"sidebarTabs">':method==='recentTabOrder'?'self: Pick<StoreHost,"session"|"existingController"> & {recentTabs:string[]}':method==='pinnedReturnAddress'?'self: Pick<StoreHost,"session"|"existingController">':Object.hasOwn(nav,method)&&!['goBack','closeOnBack'].includes(method)?'self: NavigationRead':Object.hasOwn(lifecycle,method)?'self: LifecycleHost':'self: StoreHost',BrowserWindows:'self: DesktopHost',BrowserWindowSession:'self: {store:{session:{workspaces:{tabs:{isPinned:boolean}[]}[]}}}',AppDelegate:method==='restoreBrowserWindows'?'self: RestoreTarget':'self: MenuTarget'}[type];
   const stmts=fn.body?.elements??only(fn.accessors).body.elements;
   const code=method==='favoritePage'?`return ${expr(only(stmts))} ?? null;`:block(stmts),implicit=['active','windowShouldClose','isPanePinned','isPinned','canCloseOnBack','sidebarTabs'].includes(method);
-  output.push('',`export function ${type==='BrowserStore'&&method==='split'?'storeSplit':type==='AppDelegate' && method!=='restoreBrowserWindows'?'menu_'+method:type==='Favorites'&&method==='favorite'?'favoriteForTab':method}(${[host,...sig].join(', ')}): ${result} {\n${indent((implicit?'return ':'')+code)}\n}`);
+  output.push('',`export function ${type==='BrowserStore'&&method==='detachPane'?'storeDetachPane':type==='BrowserStore'&&method==='split'?'storeSplit':type==='AppDelegate' && method!=='restoreBrowserWindows'?'menu_'+method:type==='Favorites'&&method==='favorite'?'favoriteForTab':method}(${[host,...sig].join(', ')}): ${result} {\n${indent((implicit?'return ':'')+code)}\n}`);
 
  }
  return output.join('\n')+'\n';

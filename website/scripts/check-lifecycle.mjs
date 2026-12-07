@@ -50,6 +50,10 @@ try {
   const steps = JSON.parse(fs.readFileSync(trace));
   for (const { action: type, arg, ...expected } of steps) {
     const e =
+      type === "detachAt" ? {type:'detach',id:ids[arg[0]],anchor:ids[arg[1]],after:false} :
+      type === "movePaneToTab" ? {type,from:ids[arg[0]],tab:ids[arg[1]]} :
+      type === "movePane" ? {type,from:ids[arg[0]],to:ids[arg[1]],edge:'top'} :
+      type === "separate" ? {type,ids:arg.map(i=>ids[i])} :
       type === "closeGroup" ? {type,anchor:ids[arg[0]],group:arg[1]} : type === "child"
         ? { type: "new", url: arg, originPageID: activeTab(s).focusedPane, afterCurrent: true }
         : { type, url: type === "split" ? "bend://start" : arg, id: ids[arg], axis: arg };
@@ -59,7 +63,7 @@ try {
       layout: shape(t.layout),
       focus: key(t.focusedPane),
       urls: leaves(t.layout).map(({id})=>urlOf(t.pages.find(p=>p.id===id))),
-      pinned: tabPinned(t),
+      pinned: tabPinned(t),zoom:s.zooms?.[t.id]?key(s.zooms[t.id]):-1,
     }));
     assert.deepEqual(
       { tabs, active: key(s.selectedTab), reopen: !!s.closedItems?.length, recent:recent(s).map(t=>key(t.id)) },

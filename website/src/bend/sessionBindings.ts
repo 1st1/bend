@@ -72,6 +72,8 @@ export type LifecycleHost = Omit<StoreHost, "existingController"> &
   NavigationRead & {
     readonly sidebarTabs:NativeTab[];
     isPrivate:boolean;
+    copySession:()=>NativeSession;
+    paneMoveRevision:number;
     host: SessionHost;
     closedItems: ClosedItem[];
     session: NativeSession;
@@ -81,7 +83,7 @@ export type LifecycleHost = Omit<StoreHost, "existingController"> &
     zoomedPanes: Record<string, string | null>;
     zoomedPane: string | null;
     sleepingPanes: Record<string, Navigation>;
-    browsers: Record<string, { address: string }>;
+    browsers: Record<string, { address: string; title:string }>;
     snapshot: (tab: NativeTab) => NativeTab;
     closedPaneStates: (ids: string[]) => [string, Navigation][];
     removeController: (id: string) => void;
@@ -105,6 +107,7 @@ export type SessionHost = {
   inserting: (layout: Tree, source: string | Tree, target: string, edge: Edge) => Tree | null;
   restoring: (tree: Tree, id: string, previous: Tree) => Tree | null;
   removing: typeof removing;
+  moving:(layout:Tree,source:string,target:string,edge:Edge)=>Tree|null;
   page: (address: string) => PageHandle;
   splitting: (layout: Tree, target: string, pageID: string, axis: Axis) => Tree;
 };

@@ -1,4 +1,4 @@
-import { current, isDraft, produce } from "immer";
+import { createDraft,finishDraft,current, isDraft, produce } from "immer";
 import { aliases } from "./generated/address-policy";
 import { linkTabBack, linkPaneBack, originSchemes } from "./generated/navigation-policy";
 import { recentRow,favoriteSchemes } from "./generated/sidebar-policy";
@@ -7,7 +7,7 @@ import * as native from "./generated/application";
 import {
   axis,
   isBefore,
-  inserting,
+  inserting,insertingID,moving,
   removing,
   restoring,
   splitting,
@@ -29,7 +29,7 @@ import {
   type Tree,
   type Workspace,
 } from "./workspace";
-import type { SessionHost, LifecycleHost, FavoriteHost } from "./sessionBindings";
+import type { NativeSession,SessionHost, LifecycleHost, FavoriteHost } from "./sessionBindings";
 
 function favoriteRead(s: Workspace) {
   return {
@@ -110,6 +110,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
       uuid: () => id("split"),
       axis,
       isBefore,
+      moving:(tree,source,target,edge)=>moving(tree,source,target,edge,host.uuid()),
       removing,
       paneIDs: (t) => leaves(t).map((p) => p.id),
       page: (address) => leaf(id("p"), address),
@@ -120,14 +121,17 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
       restoring: (tree, target, previous) => restoring(tree, target, previous, { id: target }, host.uuid()),
       splitting: (tree, target, pageID, axis) => splitting(tree, target, { id: pageID }, axis, host.uuid()),
       inserting: (tree, source, target, edge) =>
-        inserting(tree, typeof source === "string" ? { id: source } : source, target, edge, host.uuid()),
+        typeof source === "string" ? insertingID(tree,source,target,edge,host.uuid()) : inserting(tree,source,target,edge,host.uuid()),
       remapping: (tree, ids) => remappingPanes(tree, ids, host.uuid),
     };
     const store: LifecycleHost = {
       get sidebarTabs(){return visibleTabs(s)},
       isPrivate:false,
       host,
-      session: s,
+      get session():NativeSession{return s},
+      set session(next:NativeSession){const committed=finishDraft(next);s.workspaces=committed.workspaces;s.selectedTab=committed.selectedTab},
+      copySession:()=>createDraft({selectedTab:s.selectedTab,workspaces:current(s).workspaces}),
+      paneMoveRevision:0, // React observes the committed session instead of the AppKit revision counter.
       ...backSettings,
       linkOpeners: {},
       get selectedTab() {
@@ -152,7 +156,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         s.pendingEntry = v;
       },
       get browsers() {
-        return Object.fromEntries(tabs.flatMap((t) => t.pages.map((p) => [p.id, p])));
+        return Object.fromEntries(tabs.flatMap((t) => t.pages.map((p) => [p.id, {address:p.address,title:paneTitle(p.address)}])));
       },
       sleepingPanes: s.navigation,
       controller: (p) => controller(s,p),
@@ -280,10 +284,16 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         if (!native.joinTabs(host, s, a.from, a.to, a.pane, a.edge)) return;
         break;
       case "detach":
-        if (!native.detachPane(host, s, a.id, owner(a.id)?.id ?? "", s.workspaces[0].id, "", a.anchor, a.after)) return;
+        if (!native.storeDetachPane(store,a.id,owner(a.id)?.id??"",s.workspaces[0].id,a.anchor,a.after)) return;
         break;
       case "movePane":
-        if (!native.transferPane(host, s, a.from, owner(a.from)?.id ?? "", a.to, owner(a.to)?.id ?? "", a.edge)) return;
+        if (!native.movePane(store,a.from,a.to,a.edge,owner(a.to)?.id??"",owner(a.from)?.id)) return;
+        break;
+      case "movePaneToTab":
+        if (!native.movePaneToTab(store,a.from,owner(a.from)?.id??"",a.tab)) return;
+        break;
+      case "separate":
+        native.separatePanes(store,a.ids,s.selectedTab);
         break;
       default:
         throw Error(`Not a native transaction: ${a.type}`);

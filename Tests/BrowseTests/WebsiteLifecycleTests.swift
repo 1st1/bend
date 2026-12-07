@@ -27,7 +27,7 @@ import BrowseCore
     func record(_ action: String, _ arg: Any = "") {
         let tabs = store.session.workspaces[0].tabs.map { tab -> [String: Any] in
             let id = key(tab.id), layout = shape(tab.layout)
-            return ["id":id,"layout":layout,"focus":key(tab.focusedPane),"urls":tab.layout.paneIDs.map { id in tab.pages.first { $0.id == id }!.address },"pinned":tab.isPinned]
+            return ["id":id,"layout":layout,"focus":key(tab.focusedPane),"urls":tab.layout.paneIDs.map { id in tab.pages.first { $0.id == id }!.address },"pinned":tab.isPinned,"zoom":store.zoomedPanes[tab.id].map(key) ?? -1]
         }
         steps.append(["action":action,"arg":arg,"tabs":tabs,"active":key(store.selectedTab.id),"reopen":store.canReopenClosed,"recent":store.recentTabOrder().map(key)])
     }
@@ -67,5 +67,26 @@ import BrowseCore
     store.newTab(address:"bend://history"); record("new","bend://history")
     store.closeTabs(.below,relativeTo:anchor); record("closeGroup",[key(anchor),"below"] as [Any])
     store.reopenClosed(); record("reopenClosed")
+    store.newTab(); record("new","bend://start")
+    let sourceTab = store.selectedTab.id, a = store.selectedTab.focusedPane
+    store.split(.horizontal); record("split","horizontal"); let b = store.selectedTab.focusedPane
+    func move(_ pane:UUID,_ target:UUID,_ destination:UUID,_ expected:Bool) {
+        let moved = store.movePane(pane,beside:target,edge:.top,in:destination,from:sourceTab)
+        #expect(moved == expected); record("movePane",[key(pane),key(target)])
+    }
+    store.toggleZoom(b); record("toggleZoom",key(b)); move(a,b,sourceTab,false)
+    store.toggleZoom(b); record("toggleZoom",key(b)); move(a,b,sourceTab,true)
+    store.newTab(); record("new","bend://start")
+    let dest = store.selectedTab.id, c = store.selectedTab.focusedPane
+    store.select(sourceTab); record("select",key(sourceTab)); move(a,c,dest,false)
+    store.select(dest); record("select",key(dest)); move(a,c,dest,true)
+    store.split(.vertical); record("split","vertical"); let d = store.selectedTab.focusedPane
+    store.toggleZoom(d); record("toggleZoom",key(d))
+    store.separatePanes([a,d],from:dest); record("separate",[key(a),key(d)])
+    let firstDetached = store.selectedTab.id, workspace = store.session.workspaces[0].id
+    #expect(store.detachPane(a,from:firstDetached,into:workspace,relativeTo:dest,after:false))
+    record("detachAt",[key(a),key(dest)]) // a single-pane detach onto an insertion slot is a tab reorder
+    #expect(store.movePaneToTab(a,from:firstDetached,into:dest)); record("movePaneToTab",[key(a),key(dest)])
+    #expect(store.detachPane(a,from:dest,into:workspace)); record("detach",key(a))
     try JSONSerialization.data(withJSONObject:steps).write(to:URL(fileURLWithPath:url))
 }

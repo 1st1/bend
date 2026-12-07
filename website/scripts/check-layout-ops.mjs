@@ -94,7 +94,7 @@ try {
       op==="split"?ops.splitting(base,target,source,"vertical","fresh"):
       op==="insert"?ops.inserting(base,source,target,edge,"fresh"):
       op==="join"?ops.joinRoot({layout:base},{layout:source},edge,"fresh"):
-      ops.inserting(ops.removing(base,source.id),source,target,edge,"fresh");
+      ops.moving(base,source.id,target,edge,"fresh");
     assert.deepEqual(JSON.parse(JSON.stringify(actual)),JSON.parse(JSON.stringify(tree(row.result))),op);
   }
   console.log("Matched compiled BrowseCore:",counts);

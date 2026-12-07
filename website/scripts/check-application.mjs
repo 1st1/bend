@@ -18,7 +18,8 @@ let server;
 try {
   const session=change('BrowseCore/Session.swift','pages.append(page); focusedPane = page.id','pages.append(page); focusedPane = source');
   const delegate=change('Browse/BrowseApp.swift','func splitRight() { store.split(.horizontal) }','func splitRight() { store.split(.vertical) }');
-  const module=compileApplication(session,delegate),url='/src/bend/generated/application.ts';
+  const store=change('Browse/BrowserStore.swift','guard selectedTab.id == tabID, zoomedPane == nil else','guard selectedTab.id == tabID else');
+  const module=compileApplication(session,delegate,undefined,store),url='/src/bend/generated/application.ts';
   server=await createServer({root,cacheDir:tmp,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false,watch:null},plugins:[{
     name:'native-app-mutation',enforce:'pre',load(id){if(id===path.join(root,url))return module;},
   }]});
@@ -27,5 +28,10 @@ try {
   let state=w.initial();const tab=()=>w.activeTab(state);
   app.menu_splitRight({store:{split(axis){state=w.reducer(state,{type:'split',axis,url:'bend://start'})}}});
   assert.equal(tab().layout.axis,'vertical');assert.equal(tab().focusedPane,'notes');assert.equal(w.leaves(tab().layout).length,2);
-  console.log('Changed Swift menu axis and session focus reached the running workspace reducer without editing its JS host.');
+  const [first,second]=w.leaves(tab().layout);
+  state=w.reducer(state,{type:'toggleZoom',id:first.id});
+  assert.equal(state.zooms[state.selectedTab],first.id);
+  state=w.reducer(state,{type:'movePane',from:second.id,to:first.id,edge:'left'});
+  assert.equal(tab().layout.axis,'horizontal');assert.equal(tab().focusedPane,second.id);
+  console.log('Swift menu axis, split focus, and zoomed-pane move policy mutations reached the web reducer.');
 } finally {await server?.close();fs.rmSync(tmp,{recursive:true,force:true});}

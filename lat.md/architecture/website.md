@@ -62,6 +62,8 @@ Tab and pane drags use [[website/src/bend/generated/pane-ops.ts#edgeAt]] to choo
 
 [[website/src/bend/PaneOverflow.tsx#PaneOverflow]] passes measured frames to [[website/src/bend/generated/pane-ops.ts#overflowPlacement]] for clipping and grouping. It owns the mobile single-pane exception and offscreen recovery button. [The comparison](../../website/scripts/check-layout-ops.mjs) verifies drop, overflow and edit results against compiled BrowseCore.
 
+[[website/src/bend/generated/application.ts#movePane]] enforces the selected-tab and zoom guards for canvas drops. Sidebar drops use [[website/src/bend/generated/application.ts#movePaneToTab]]; overflow recovery uses [[website/src/bend/generated/application.ts#separatePanes]] to select the first successful destination.
+
 Moving a pane out of a tab uses [[website/src/bend/generated/application.ts#removePaneForTransfer]]: the original focus stays if its pane survives. [The session comparison](../../website/scripts/check-layout-ops.mjs) checks tab order, selection, focus, and pane identity after each transfer, detach, or join in a single workspace.
 
 ## Shared actions and address matching

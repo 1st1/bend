@@ -2,7 +2,7 @@ import type {closeGroups} from "./generated/sidebar-policy";
 import type {ClosedItem,PendingEntry,Favorite,NativeSession} from "./sessionBindings";
 import { sessionTransaction, isTabPinned,visibleTabs,findFavorite } from "./sessionHost";
 import {
-  removing as remove, inserting, type Edge,
+  type Edge,
 } from "./generated/pane-ops";
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
 import { clearSiteHistory, emptyHistory, recordChoice, recordVisit, type History } from "./history";
@@ -154,6 +154,7 @@ export type Action =
   | { type: "favorite"; url: string; pane?: string; add?: boolean }
   | { type:"linkPane"; url:string; source:string }
   | { type: "duplicate"; id: string }
+  | {type:"movePaneToTab";from:string;tab:string}
   | { type: "separate"; ids: string[] }
   | { type: "split"; axis: Axis; url: string }
   | { type: "resize"; base: Tree; next: Tree }
@@ -223,30 +224,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
       return {...s,history:clearSiteHistory(s.history,a.url)};
     }
     case "clearZoom": return {...s,zooms:{...s.zooms,[t.id]:null}};
-    case "detach": {
-      const owner = windowTabs(s).find((tab) =>
-        leaves(tab.layout).some((x) => x.id === a.id),
-      );
-      if (!owner) return s;
-      if (owner && !('axis' in owner.layout) && a.anchor)
-        return reducer(s,{type:"reorder",kind:"tab",from:owner.id,to:a.anchor,after:!!a.after});
-      return sessionTransaction(s,a);
-    }
-    case "separate": {
-      let next = s,
-        first = "";
-      for (const id of a.ids) {
-        const moved = reducer(
-          { ...next, selectedTab: t.id },
-          { type: "detach", id },
-        );
-        if (moved.selectedTab !== t.id) {
-          next = moved;
-          first ||= moved.selectedTab;
-        }
-      }
-      return first ? select(next, first) : s;
-    }
+    case "movePaneToTab": case "movePane": case "detach": case "separate": return sessionTransaction(s,a);
     case "resize":
       return a.base === t.layout ? edit({ ...t, layout: a.next }) : s;
     case "width":
@@ -267,14 +245,6 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
       return { ...s, player: false, inline: false };
     case "openFavorite":
       return s.favorites.some(f=>f.id===a.url)?sessionTransaction(s,{type:"openFavorite",url:a.url}):sessionTransaction(s,{type:"new",url:a.url});
-    case "movePane": {
-      // In-tab movement belongs to PaneLayout; cross-tab movement to BrowserSession.
-      const owner=windowTabs(s).find(t=>leaves(t.layout).some(p=>p.id===a.from));
-      if (!owner || !leaves(owner.layout).some(p=>p.id===a.to)) return sessionTransaction(s,a);
-      const moving=leaves(owner.layout).find(p=>p.id===a.from)!, rest=remove(owner.layout,a.from);
-      const tree=rest && inserting(rest,moving,a.to,a.edge,`split-${s.serial+1}`);
-      return tree ? select({...edit({...owner,layout:tree,focusedPane:moving.id}),serial:s.serial+1},owner.id) : s;
-    }
     case "ask": {
       const text = a.text.trim();
       if (!text) return s;

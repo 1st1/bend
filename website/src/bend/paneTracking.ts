@@ -170,10 +170,7 @@ export function trackPane(
         if (nextHover !== owner) {
           nextJoin = dest.firstElementChild as HTMLElement;
           action = {
-            type: "movePane",
-            from: id,
-            to: dest.dataset.focus!,
-            edge: "right",
+            type: "movePaneToTab", from:id, tab:nextHover,
           };
         }
       } else action = { type: "detach", id };

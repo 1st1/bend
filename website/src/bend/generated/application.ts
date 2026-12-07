@@ -382,6 +382,102 @@ export function closeOnBack(self: LifecycleHost, pageID: string): void {
   }
 }
 
+export function movePane(self: LifecycleHost, source: string, target: string, edge: Edge, tabID: string, sourceTabID: string | null = null): boolean {
+  if (!(self.selectedTab.id === tabID)) { return false; }
+  if (!(self.zoomedPane == null)) { return false; }
+  {
+    if (sourceTabID != null && sourceTabID !== tabID) {
+      let next = self.copySession();
+      if (!(transferPane(self.host, next, source, sourceTabID, target, tabID, edge))) { return false; }
+      self.zoomedPanes[sourceTabID] = null;
+      refreshTransferredTitles(self, next);
+      self.session = next;
+      self.saveSoon();
+      self.paneMoveRevision += 1;
+      return true;
+    }
+  }
+  const layout = self.host.moving(self.selectedTab.layout, source, target, edge);
+  if (!(layout != null)) { return false; }
+  self.editTab(tabID, ($0) => {
+    $0.layout = layout;
+    $0.focusedPane = source;
+  });
+  self.paneMoveRevision += 1;
+  return true;
+}
+
+export function movePaneToTab(self: LifecycleHost, source: string, sourceTabID: string, destinationID: string): boolean {
+  let next = self.copySession();
+  const destination = next.workspaces.flatMap(v => v.tabs).find(($0) => $0.id === destinationID);
+  if (!(destination != null)) { return false; }
+  if (!(transferPane(self.host, next, source, sourceTabID, destination.focusedPane, destinationID, "right"))) { return false; }
+  self.zoomedPanes[sourceTabID] = null;
+  self.zoomedPanes[destinationID] = null;
+  refreshTransferredTitles(self, next);
+  self.session = next;
+  self.saveSoon();
+  self.paneMoveRevision += 1;
+  return true;
+}
+
+export function storeDetachPane(self: LifecycleHost, source: string, sourceTabID: string, workspaceID: string, anchor: string | null = null, after: boolean = false): boolean {
+  let next = self.copySession();
+  {
+    const tab = (anchor != null) ? next.workspaces.find(($0) => $0.id === workspaceID)?.tabs.find(($0) => $0.id === sourceTabID) : null;
+    if (anchor != null && tab != null && tab.pages.length === 1 && tab.pages[0]?.id === source) {
+      return reorderTab(self, sourceTabID, anchor, after);
+    }
+  }
+  const title = self.browsers[source]?.title ?? self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.id === sourceTabID)?.title ?? "New tab";
+  if (!(detachPane(self.host, next, source, sourceTabID, workspaceID, title, anchor, after) != null)) { return false; }
+  self.zoomedPanes[sourceTabID] = null;
+  refreshTransferredTitles(self, next);
+  self.session = next;
+  self.saveSoon();
+  self.paneMoveRevision += 1;
+  return true;
+}
+
+export function separatePanes(self: LifecycleHost, ids: string[], tabID: string): void {
+  const workspace = self.session.workspaces.find(($0) => $0.tabs.some(($0) => $0.id === tabID));
+  if (!(workspace != null)) { return; }
+  let next = self.copySession();
+  let firstDestination: string | null = null;
+  for (const id of ids) {
+    const title = self.browsers[id]?.title ?? "New tab";
+    {
+      const destination = detachPane(self.host, next, id, tabID, workspace.id, title);
+      if (destination != null) {
+        if (firstDestination == null) {
+          firstDestination = destination;
+        }
+      }
+    }
+  }
+  if (!(firstDestination != null)) { return; }
+  next.selectedTab = firstDestination;
+  refreshTransferredTitles(self, next);
+  self.zoomedPanes[tabID] = null;
+  self.session = next;
+  self.paneMoveRevision += 1;
+  self.saveSoon();
+}
+
+export function refreshTransferredTitles(self: LifecycleHost, next: NativeSession): void {
+  for (const wi of next.workspaces.keys()) {
+    for (const ti of next.workspaces[wi].tabs.keys()) {
+      {
+        const first = next.workspaces[wi].tabs[ti].pages[0];
+        const title = (first != null) ? self.browsers[first.id]?.title : null;
+        if (first != null && title != null) {
+          next.workspaces[wi].tabs[ti].title = title;
+        }
+      }
+    }
+  }
+}
+
 export function closeTargets(self: Pick<LifecycleHost,"sidebarTabs">, group: keyof typeof closeGroups, anchor: string): string[] {
   const tabs = self.sidebarTabs;
   const index = firstIndex(tabs, ($0) => $0.id === anchor);

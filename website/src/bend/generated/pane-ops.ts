@@ -37,6 +37,14 @@ export function splitting(layout: Tree, target: string, newID: PaneID, axis: Axi
     return { id: id, axis: direction, ratio: fraction, a: splitting(first, target, newID, axis, splitID), b: splitting(second, target, newID, axis, splitID), isAutomatic: automatic };
   }
 }
+export function moving(layout:Tree,source:string,target:string,edge:Edge,splitID:string):Tree|null {
+  if (!((source !== target))) return null;
+  if (!(paneIDs(layout).includes(source))) return null;
+  if (!(paneIDs(layout).includes(target))) return null;
+  const remaining = removing(layout, source);
+  if (remaining == null) return null;
+  return insertingID(remaining, source, target, edge, splitID);
+}
 export function removing(layout: Tree, target: string): Tree | null {
   if (!("axis" in layout)) {
     const id = layout.id;
@@ -157,6 +165,10 @@ function ids(node: Tree): string[] {
   }
 }
 const paneIDs = ids;
+export function insertingID(layout:Tree,source:string,target:string,edge:Edge,splitID:string):Tree|null {
+  if (!(!(paneIDs(layout).includes(source)) && paneIDs(layout).includes(target))) return null;
+  return replacingNode(layout, target, (current) => ({ id: splitID, axis: axis(edge), ratio: 0.5, a: (isBefore(edge) ? {id:source} : current), b: (isBefore(edge) ? current : {id:source}) }));
+}
 export function inserting(layout: Tree, source: Tree, target: string, edge: Edge, splitID: string): Tree | null {
   if (!(paneIDs(layout).includes(target) && isDisjoint(new Set(paneIDs(layout)), paneIDs(source)))) return null;
   return replacingNode(layout, target, (current) => ({ id: splitID, axis: axis(edge), ratio: 0.5, a: (isBefore(edge) ? source : current), b: (isBefore(edge) ? current : source) }));

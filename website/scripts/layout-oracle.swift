@@ -65,6 +65,7 @@ import Foundation
             steps.append(["action":action,"expected":try json(session)])
         }
         func move(_ page:Page, _ from:BrowserTab, _ target:Page, _ to:BrowserTab, _ edge:PaneDropEdge) throws {
+            if session.selectedTab != to.id { session.selectedTab = to.id; try record(["type":"select","id":to.id.uuidString]) }
             precondition(session.transferPane(page.id,from:from.id,beside:target.id,in:to.id,edge:edge))
             try record(["type":"movePane","from":page.id.uuidString,"to":target.id.uuidString,"edge":edge.rawValue])
         }

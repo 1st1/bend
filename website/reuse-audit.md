@@ -22,6 +22,8 @@ Command availability is generated from `AppDelegate.popupCommands()`; the browse
 
 Tab duplication and fresh pane IDs, close/reopen selection, and favorite routing run the [generated native declarations](src/bend/generated/application.ts). The [lifecycle trace](scripts/check-lifecycle.mjs) compares the reducer with compiled BrowserStore after each action, including returning to an opener or neighbor, restoring a pane after a later split and opening a different origin from a favorite.
 
+Pane drop handlers supply page IDs and a measured edge. `BrowserStore.movePane`, `movePaneToTab`, `detachPane` and `separatePanes` own eligibility, destination selection, focus and zoom cleanup. The application mutation probe removes the zoom veto in scratch Swift and checks that the web reducer then accepts that move.
+
 The visit decay, choice decay/weight update, capped usage boost, comparison order, bounded counts and consecutive-visit merge window now come from [History.swift](../Sources/BrowseCore/History.swift) via [the generator](scripts/swift-policy.mjs). [history.ts](src/bend/history.ts) stores session events, not another set of ranking weights. The command palette and sidebar also now use one web `sidebarTabs` selector instead of separate filters.
 
 Website permission-menu labels and confirmation actions use the same Swift label catalog on both platforms. Browser storage and certificate availability remain host bindings.

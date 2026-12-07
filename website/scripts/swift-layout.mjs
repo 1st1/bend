@@ -40,6 +40,7 @@ function expr(n) {
     case 'unresolved_decl_ref_expr':
       if(n.name === 'self') return 'layout';
       if(n.name === 'usesAutomaticSizing') return 'usesAutomaticSizing(layout)';
+      if(n.name === '!=') return '!==';
       if(n.name === '==') return '===';
       if(n.name === 'paneIDs') return 'paneIDs(layout)';
       if (/^(?:[a-zA-Z_]\w*|[<>+*/-]|\|\||&&|\?\?|\+=)$/.test(n.name)) return n.name;
@@ -94,8 +95,10 @@ function expr(n) {
       if(fn.name==='restoring')return `restoring(layout, ${values.join(', ')}, page, splitID)`;
       if(fn.name==='replacingNode') return `replacingNode(layout, ${values.join(', ')})`;
       if(fn.field==='splitting') return `splitting(${receiver}, ${values.join(', ')}, splitID)`;
+      if(fn.name==='removing')return `removing(layout, ${only(values)})`;
+      if(fn.field==='inserting')return `insertingID(${receiver}, ${values.join(', ')}, splitID)`;
       if(['replacingNode','removing'].includes(fn.field)) return `${fn.field}(${receiver}, ${values.join(', ')})`;
-      if(fn._kind==='unresolved_member_expr' && fn.name==='pane') return only(values)==='target'?'page':only(values); // JS leaves already carry their page.
+      if(fn._kind==='unresolved_member_expr' && fn.name==='pane') return only(values)==='target'?'page':only(values)==='source'?'{id:source}':only(values); // JS leaves already carry their page.
       if (fn._kind === 'unresolved_dot_expr' && ['automaticUnits','fixingSizes'].includes(fn.field))
         return `${fn.field}(${[expr(fn.base), ...values].join(', ')})`;
       if (fn.field === 'append') return `${expr(fn.base)}.push(${only(values)})`;
@@ -147,6 +150,9 @@ function statements(nodes) {
       case 'guard_stmt': {
         const [test,...rest]=n.conditions, pat=test.pattern?.sub_expr;
         if(test._kind==='pattern' && !pat)return n.conditions.flatMap(c=>{const local=name(c.pattern.sub_pattern);assert(local);return [`const ${local} = ${expr(c.initializer)};`,`if (${local} == null) ${only(statements(n.body.elements))}`]});
+        if(!pat && n.conditions.some(c=>c._kind==='pattern'))return n.conditions.flatMap(c=>{
+          const fail=only(statements(n.body.elements));if(c._kind!=='pattern')return `if (!(${expr(c)})) ${fail}`;
+          const id=name(c.pattern.sub_pattern);return [`const ${id} = ${expr(c.initializer)};`,`if (${id} == null) ${fail}`];});
         if (!pat) return `if (!(${n.conditions.map(expr).join(' && ')})) ${only(statements(n.body.elements))}`;
         assert.equal(pat?.fn?.name,'split'); const subject=expr(test.initializer);
         const fail=only(statements(n.body.elements)); assert(fail.startsWith('return '));
@@ -237,6 +243,7 @@ const ops=[
   'export function previewRect(edge: Edge, size: Size): Rect {','switch (edge) {',
   ...preview.cases.map(c=>`case ${expr(only(c.case_label_items).pattern.sub_expr)}: return ${expr(only(c.body.elements))};`),'}','}',
   'export function splitting(layout: Tree, target: string, newID: PaneID, axis: Axis, splitID: string): Tree {',...body(member(layout,'splitting')),'}',
+  'export function moving(layout:Tree,source:string,target:string,edge:Edge,splitID:string):Tree|null {',...body(member(layout,'moving')),'}',
   'export function removing(layout: Tree, target: string): Tree | null {',...body(member(layout,'removing')),'}',
   'export function replacingNode(layout: Tree, target: string, transform: (node: Tree)=>Tree): Tree | null {',...body(member(layout,'replacingNode')),'}',
   'export function remappingPanes(layout:Tree,ids:Map<string,string>,uuid:()=>string):Tree|null {',...body(member(layout,'remappingPanes')).map(line=>line.replace('id: splitID','id: uuid()')),'}',
@@ -245,6 +252,7 @@ const ops=[
   'return !!a && a.id===b.id && ("axis" in a ? "axis" in b && a.axis===b.axis && a.ratio===b.ratio && a.isAutomatic===b.isAutomatic && equalLayout(a.a,b.a) && equalLayout(a.b,b.b) : !("axis" in b));','}',
   'export function restoring(layout:Tree,target:string,previous:Tree,page:PaneID,splitID:string):Tree|null {',...body(member(layout,'restoring')),'}',
   'function ids(node: Tree): string[] {',...body(ids),'}','const paneIDs = ids;',
+  'export function insertingID(layout:Tree,source:string,target:string,edge:Edge,splitID:string):Tree|null {',...body(only(layout.filter(n=>name(n)==='inserting'&&n!==inserting))),'}',
   'export function inserting(layout: Tree, source: Tree, target: string, edge: Edge, splitID: string): Tree | null {',...body(inserting),'}',
   'export function joinRoot(destination: {layout:Tree}, source: {layout:Tree}, edge: Edge, splitID: string): Tree {',`return ${expr(whole.elements[2])};`,'}',
   'type Region = {paneIDs:string[], frame:Rect};',
