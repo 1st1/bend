@@ -11,7 +11,19 @@
 .cinema-coordinate {position:absolute;bottom:10px;left:4vw;font-size:9px;}
 .cinema-scale {position:absolute;width:1040px;height:580px;scale:var(--fit,.5);perspective:1550px;}
 .cinema-rig {position:relative;width:100%;height:100%;--x:0;--y:0;--zoom:1;transform-style:preserve-3d;transform:translate3d(calc(var(--x)*-165px),calc(var(--y)*-82px),0) rotateX(calc(6deg - var(--y)*22deg)) rotateY(calc(-5deg - var(--x)*32deg)) scale(var(--zoom));transition:transform .7s cubic-bezier(.2,.75,.19,1);}
-.cinema-window {height:100%;background:linear-gradient(135deg,#aeb39b,#807c67 47%,#a77759);border-radius:21px;box-shadow:0 32px 80px #030a08bb;pointer-events:none;}
+.cinema-rig::before {content:"";position:absolute;inset:0;border-radius:21px;box-shadow:0 32px 80px #030a08bb;pointer-events:none;}
+.cinema-window {height:100%;background:linear-gradient(135deg,#aeb39b,#807c67 47%,#a77759);border-radius:21px;pointer-events:none;}
+/* Give the projected rim fractional coverage without filtering the pane text.
+   The cast shadow lives outside the mask so it can extend past the window. */
+@media not (prefers-reduced-motion:reduce) {
+  .cinema-window {
+    --edge:1.4px;
+    mask-image:linear-gradient(to bottom,transparent,#000 var(--edge),#000 calc(100% - var(--edge)),transparent),
+               linear-gradient(to right,transparent,#000 var(--edge),#000 calc(100% - var(--edge)),transparent);
+    mask-composite:intersect;
+  }
+}
+.cinema-window .window-seat {box-shadow:none;}
 .cinema-window .window-seat,.cinema-window .browser {width:100%;height:100%;max-width:none;}
 .cinema-cursor {position:absolute;left:calc((var(--x) + .5)*100%);top:calc((var(--y) + .5)*100%);transform:translateZ(28px);transition:left .7s ease,top .7s ease;display:grid;justify-items:start;pointer-events:none;color:#112318;filter:drop-shadow(0 2px 5px #0006);}
 .cinema-cursor svg {width:32px;height:32px;fill:var(--lime);stroke-width:1.5;} .cinema-cursor span {margin-left:23px;background:var(--lime);padding:3px 6px;border-radius:3px;font:700 10px/1.3 ui-monospace,monospace;letter-spacing:.08em;}
