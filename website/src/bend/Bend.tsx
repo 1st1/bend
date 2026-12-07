@@ -380,7 +380,7 @@ export default function Bend({
           >
             {glassTools && <div className="glass-lab">
               <button className="glass-launch" aria-expanded={glassOpen} onClick={()=>setGlassOpen(!glassOpen)}><SlidersHorizontal size={13}/> {titlebarEditor?"Titlebar glass":"Tab handles"} <span>{glassOpen?'−':'+'}</span></button>
-              {glassOpen && <Suspense fallback={<small>Loading controls…</small>}>{titlebarEditor?<GlassLab shell={shell} opaque={opaque} openSample={url=>dispatch({type:'new',url})}/>:<HandleEditor shell={shell}/>}</Suspense>}
+              {glassOpen && <Suspense fallback={<small>Loading controls…</small>}>{titlebarEditor?<GlassLab shell={shell} opaque={opaque} openSample={url=>dispatch({type:'new',url})}/>:<HandleEditor shell={shell} title={tabTitle(t)}/>}</Suspense>}
             </div>}
             {s.player && (
               <Player

@@ -1314,7 +1314,7 @@
   text-align: center;
 }
 /* Golden Gate lifts the selected glass above its backing; hover stays flatter. */
-:is(.tabrow.selected, .favorite-grid .chosen) {
+:is(.tabrow.selected, .handle-swatch, .favorite-grid .chosen) {
   background: rgba(255, 255, 255, 0.078);
   box-shadow: none;
 }
@@ -1323,7 +1323,7 @@
   touch-action: none;
 }
 .browser[data-key="true"]:not(.opaque)
-  :is(.tabrow.selected, .favorite-grid .chosen) {
+  :is(.tabrow.selected, .handle-swatch, .favorite-grid .chosen) {
   background: rgb(255 235 227 / 12%);
   box-shadow:
     inset 0 0 0 0.5px rgb(255 226 212 / 24%),
@@ -1814,7 +1814,7 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  .browser :is(.tabrow.selected, .favorite-grid .chosen) {
+  .browser :is(.tabrow.selected, .handle-swatch, .favorite-grid .chosen) {
     background: #303135;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -1850,10 +1850,10 @@
   -webkit-backdrop-filter: none;
   box-shadow: none;
 }
-.browser.opaque :is(.tabrow.selected, .favorite-grid .chosen) {
+.browser.opaque :is(.tabrow.selected, .handle-swatch, .favorite-grid .chosen) {
   background: #1f1f1f;
 }
-.browser[data-key="true"].opaque :is(.tabrow.selected, .favorite-grid .chosen) {
+.browser[data-key="true"].opaque :is(.tabrow.selected, .handle-swatch, .favorite-grid .chosen) {
   box-shadow: inset 0 0 0 0.5px #0006;
 }
 @supports not (
@@ -1867,7 +1867,7 @@
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .browser:not(.opaque) :is(.tabrow.selected, .favorite-grid .chosen)::before {
+  .browser:not(.opaque) :is(.tabrow.selected, .handle-swatch, .favorite-grid .chosen)::before {
     content: none;
   }
   .browser
@@ -1920,4 +1920,7 @@
 .night-signal p {max-width:55ch;font:18px/1.55 Georgia,serif;color:#ddd;margin:0 0 48px;}
 .signal-art {height:clamp(120px,25cqw,210px);margin:0 0 24px;background:linear-gradient(115deg,#824aff,#ff4eae 57%,#c3ff46);}
 
-.browser[data-key="true"][data-handle-lab] .sidebar .tabrow.selected {box-shadow:var(--tab-handle-shadow);}
+.browser.bend-surface[data-handle-lab] .sidebar :is(.tabrow.selected,.handle-swatch) {box-shadow:var(--tab-handle-shadow);}
+
+.handle-preview {flex:none;padding:0 4px 3px;}
+.handle-preview .handle-swatch {height:var(--bend-sidebar-tab-height);line-height:var(--bend-sidebar-tab-height);padding:0 11px;border-radius:var(--bend-sidebar-item-radius);font-size:12px;font-weight:500;color:#e8e8e9;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}

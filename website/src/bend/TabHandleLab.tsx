@@ -1,6 +1,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from 'react';
 import {Button} from '@ui-sdk/react/button';
 import {Slider,SliderControl,SliderTrack,SliderIndicator,SliderThumb} from '@ui-sdk/react/slider';
+import {revealRow} from '../macos/scrollList';
 
 const edges=['Top','Right','Bottom','Left'] as const;
 const knobs=[
@@ -20,14 +21,23 @@ function shadow(r:typeof defaults){
     return `inset ${x*r.width}px ${y*r.width}px ${r.softness}px -${r.softness/2}px rgb(${c} / ${r[e.toLowerCase()+kind]}%)`;
   })),`0 0 ${r.glowRadius}px rgb(255 255 255 / ${r.glow}%)`].join(',');
 }
-export default function TabHandleLab({shell}:{shell:RefObject<HTMLDivElement|null>}){
+export default function TabHandleLab({shell,title}:{shell:RefObject<HTMLDivElement|null>;title:string}){
   const [r,set]=useState(draft),[original,compare]=useState(false),[status,notify]=useState('');
   const fallback=useRef<HTMLTextAreaElement>(null);
   const json=JSON.stringify({material:'bend-tab-handle',version:1,...r},null,2);
+  useLayoutEffect(()=>{
+    const list=shell.current?.querySelector<HTMLElement>('.sidebar .tablist');
+    if(!list)return;
+    const reveal=()=>{const selected=list.querySelector('.tabrow.selected');if(selected)revealRow(list,selected)};
+    reveal();const observer=new ResizeObserver(reveal);observer.observe(list);
+    return ()=>observer.disconnect();
+  },[shell,title]);
   useLayoutEffect(()=>{const el=shell.current;if(!el||original)return;el.style.setProperty('--tab-handle-shadow',shadow(r));el.setAttribute('data-handle-lab','');return ()=>{el.removeAttribute('data-handle-lab');el.style.removeProperty('--tab-handle-shadow')}},[shell,r,original]);
   useEffect(()=>{try{localStorage.setItem(storage,JSON.stringify(r))}catch{}},[r]);
   useEffect(()=>{if(status==='Select and copy below.')fallback.current?.select()},[status]);
-  return <div className="glass-settings"><div className="glass-scroll">
+  return <div className="glass-settings"><div className="handle-preview" aria-label="Selected tab handle preview">
+    <small>Editing selected tab</small><div className="handle-swatch">{title}</div>
+  </div><div className="glass-scroll">
     <p>Tune the selected sidebar tab. Each edge has a white highlight and a black shadow. Width and softness apply to all four edges.</p>
     <div className="glass-actions"><Button aria-pressed={original} onClick={()=>compare(!original)}>{original?'Show draft':'Show original'}</Button></div>
     {knobs.map(k=><Slider className="glass-knob" key={k.key} min={0} max={k.max} step={1} value={r[k.key]} onValueChange={v=>{set(prev=>({...prev,[k.key]:v}));compare(false);notify('')}}>
