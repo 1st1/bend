@@ -1,3 +1,4 @@
+import {defaultHandleShadow} from "./tabHandleMaterial";
 import {glassStyle} from "./titlebarGlass";
 import {tearOff} from "./dragPreview";
 import {ContextMenu} from "../macos/ContextMenu";
@@ -598,6 +599,7 @@ export default function Bend({
       style={
         {
           ...glassStyle,
+          "--default-tab-handle-shadow":defaultHandleShadow,
           "--sidebar-width": `${s.sidebarWidth}px`,
           "--chat-width": `${s.chatWidth}px`,
         } as React.CSSProperties

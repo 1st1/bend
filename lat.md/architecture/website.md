@@ -36,7 +36,7 @@ Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] te
 
 [[website/src/bend/GlassLab.tsx#GlassLab]] edits a local draft of the default [[website/src/bend/titlebarGlass.ts#defaults|titlebar material]]. [The draft stylesheet](../../website/src/bend/glass-lab.css) stacks strong and light backdrop filters across the entire titlebar with independent opacity, then paints tint and bevel gradients below the controls. The sidebar can export the settings for reproduction.
 
-[[website/src/bend/TabHandleLab.tsx#TabHandleLab]] previews highlights, shadows, and glow symmetrically across each axis on the selected sidebar tab with a pinned preview that stays visible while sliders have focus. Draft settings persist locally and can be copied as JSON; closing the editor restores the original border.
+[[website/src/bend/TabHandleLab.tsx#TabHandleLab]] previews highlights, shadows, and glow symmetrically across each axis on the selected sidebar tab with a pinned preview that stays visible while sliders have focus. Draft settings persist locally and can be copied as JSON; closing the editor restores the [[website/src/bend/tabHandleMaterial.ts#defaultHandleShadow|default tab border]].
 
 [[website/src/macos/WindowFrame.tsx#WindowFrame]] paints the dark keyline and inner highlight on the same curve as the window clip. The desktop casts a shadow from the transparent guest instead of clipping that curve again. Pane radii subtract the native inset. [The contour comparison](../../website/tests/chrome-contours.mjs) checks window and pane edges against Golden Gate captures.
 
