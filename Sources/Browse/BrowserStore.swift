@@ -545,6 +545,13 @@ final class BrowserStore: ObservableObject {
         InputDiagnostics.transition(.storeSelection, session.selectedTab == id ? .unchanged : .changed, tabID: id)
         if session.selectExistingTab(id) { saveSoon() }
     }
+    /// A destination preview reveals its panes. Returning to the dragged tab
+    /// restores selection without disturbing that tab's own zoom.
+    func previewTabDrag(target: UUID, source: UUID) {
+        if session.selectedTab != target { select(target) }
+        if session.selectedTab == target && target != source { zoomedPane = nil }
+    }
+
     private func linkTabToCloseOnBack(for pageID: UUID) -> BrowserTab? {
         guard closeLinkTabOnBack,
               let tab = session.workspaces.flatMap(\.tabs).first(where: { $0.pages.contains { $0.id == pageID } }),

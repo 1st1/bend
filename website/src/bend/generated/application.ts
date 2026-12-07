@@ -485,6 +485,15 @@ export function closeOnBack(self: LifecycleHost, pageID: string): void {
   }
 }
 
+export function previewTabDrag(self: LifecycleHost, target: string, source: string): void {
+  if (self.session.selectedTab !== target) {
+    self.select(target);
+  }
+  if (self.session.selectedTab === target && target !== source) {
+    self.zoomedPane = null;
+  }
+}
+
 export function finishWindowRelease(self: Pick<LifecycleHost,"zoomedPanes"|"pendingAddressEntry">, tabID: string, ids: string[]): void {
   {
     const pendingAddressEntry = self.pendingAddressEntry;

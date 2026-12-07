@@ -587,7 +587,6 @@ export function Pane({
 export function Sidebar({
   editorToggle,replay,
   option,
-  previewTab,
   s,
   send,
   children,
@@ -602,7 +601,6 @@ export function Sidebar({
   children: ReactNode;
   editorToggle: ReactNode;
   select: (id: string) => void;
-  previewTab: (id: string,clearZoom?:boolean) => void;
   replay: React.RefObject<TabDragSurface | null>;
   small: boolean;
   option: boolean;
@@ -650,7 +648,7 @@ export function Sidebar({
     setPreview(null);
   };
   const [dragThumb,setDragThumb]=useState<{tab:Tab;host:HTMLElement}|null>(null);
-  useTabTracking(list, s, send, previewTab, cancel, replay,setDragThumb);
+  useTabTracking(list, s, send, cancel, replay,setDragThumb);
   const hover = (tab: Tab | undefined, el: HTMLElement | null) => {
     if (preview) warm.current = performance.now() + previewWarmMs;
     cancel();

@@ -611,19 +611,33 @@ func crossTabPaneDragging(side: SidebarSide) async throws {
     let adapter = try #require(manager.tabs[first.pages[0].id])
     let source = try #require(descendants(TabDragSourceView.self, host).first { $0.tabID == first.id })
     let down = try rowPoint(first.id), hover = try rowPoint(second.id)
+    let rootURL=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let states=try JSONDecoder().decode([String:[String]].self,from:Data(contentsOf:rootURL.appendingPathComponent("website/tests/fixtures/tab-hover-zoom.json")))
+    func checkState(_ phase:String) {
+        func zoom(_ tab:BrowserTab,_ label:String)->String {
+            guard let id=store.zoomedPanes[tab.id] else {return "none"}
+            return id == tab.pages[0].id ? label : id.uuidString
+        }
+        let selected=store.session.selectedTab
+        #expect(states[phase] == [selected == first.id ? "source" : selected == second.id ? "destination" : selected.uuidString,
+            zoom(first,"source-pane"),zoom(second,"destination-pane")])
+    }
+    store.select(second.id); store.toggleZoom(second.pages[0].id)
+    store.select(first.id); store.toggleZoom(first.pages[0].id)
+    try await settle()
+    checkState("initial")
     // Leaving before the delay and cancelling must invalidate the pending timer.
     for cancel in [false, true] {
         try sendTransferMouse(.leftMouseDown, at: down, to: window)
         try sendTransferMouse(.leftMouseDragged, at: hover, to: window)
-        #expect(store.session.selectedTab == first.id)
+        checkState("armed")
         if cancel { source.cancelOperation(nil) }
         else { try sendTransferMouse(.leftMouseDragged, at: NSPoint(x: -30, y: 300), to: window) }
         try await settle(10)
-        #expect(store.session.selectedTab == first.id)
+        checkState("canceled")
         try sendTransferMouse(.leftMouseUp, at: NSPoint(x: -30, y: 300), to: window)
     }
     // Zooming the source must not prevent the delayed destination preview.
-    store.toggleZoom(first.pages[0].id)
     try await settle()
     try sendTransferMouse(.leftMouseDown, at: down, to: window)
     // Reorder past the destination, then hover its visibly shifted row.
@@ -636,15 +650,15 @@ func crossTabPaneDragging(side: SidebarSide) async throws {
     try sendTransferMouse(.leftMouseDragged, at: visibleCenter, to: window)
     #expect(source.dragSurface?.placement == .join(tabID: second.id))
     try await settle(11)
-    #expect(store.session.selectedTab == second.id)
+    checkState("previewed")
     #expect(store.zoomedPane == nil)
     #expect(source.dragSurface != nil)
     // Crossing the sidebar keeps the preview open until the return delay expires.
     try sendTransferMouse(.leftMouseDragged, at: past, to: window)
     try await Task.sleep(for: .milliseconds(200))
-    #expect(store.session.selectedTab == second.id)
+    checkState("returnPending")
     try await Task.sleep(for: .milliseconds(450))
-    #expect(store.session.selectedTab == first.id)
+    checkState("returned")
     #expect(source.dragSurface?.placement == .reorder(tabID: second.id, after: true))
     try sendTransferMouse(.leftMouseDragged, at: visibleCenter, to: window)
     #expect(store.session.selectedTab == first.id)

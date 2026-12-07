@@ -1,4 +1,40 @@
 import {test,expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+
+test('tab hover cancels before delivery, reveals the destination and preserves source zoom on return',async({page})=>{
+  const states=JSON.parse(readFileSync(new URL('./fixtures/tab-hover-zoom.json',import.meta.url)));
+  await page.goto('/?app');
+  const frame=page.frameLocator('.desktop-window iframe'),address=frame.getByLabel('Address or search');
+  const command=name=>page.getByRole('navigation').getByRole('button',{name,exact:true}).click();
+  await address.press('Escape');
+  const ids=[],panes=[];
+  for(const url of ['https://atlas.example/ridge','https://field.example/notes']){
+    if(ids.length){await command('New Tab');await address.fill('bend://guide');await address.press('Enter')}
+    await command('Split Right');await address.fill(url);await address.press('Enter');
+    await command('Zoom Pane');
+    ids.push(await frame.locator('.browser').getAttribute('data-tab'));
+    panes.push(await frame.locator('.tree-leaf:has([data-zoomed])').getAttribute('data-pane'));
+  }
+  const slots=ids.map(id=>frame.locator(`[data-tab-slot="${id}"]`)),source=slots[0].locator('.tab-select');
+  await source.click();
+  async function check(phase){
+    await expect.poll(()=>page.evaluate(({ids,panes})=>{
+      const s=JSON.parse(sessionStorage.getItem('bend.desktop.v1.window.'+JSON.parse(sessionStorage.getItem('bend.desktop.v1.windows'))[0]));
+      const zoom=(i,label)=>s.zooms?.[ids[i]]===panes[i]?label:s.zooms?.[ids[i]]??'none';
+      return [s.selectedTab===ids[0]?'source':s.selectedTab===ids[1]?'destination':s.selectedTab,zoom(0,'source-pane'),zoom(1,'destination-pane')];
+    },{ids,panes})).toEqual(states[phase]);
+  }
+  const from=await source.boundingBox(),row=await slots[1].boundingBox(),x=row.x+60,y=row.y+row.height/2;
+  async function arm(){
+    await page.mouse.move(from.x+25,from.y+from.height/2);await page.mouse.down();
+    await page.mouse.move(x,y);await expect(slots[1].locator('.tabrow')).toHaveAttribute('data-placement','join');
+  }
+  await check('initial');await arm();await check('armed');
+  await page.keyboard.press('Escape');await page.mouse.up();await page.waitForTimeout(600);await check('canceled');
+  await arm();await check('previewed');
+  await page.mouse.move(x,y+row.height);await check('returnPending');await check('returned');
+  await page.keyboard.press('Escape');await page.mouse.up();
+});
 
 test('native menu actions route to the key window; sessions restore independently and pins veto close',async({page})=>{
   await page.goto('/?app');

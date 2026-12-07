@@ -360,15 +360,13 @@ final class TabDragSurface: NSView {
                 join: join, targetExists: store.session.workspaces.contains { $0.tabs.contains { $0.id == target } }) else { return }
             if target == sourceID {
                 self.previewedSourceWindowTab = nil
-                store.select(sourceID)
             } else {
                 if store.session.selectedTab != target {
                     InputDiagnostics.transition(.tabHoverSelection, .changed, view: source, tabID: target)
-                    store.select(target)
                 }
                 if sameWindow { self.previewedSourceWindowTab = target }
-                store.zoomedPane = nil
             }
+            store.previewTabDrag(target:target, source:sourceID)
         }
     }
 

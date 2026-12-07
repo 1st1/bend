@@ -36,13 +36,12 @@ export function useTabTracking(
   list: RefObject<HTMLDivElement | null>,
   s: Workspace,
   send: (a: Action) => void,
-  previewTab: (id: string,clearZoom?:boolean) => void,
   cancelTooltip: () => void,
   replay: RefObject<TabDragSurface | null>,
   preview: (v:{tab:Tab;host:HTMLElement}|null)=>void,
 ) {
-  const live = useRef({ s, send, previewTab, cancelTooltip });
-  live.current = { s, send, previewTab, cancelTooltip };
+  const live = useRef({ s, send, cancelTooltip });
+  live.current = { s, send, cancelTooltip };
   useEffect(() => {
     const rows = list.current,
       shell = rows?.closest<HTMLElement>(".browser");
@@ -79,7 +78,7 @@ export function useTabTracking(
           const state=live.current.s,exists=(key:string)=>state.workspaces.some(w=>w.tabs.some(t=>t.id===key));
           const join=action?.type==='joinTabs'&&!action.pane?action.to:null;
           if(!acceptsHover(target,hover,id,row.isConnected&&shell!.dataset.dragId===id,exists(id),true,state.selectedTab,previewed,join,exists(target)))return;
-          flushSync(()=>live.current.previewTab(target,target!==id));
+          flushSync(()=>live.current.send({type:'previewTabDrag',target,source:id}));
           previewed=target===id?null:target;
           if(previewed)mark(shell!.querySelector('.canvas .pane-layout'),'right');
         },hoverDelay(target===id));
@@ -229,7 +228,7 @@ export function useTabTracking(
         arm(null);
         const hit = () => document.elementFromPoint(x, y)?.closest<HTMLElement>(".canvas .tree-leaf:not([data-clipped])");
         if (inside && !previewed && original !== id && live.current.s.selectedTab === id && hit())
-          flushSync(() => live.current.previewTab(original));
+          flushSync(() => live.current.send({type:'select',id:original}));
         const pane =
           inside &&
           (replayPane ?? hit());
@@ -255,7 +254,7 @@ export function useTabTracking(
           tearOff(frame,drop,live.current.s,id,live.current.send);
           return;
         }
-        if(canceled && frame && floating && original!==live.current.s.selectedTab)live.current.previewTab(original);
+        if(canceled && frame && floating && original!==live.current.s.selectedTab)live.current.send({type:'select',id:original});
         if (!canceled) {
           if (action) live.current.send(action);
           if (returning) live.current.send({ type:"select", id });
