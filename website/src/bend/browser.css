@@ -1911,7 +1911,8 @@
 .glass-lab {flex:none;min-width:0;margin:4px 4px 0;padding-top:3px;border-top:1px solid #ffffff18;}
 .glass-launch {display:flex;align-items:center;gap:7px;width:100%;padding:5px 6px;font-size:11px;color:#c9cccf;}
 .glass-launch:hover {color:white;} .glass-launch span {margin-left:auto;}
-.web-pane .page-body:has(> .night-signal),.night-signal {background:#000;color:#fff;}
+.web-pane .page-body:has(> .night-signal),.preview-page.signal,.night-signal {background:#000;color:#fff;}
+.preview-page.signal {padding:0;}
 .night-signal {padding:24px clamp(16px,5cqw,48px) 80px;text-align:left;font-family:Helvetica,Arial,sans-serif;}
 .night-signal small {display:block;color:#c3ff46;letter-spacing:.12em;font:700 11px/1.5 monospace;}
 .night-signal h1,.night-signal h2 {margin:.15em 0 .4em;letter-spacing:-.065em;line-height:.96;font-weight:900;}
