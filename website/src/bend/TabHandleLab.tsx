@@ -10,6 +10,9 @@ const knobs=[
   {key:'topGlow',label:'Inner top glow',unit:'%',max:100,initial:12},
   {key:'bottomGlow',label:'Inner bottom glow',unit:'%',max:100,initial:10},
   {key:'innerDepth',label:'Inner glow depth',unit:'px',max:16,initial:5},
+  {key:'innerLeftShadow',label:'Inner left shadow',unit:'%',max:100,initial:0},
+  {key:'innerRightShadow',label:'Inner right shadow',unit:'%',max:100,initial:0},
+  {key:'innerShadowDepth',label:'Side shadow depth',unit:'px',max:24,initial:5},
   ...edges.flatMap(edge=>['Highlight','Shadow'].map(kind=>({key:edge.toLowerCase()+kind,label:`${edge} ${kind.toLowerCase()}`,unit:'%',max:100,initial:kind==='Highlight'?(edge==='Top'?38:edge==='Bottom'?34:0):0}))),
   {key:'width',label:'Edge width',unit:'px',max:6,initial:1},
   {key:'softness',label:'Edge softness',unit:'px',max:12,initial:1},
@@ -26,6 +29,7 @@ function shadow(r:typeof defaults){
     return `inset ${x*r.width}px ${y*r.width}px ${r.softness}px -${r.softness/2}px rgb(${c} / ${r[e.toLowerCase()+kind]}%)`;
   })),
     ...[r.topGlow,r.bottomGlow].map((strength,i)=>`inset 0 ${(i?-1:1)*r.innerDepth}px ${r.innerDepth}px -${r.innerDepth/2}px rgb(255 225 209 / ${strength}%)`),
+    ...[r.innerLeftShadow,r.innerRightShadow].map((strength,i)=>`inset ${(i?-1:1)*r.innerShadowDepth}px 0 ${r.innerShadowDepth}px -${r.innerShadowDepth/2}px rgb(0 0 0 / ${strength}%)`),
     ...[-0.5,0.5].map(x=>`${x}px 0 ${r.shadowBlur}px rgb(0 0 0 / ${r.outerShadow}%)`),
     `0 0 ${r.glowRadius}px rgb(255 255 255 / ${r.glow}%)`].join(',');
 }
