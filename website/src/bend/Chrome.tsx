@@ -521,6 +521,7 @@ export function Pane({
       onPointerDown={e => {if(e.button===0)send({ type: "focus", id: pane.id })}}
     >
       <header className="pane-head">
+        <span className="glass-ridge" aria-hidden="true"/>
         <SlidingPanel
           side="controls"
           mode={hostsControls ? "dock" : null}

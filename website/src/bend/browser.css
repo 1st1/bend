@@ -1906,3 +1906,8 @@
     monospace;
   letter-spacing: 0.12em;
 }
+
+.glass-ridge {position:absolute;pointer-events:none;}
+.glass-lab {flex:none;min-width:0;margin:4px 4px 0;padding-top:3px;border-top:1px solid #ffffff18;}
+.glass-launch {display:flex;align-items:center;gap:7px;width:100%;padding:5px 6px;font-size:11px;color:#c9cccf;}
+.glass-launch:hover {color:white;} .glass-launch span {margin-left:auto;}

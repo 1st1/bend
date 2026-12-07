@@ -28,6 +28,8 @@ Drag a sidebar tab or pane title onto the simulated desktop to tear it off. A ta
 
 **Split study** (`?cinema`) follows a cursor through two splits of the real Bend window. Play the sequence, pick a shot, or move the pointer over the stage to orbit. Escape interrupts playback. Reduced Motion keeps the camera flat.
 
+Open **Titlebar glass** at the bottom of the playground or desktop sidebar to try a draft material. Open field notes and scroll its content under the titlebar. Adjust the two blur bands, backdrop saturation and brightness, tint, and bevel gradients. **Show original** compares the baseline; **Copy settings** exports the recipe as JSON. Closing the editor restores the baseline and keeps the draft values locally for next time.
+
 Right-click a publication link (or focus it and press Shift+F10) for Bend’s link destinations. A new tab opens in the background; a new pane opens to the right of its source. **Open Link in New Window** works on the desktop and is disabled in the single-window playground. Third-party iframe contents use their own menus.
 
 Vercel UI SDK handles the shared menus and permission submenus, palette dialogs, playground topic tabs, toggles and experiments popover. Swift still supplies application commands and address-selection decisions. The playground always presents its window as active, including while a toolbar control or publication owns keyboard focus.

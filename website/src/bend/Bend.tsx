@@ -8,9 +8,9 @@ import "./app.css";
 import { BrowserShell } from "./generated/BrowserChrome";
 import { ResizeStrip } from "../macos/ResizeStrip";
 import { useWindowFocus } from "../macos/useWindowFocus";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { lazy,Suspense,useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
-  ArrowUp,
+  SlidersHorizontal,ArrowUp,
   SquarePen,
   ArrowUpRight,
   ExternalLink,
@@ -27,7 +27,7 @@ import {
   X,
   ChevronLeft, ChevronRight, Copy, Clock, Command, Settings, Printer, Hammer, Sparkles, RotateCw, Undo2,
 } from "lucide-react";
-import { atlas, docs, documentFor, film } from "./catalog";
+import { atlas, docs, documentFor, film, journal } from "./catalog";
 import {
   activeTab,
   favoriteTarget,
@@ -87,12 +87,14 @@ export type WorkspaceControls = {
   typeAddress(value: string): void;
   submitAddress(): void;
 };
+const GlassLab=lazy(()=>import("./GlassLab"));
 export default function Bend({
-  children, windowStorage, initialURL, windowKey=true, onNewWindow, onWindowMove,
+  children, windowStorage, initialURL, windowKey=true, glassTools=true, onNewWindow, onWindowMove,
 }: {
   windowStorage?:string;
   initialURL?:string;
   windowKey?:boolean;
+  glassTools?:boolean;
   onNewWindow?:(url?:string)=>void;
   onWindowMove?:(translate:string)=>void;
   children?: (
@@ -344,6 +346,7 @@ export default function Bend({
     (base: Tree, next: Tree) => dispatch({ type: "resize", base, next }),
     [],
   );
+  const [glassOpen,setGlassOpen]=useState(false);
   const sidebarVisible = small ? drawer : s.sidebar;
   const showMovie = () => {
     dispatch({ type: "play" });
@@ -372,6 +375,10 @@ export default function Bend({
             onEnter={cancelDismiss}
             onLeave={dismissPeek}
           >
+            {glassTools && <div className="glass-lab">
+              <button className="glass-launch" aria-expanded={glassOpen} onClick={()=>setGlassOpen(!glassOpen)}><SlidersHorizontal size={13}/> Titlebar glass <span>{glassOpen?'−':'+'}</span></button>
+              {glassOpen && <Suspense fallback={<small>Loading controls…</small>}><GlassLab shell={shell} opaque={opaque} openSample={()=>dispatch({type:'new',url:journal.url})}/></Suspense>}
+            </div>}
             {s.player && (
               <Player
                 s={s}
@@ -579,7 +586,7 @@ export default function Bend({
           target.matches(".tablist") &&
           target.scrollHeight > target.clientHeight
         ) &&
-        !target.closest("button,.pane-tools,.lights,.player,[data-tab-slot]")
+        !target.closest("button,.pane-tools,.lights,.player,.glass-lab,[data-tab-slot]")
       }
       className={`bend-surface browser${opaque ? " opaque" : ""}`}
       data-key={windowKey}

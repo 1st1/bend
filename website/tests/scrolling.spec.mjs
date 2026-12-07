@@ -103,3 +103,35 @@ test("scrolling page colors pass beneath the stationary glass toolbar", async ({
     "bright content leaking around the header corners",
   ).toBeLessThanOrEqual(8);
 });
+
+test('titlebar glass draft tunes two distinct blur bands and exports the visible settings',async({page,browserName})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.copiedGlass=s}}));
+  await page.goto('/');
+  const toggle=page.getByRole('button',{name:/Titlebar glass/});await toggle.click();
+  await page.getByRole('button',{name:'Open field notes'}).click();
+  const strong=page.getByRole('slider',{name:'Strong blur',exact:true}), light=page.getByRole('slider',{name:'Light blur',exact:true});
+  const header=page.locator('.pane.active .pane-head');
+  await page.addStyleTag({content:'.web-pane .page-body::before{background:repeating-linear-gradient(to right,#000 0 10px,#fff 10px 20px)}'});
+  async function contrast(y){const im=PNG.sync.read(await header.screenshot({scale:'css'}));const samples=[];
+    for(let x=150;x<230;x++)samples.push(im.data[4*(y*im.width+x)]);return Math.max(...samples)-Math.min(...samples)}
+  await light.press('Home');await strong.press('Home');const clear=await contrast(9);
+  await strong.press('End');await expect(strong).toHaveValue('60');
+  // On this macOS runner only headless Chromium actually composites backdrop
+  // filters (even a standalone blur over stripes is unfiltered in the other two).
+  if(browserName==='chromium'){expect(await contrast(9)).toBeLessThan(clear-30);expect(await contrast(36)).toBeGreaterThan(30)}
+  const filters=()=>header.evaluate(el=>['::before','::after'].map(k=>getComputedStyle(el,k).backdropFilter));
+  expect(await filters()).toEqual([expect.stringContaining('blur(60px)'),expect.stringContaining('blur(0px)')]);
+  await page.addStyleTag({content:'.web-pane .page-body::before{background:#eb4136}'});
+  async function pixel(){const im=PNG.sync.read(await header.screenshot({scale:'css'}));const i=4*(36*im.width+175);return [...im.data.slice(i,i+3)]}
+  const tinted=await pixel();expect(tinted[0]-tinted[2]).toBeGreaterThan(30);
+  await page.getByRole('slider',{name:'Backdrop saturation'}).press('Home');
+  const gray=await pixel();if(browserName==='chromium')expect(Math.max(...gray)-Math.min(...gray)).toBeLessThan(8);
+  await page.getByRole('slider',{name:'Backdrop brightness'}).press('Home');
+  if(browserName==='chromium')expect((await pixel())[0]).toBeLessThan(gray[0]-15);
+  for(const filter of await filters())expect(filter).toMatch(/saturate\(0%?\) brightness\(0%?\)/);
+  await page.getByRole('button',{name:'Copy settings'}).click();const recipe=await page.evaluate(()=>JSON.parse(window.copiedGlass));
+  expect(recipe).toMatchObject({material:'bend-pane-titlebar',version:1,strongBlur:60,lightBlur:0,saturation:0,brightness:0,ridgeWidth:5});
+  await page.getByRole('button',{name:'Show original'}).click();await expect(page.locator('.browser')).not.toHaveAttribute('data-glass-lab','');
+  await page.reload();await toggle.click();await expect(strong).toHaveValue('60');await expect(light).toHaveValue('0');
+  await page.getByRole('button',{name:'Reset',exact:true}).click();await expect(strong).toHaveValue('24');
+});

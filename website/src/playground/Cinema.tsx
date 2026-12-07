@@ -13,7 +13,7 @@ const shots=[
   ['Wide','Three views of the same ridgeline.'],
 ] as const;
 export default function Cinema(){
-  return <Bend>{(window,controls)=><Studio controls={controls}>{window}</Studio>}</Bend>;
+  return <Bend glassTools={false}>{(window,controls)=><Studio controls={controls}>{window}</Studio>}</Bend>;
 }
 function Studio({children,controls}:{children:ReactNode;controls:WorkspaceControls}){
   const stage=useRef<HTMLDivElement>(null), rig=useRef<HTMLDivElement>(null), current=useRef(controls);

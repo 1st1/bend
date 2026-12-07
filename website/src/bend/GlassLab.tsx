@@ -1,0 +1,56 @@
+import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from 'react';
+import {Slider,SliderControl,SliderTrack,SliderIndicator,SliderThumb} from '@ui-sdk/react/slider';
+import {Button} from '@ui-sdk/react/button';
+import './glass-lab.css';
+
+// The keys are also the CSS variable suffixes and the portable recipe format.
+const knobs = [
+  ['strongBlur','Strong blur','px',0,60,24], ['lightBlur','Light blur','px',0,20,3],
+  ['strongCoverage','Strong blur area','%',0,100,68],
+  ['saturation','Backdrop saturation','%',0,250,100], ['brightness','Backdrop brightness','%',0,200,100],
+  ['tint','Dark tint','%',0,90,38],
+  ['ridgeWidth','Top bevel depth','px',1,16,5], ['highlight','Top highlight','%',0,100,32],
+  ['shade','Ridge shadow','%',0,100,24], ['glint','Bottom glint','%',0,100,14],
+] as const;
+type Recipe=Record<typeof knobs[number][0],number>;
+const defaults=Object.fromEntries(knobs.map(([key,,,,,v])=>[key,v])) as Recipe;
+const storage='bend.pane-titlebar-glass.v1';
+function draft(){
+  const value={...defaults};
+  try{const saved=JSON.parse(localStorage.getItem(storage)??'null');
+    for(const [key,,,min,max] of knobs)if(Number.isInteger(saved?.[key]))value[key]=Math.max(min,Math.min(max,saved[key]));
+  }catch{/* Storage is optional. */}return value;
+}
+export default function GlassLab({shell,openSample,opaque}:{shell:RefObject<HTMLDivElement|null>;openSample:()=>void;opaque:boolean}){
+  const [recipe,setRecipe]=useState(draft),[original,setOriginal]=useState(false),[status,setStatus]=useState('');
+  const fallback=useRef<HTMLTextAreaElement>(null);
+  const text=JSON.stringify({material:'bend-pane-titlebar',version:1,...recipe},null,2);
+  useLayoutEffect(()=>{
+    const el=shell.current;if(!el)return;
+    for(const [key,,unit] of knobs)el.style.setProperty(`--glass-${key}`,recipe[key]+unit);
+    el.toggleAttribute('data-glass-lab',!original);
+    return ()=>{el.removeAttribute('data-glass-lab');for(const [key] of knobs)el.style.removeProperty(`--glass-${key}`)};
+  },[recipe,original,shell]);
+  useEffect(()=>{try{localStorage.setItem(storage,JSON.stringify(recipe))}catch{}},[recipe]);
+  useEffect(()=>{if(status==='Select and copy below.')fallback.current?.select()},[status]);
+  return <div className="glass-settings">
+    <div className="glass-scroll">
+    <p>Scroll a page under its titlebar. Strong blur covers the top; light blur reveals detail at the bottom. Saturation and brightness affect the page underneath, before tint and highlights.</p>
+    <div className="glass-actions"><Button onClick={openSample}>Open field notes</Button>
+      <Button aria-pressed={original} onClick={()=>setOriginal(!original)}>{original?'Show draft':'Show original'}</Button></div>
+    {opaque && <p>Turn off Opaque chrome to preview glass.</p>}
+    <p className="glass-reduced">Reduce Transparency is on; the titlebar stays opaque.</p>
+    {knobs.map(([key,label,unit,min,max])=><Slider className="glass-knob" key={key} min={min} max={max} step={1} value={recipe[key]}
+      onValueChange={v=>{setRecipe(r=>({...r,[key]:v}));setOriginal(false);setStatus('')}}>
+      <div>{label}<span>{recipe[key]}{unit}</span></div>
+      <SliderControl className="glass-slider"><SliderTrack><SliderIndicator/><SliderThumb aria-label={label}/></SliderTrack></SliderControl>
+      {key==='strongCoverage' && <small>Height of the strongly blurred band, measured from the top.</small>}
+      {key==='ridgeWidth' && <small>Height of the bright lip. Its shadow fades over the same distance below.</small>}
+    </Slider>)}
+    </div>
+    <div className="glass-actions"><Button onClick={async()=>{try{await navigator.clipboard.writeText(text);setStatus('Settings copied.')}catch{setStatus('Select and copy below.')}}}>Copy settings</Button>
+      <Button onClick={()=>{setRecipe({...defaults});setOriginal(false);setStatus('Draft reset.')}}>Reset</Button></div>
+    <small role="status">{status||'Draft kept in this browser.'}</small>
+    {status==='Select and copy below.' && <textarea ref={fallback} readOnly aria-label="Glass settings JSON" value={text}/>}
+  </div>;
+}
