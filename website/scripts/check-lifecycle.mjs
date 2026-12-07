@@ -14,9 +14,10 @@ try {
   const sharedVisits=path.join(tmp,"shared-visits.json");
   const linkBack=path.join(tmp,"link-back.json");
   const siteClear=path.join(tmp,"clear-site.json");
-  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace|websiteVisitsTrace|websiteSharedVisitsTrace|websiteLinkBackTrace|websiteSiteClearTrace"], {
+  const legacyStack=path.join(tmp,"legacy-stack.json");
+  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace|websiteVisitsTrace|websiteSharedVisitsTrace|websiteLinkBackTrace|websiteSiteClearTrace|websiteLegacyStackTrace"], {
     stdio: "inherit",
-    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace, BEND_VISITS_TRACE: visitTrace, BEND_SHARED_VISITS:sharedVisits,BEND_LINK_BACK_TRACE:linkBack,BEND_SITE_CLEAR_TRACE:siteClear },
+    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace, BEND_VISITS_TRACE: visitTrace, BEND_SHARED_VISITS:sharedVisits,BEND_LINK_BACK_TRACE:linkBack,BEND_SITE_CLEAR_TRACE:siteClear,BEND_LEGACY_STACK_TRACE:legacyStack },
   });
   server = await createServer({
     root,
@@ -33,7 +34,7 @@ try {
     mru: ["base"],
     favorites: [favoriteRecord("https://example.test/home")],
   };
-  // An existing desktop window can still go Back after migration and reload.
+  // Use the same window serialization and navigation adapters as the desktop.
   const {restoreWorkspace,serializeWorkspace}=await server.ssrLoadModule('/src/bend/restoreWorkspace.ts');
   const {DesktopHistory,parentHistory}=await server.ssrLoadModule('/src/bend/desktopHistory.ts');
   const {partitionWindow,canNavigateBack}=await server.ssrLoadModule('/src/bend/sessionHost.ts');
@@ -84,14 +85,38 @@ try {
     assert.deepEqual(windows.map(w=>parentHistory(profile).view(w).history.visits),views,event);
     console.log(`Shared WebKit visits: ${event} → ${views.map(v=>v.length).join('/')}`);
   }
-  const url='https://example.test/home', tree={id:'old-page',cursor:1,history:['bend://start',url],pinned:true,pinnedURL:url};
-  const migrated=restoreWorkspace(JSON.stringify({...initial(),navigation:undefined,workspaces:undefined,
+  const legacy=JSON.parse(fs.readFileSync(legacyStack)),url=legacy.addresses.at(-1);
+  const stripped=visits=>visits.map(({url,title,date})=>({url,title,date}));
+  const history={visits:stripped(legacy.saved),choices:[]};
+  assert.deepEqual(history.visits.map(v=>v.url),[url,legacy.addresses[0]]);
+  const tree={id:'old-page',cursor:2,history:legacy.addresses,pinned:true,pinnedURL:url};
+  const embedded=restoreWorkspace(JSON.stringify({...initial(),navigation:undefined,workspaces:undefined,history,
     tabs:[{id:'old',tree,focus:tree.id,chat:false,messages:[]}],active:'old',mru:['old'],favorites:[url],favoritePanes:{[url]:tree.id}}));
-  const restored=restoreWorkspace(JSON.stringify(migrated));
-  assert.equal(activeTab(restored).pages[0].favoriteID,url);
-  assert(tabPinned(activeTab(restored)));
-  assert.equal(activeTab(reducer(restored,{type:'back'})).pages[0].address,'bend://start');
-  assert.equal(activeTab(restored).pages[0].address,url);
+  assert.equal(activeTab(embedded).pages[0].favoriteID,url);assert(tabPinned(activeTab(embedded)));
+  const snapshot=(entries,cursor)=>({...embedded,navigation:{[tree.id]:{history:entries,cursor}}});
+  for(let restored of [embedded,restoreWorkspace(JSON.stringify(snapshot(legacy.addresses,2)))]){
+    restored=restoreWorkspace(serializeWorkspace(restored));
+    assert.deepEqual(restored.history.visits,stripped(legacy.disk));
+    for(const {event,address,canBack,canForward,back,forward,visits} of legacy.steps){
+      if(event!=='mounted')restored=reducer(restored,{type:event,at:visits[0].date+1});
+      const page=focused(activeTab(restored)),nav=navigationFor(restored,page);
+      assert.deepEqual([page.address,canNavigateBack(restored,page),nav.cursor+1<nav.history.length,
+        nav.history[nav.cursor-1]??null,nav.history[nav.cursor+1]??null],[address,canBack,canForward,back,forward]);
+      assert.deepEqual(restored.history.visits,history.visits,'migration and rejected traversals do not generate document completions');
+      const mounted=stripped(visits);
+      assert(mounted[0].date>history.visits[0].date);
+      assert.deepEqual(mounted,[{...history.visits[0],date:legacy.steps[0].visits[0].date},...history.visits.slice(1)]);
+    }
+  }
+  // A fix that simply discards the entire stack would also pass at C alone.
+  const neighbor=url+'-next',earlier=url+'-prior';
+  const middle=restoreWorkspace(JSON.stringify(snapshot([...legacy.addresses.slice(0,-1),earlier,url,neighbor,'bend://guide'],3)));
+  assert.deepEqual(middle.navigation[tree.id],{history:[earlier,url,neighbor],cursor:1});
+  const internal=snapshot(legacy.addresses,1);
+  const atHistory=restoreWorkspace(JSON.stringify({...internal,workspaces:internal.workspaces.map(w=>({...w,
+    tabs:w.tabs.map(t=>({...t,pages:t.pages.map(p=>({...p,address:'bend://history'}))}))}))}));
+  assert.deepEqual(atHistory.navigation[tree.id],{history:[],cursor:-1});
+  console.log('Legacy stack: both snapshot formats match native reload at C, Back/Forward unavailable, 2 visits; only native document completion refreshes C.');
   const ids = [];
   function key(id) {
     if (!ids.includes(id)) ids.push(id);

@@ -4,6 +4,58 @@ import BrowseCore
 import WebKit
 @testable import Browse
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_LEGACY_STACK_TRACE"] != nil))
+@MainActor func websiteLegacyStackTrace() async throws {
+    _ = NSApplication.shared
+    let path = try #require(ProcessInfo.processInfo.environment["BEND_LEGACY_STACK_TRACE"])
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:root) }
+    let server = try await ExtensionHTTPFixture.start()
+    defer { server.listener.cancel() }
+    let origin = "http://127.0.0.1:\(server.port)", file = root.appendingPathComponent("session.json")
+    let addresses = [origin+"/a","bend://history",origin+"/c"]
+    let json = JSONEncoder(); json.dateEncodingStrategy = .secondsSince1970
+    func visits(_ store:BrowserStore) throws -> Any {
+        try JSONSerialization.jsonObject(with:json.encode(store.history.visits))
+    }
+    func wait(_ done:()->Bool) async throws {
+        for _ in 0..<200 where !done() {try await Task.sleep(for:.milliseconds(50))}
+        try #require(done())
+    }
+    let saved:Any
+    do {
+        let store=BrowserStore(sessionFile:file,persistentExtensions:false)
+        defer {store.stopWindow()}
+        await store.historyLoad?.value
+        let tab=BrowserTab();store.session.workspaces=[Workspace(name:"Tabs",tabs:[tab])];store.select(tab.id)
+        let live=store.controller(for:tab.pages[0])
+        for address in addresses {
+            live.navigate(address)
+            if !address.hasPrefix("bend:"){try await wait {store.history.visits.first?.url == address && !live.webView.isLoading}}
+        }
+        store.save(includingNavigationHistory:true);store.saveHistory()
+        saved=try visits(store)
+    }
+    let store=BrowserStore(sessionFile:file,persistentExtensions:false)
+    defer {store.stopWindow()}
+    await store.historyLoad?.value
+    let disk=try visits(store), page=store.selectedTab.pages[0]
+    let before=store.history.visits.first?.date
+    let live=store.controller(for:page)
+    // No adjacent entry to archive: WebKit actually reloads C. Observe that
+    // completion separately from reading the saved session and history.
+    try await wait {store.history.visits.first?.date != before && !live.webView.isLoading}
+    var steps:[[String:Any]]=[]
+    for event in ["mounted","back","forward"] {
+        if event=="back"{store.goBack(from:page.id)}
+        if event=="forward"{live.webView.goForward()}
+        let list=live.webView.backForwardList
+        steps.append(["event":event,"address":live.address,"canBack":store.canGoBack(from:page.id),"canForward":live.webView.canGoForward,
+            "back":list.backItem?.url.absoluteString as Any? ?? NSNull(),"forward":list.forwardItem?.url.absoluteString as Any? ?? NSNull(),"visits":try visits(store)])
+    }
+    try JSONSerialization.data(withJSONObject:["addresses":addresses,"saved":saved,"disk":disk,"steps":steps]).write(to:URL(fileURLWithPath:path))
+}
+
 @Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_SITE_CLEAR_TRACE"] != nil))
 @MainActor func websiteSiteClearTrace() async throws {
     _ = NSApplication.shared
