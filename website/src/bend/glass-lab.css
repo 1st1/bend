@@ -1,24 +1,18 @@
-/* Both sibling filters sample the scrolling page. Complementary masks trade
-   strong diffusion for detail across a narrow band. The ridges are painted
-   above the filters and below the controls, so label text stays sharp. */
+/* Both blur layers cover the titlebar underneath its tint, bevel and controls. */
   @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)) {
     .browser[data-glass-lab]:not(.opaque) .pane .pane-head {
       overflow:hidden;background:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
-      --glass-band:min(5%,var(--glass-strongCoverage),calc(100% - var(--glass-strongCoverage)));
-      --glass-start:calc(var(--glass-strongCoverage) - var(--glass-band));
-      --glass-end:calc(var(--glass-strongCoverage) + var(--glass-band));
       --glass-color:saturate(var(--glass-saturation)) brightness(var(--glass-brightness));
     }
     .browser[data-glass-lab]:not(.opaque) .pane .pane-head::before,
     .browser[data-glass-lab]:not(.opaque) .pane .pane-head::after {
-      content:'';position:absolute;inset:0 0 -6px;z-index:-3;pointer-events:none;background:none;
+      content:'';position:absolute;inset:0;z-index:-3;pointer-events:none;background:none;
+      opacity:var(--glass-strongOpacity);
       backdrop-filter:blur(var(--glass-strongBlur)) var(--glass-color);-webkit-backdrop-filter:blur(var(--glass-strongBlur)) var(--glass-color);
-      mask-image:linear-gradient(to bottom,rgb(0 0 0 / var(--glass-strongOpacity)) var(--glass-start),transparent var(--glass-end));
-      mask-size:100% calc(100% - 6px);mask-repeat:no-repeat;
     }
     .browser[data-glass-lab]:not(.opaque) .pane .pane-head::after {
+      opacity:var(--glass-lightOpacity);
       z-index:-2;backdrop-filter:blur(var(--glass-lightBlur)) var(--glass-color);-webkit-backdrop-filter:blur(var(--glass-lightBlur)) var(--glass-color);
-      mask-image:linear-gradient(to bottom,transparent var(--glass-start),rgb(0 0 0 / var(--glass-lightOpacity)) var(--glass-end));
     }
     .browser[data-glass-lab]:not(.opaque) .glass-ridge {position:absolute;inset:0;z-index:-1;pointer-events:none;
       background:linear-gradient(to bottom,rgb(255 255 255 / var(--glass-highlight)),transparent var(--glass-ridgeWidth)),

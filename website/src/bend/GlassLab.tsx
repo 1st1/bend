@@ -8,7 +8,6 @@ import {journal,signal} from './catalog';
 const knobs = [
   ['strongBlur','Strong blur','px',0,60,24], ['strongOpacity','Strong blur opacity','%',0,100,100],
   ['lightBlur','Light blur','px',0,20,3], ['lightOpacity','Light blur opacity','%',0,100,100],
-  ['strongCoverage','Strong blur area','%',0,100,68],
   ['saturation','Backdrop saturation','%',0,250,100], ['brightness','Backdrop brightness','%',0,200,100],
   ['tint','Dark tint','%',0,90,38],
   ['ridgeWidth','Top bevel depth','px',1,16,5], ['highlight','Top highlight','%',0,100,32],
@@ -27,11 +26,11 @@ export default function GlassLab({shell,openSample,opaque}:{shell:RefObject<HTML
   const [recipe,setRecipe]=useState(draft),[original,setOriginal]=useState(false),[status,setStatus]=useState('');
   const [solo,setSolo]=useState(false);
   const fallback=useRef<HTMLTextAreaElement>(null);
-  const text=JSON.stringify({material:'bend-pane-titlebar',version:1,...recipe},null,2);
+  const text=JSON.stringify({material:'bend-pane-titlebar',version:2,...recipe},null,2);
   useLayoutEffect(()=>{
     const el=shell.current;if(!el)return;
     for(const [key,,unit] of knobs)el.style.setProperty(`--glass-${key}`,recipe[key]+unit);
-    if(solo)el.style.setProperty('--glass-strongCoverage','0%');
+    if(solo)el.style.setProperty('--glass-strongOpacity','0%');
     el.toggleAttribute('data-glass-lab',!original);
     return ()=>{el.removeAttribute('data-glass-lab');for(const [key] of knobs)el.style.removeProperty(`--glass-${key}`)};
   },[recipe,original,shell,solo]);
@@ -39,7 +38,7 @@ export default function GlassLab({shell,openSample,opaque}:{shell:RefObject<HTML
   useEffect(()=>{if(status==='Select and copy below.')fallback.current?.select()},[status]);
   return <div className="glass-settings">
     <div className="glass-scroll">
-    <p>Scroll a page under its titlebar. Strong blur covers the top; light blur reveals detail at the bottom. Saturation and brightness affect the page underneath, before tint and highlights.</p>
+    <p>Scroll a page under its titlebar. Both blurs cover the entire titlebar. Adjust their opacities to mix them. Saturation and brightness affect the page underneath, before tint and highlights.</p>
     <div className="glass-actions"><Button onClick={()=>openSample(journal.url)}>Open field notes</Button>
       <Button onClick={()=>openSample(signal.url)}>Open Night Signal</Button></div>
     <div className="glass-actions">
@@ -52,14 +51,13 @@ export default function GlassLab({shell,openSample,opaque}:{shell:RefObject<HTML
           if(body&&headline&&body.scrollTop===0)body.scrollTop=headline.getBoundingClientRect().top-body.getBoundingClientRect().top;
         }
       }}>Solo light blur</Button></div>
-    {solo&&!original && <p>Previewing light blur across the whole titlebar. Scroll text behind it and move Light blur. Set Light blur opacity above 0%. Your saved band sizes stay unchanged.</p>}
+    {solo&&!original && <p>Previewing light blur across the whole titlebar. Scroll text behind it and move Light blur. Set Light blur opacity above 0%. The strong layer is temporarily hidden.</p>}
     {opaque && <p>Turn off Opaque chrome to preview glass.</p>}
     <p className="glass-reduced">Reduce Transparency is on; the titlebar stays opaque.</p>
     {knobs.map(([key,label,unit,min,max])=><Slider className="glass-knob" key={key} min={min} max={max} step={1} value={recipe[key]}
       onValueChange={v=>{setRecipe(r=>({...r,[key]:v}));setOriginal(false);setStatus('')}}>
       <div>{label}<span>{recipe[key]}{unit}</span></div>
       <SliderControl className="glass-slider"><SliderTrack><SliderIndicator/><SliderThumb aria-label={label}/></SliderTrack></SliderControl>
-      {key==='strongCoverage' && <small>Height of the strongly blurred band, measured from the top.</small>}
       {key==='ridgeWidth' && <small>Height of the bright lip. Its shadow fades over the same distance below.</small>}
     </Slider>)}
     </div>
