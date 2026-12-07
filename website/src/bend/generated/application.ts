@@ -381,6 +381,26 @@ export function closeOnBack(self: LifecycleHost, pageID: string): void {
   }
 }
 
+export function openPane(self: LifecycleHost, address: string, source: string, fromMainFrame: boolean = true): void {
+  const tab = self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.pages.some(($0) => $0.id === source));
+  if (!(tab != null)) { return; }
+  self.select(tab.id);
+  self.zoomedPane = null;
+  self.editTab(tab.id, ($0) => {
+    split(self.host, $0, "horizontal", source, address);
+    const destination = $0.focusedPane;
+    {
+      const index = firstIndex($0.pages, ($0) => $0.id === destination);
+      if (index != null) {
+        $0.pages[index].originPageID = source;
+      }
+    }
+    if (fromMainFrame) {
+      self.linkOpeners[$0.focusedPane] = source;
+    }
+  });
+}
+
 export function duplicateTab(self: LifecycleHost, id: string): void {
   const wi = firstIndex(self.session.workspaces, ($0) => $0.tabs.some(($0) => $0.id === id));
   if (!(wi != null)) { return; }

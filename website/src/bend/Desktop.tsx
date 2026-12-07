@@ -1,3 +1,4 @@
+import {webLink} from "./linkTarget";
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import Bend,{type WorkspaceControls} from './Bend';
 import native from './generated/actions.json';
@@ -53,6 +54,7 @@ function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:
     function message(e:Event){const msg=(e as CustomEvent).detail;
       if(msg==='activate')server.activate(w);
       else if(msg==='newWindow')callbacks.current.create();
+      else if(webLink(msg?.openLink))server.openLink(msg.openLink);
       else if(msg==='close')callbacks.current.close();
       else if(msg?.client)server.attach(w,msg.client);
       else if(typeof msg?.translate==='string'){
@@ -64,12 +66,12 @@ function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:
     f.addEventListener(windowEvent,message);return()=>f.removeEventListener(windowEvent,message);
   },[server,w]);
   return <div ref={box} className="desktop-window" data-key={w.window.isKeyWindow} style={{left:w.x,top:w.y,zIndex:w.layer}}>
-    <iframe title={`Bend window ${index+1}`} ref={frame} src={`?app-window=${encodeURIComponent(w.id)}`} />
+    <iframe title={`Bend window ${index+1}`} ref={frame} src={`?app-window=${encodeURIComponent(w.id)}${w.initialURL?`&link=${encodeURIComponent(w.initialURL)}`:''}`} />
   </div>;
 }
 function notify(detail:unknown){window.frameElement?.dispatchEvent(new CustomEvent(windowEvent,{detail}))}
 export function Guest({id}:{id:string}){
-  return <CloseWindow.Provider value={()=>notify('close')}><Bend windowStorage={guestStorageKey(id)} onNewWindow={()=>notify('newWindow')} onWindowMove={translate=>notify({translate})}>
+  return <CloseWindow.Provider value={()=>notify('close')}><Bend windowStorage={guestStorageKey(id)} initialURL={webLink(new URLSearchParams(location.search).get('link'))??undefined} onNewWindow={url=>notify(url?{openLink:url}:'newWindow')} onWindowMove={translate=>notify({translate})}>
     {(surface,controls,state,zoom)=><GuestContent controls={controls} state={state} zoom={zoom}>{surface}</GuestContent>}
   </Bend></CloseWindow.Provider>;
 }

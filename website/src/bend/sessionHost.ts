@@ -250,6 +250,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         if (a.kind === "tab") native.reorderTab(store, a.from, a.to, !!a.after);
         else native.moveFavorite(favorites, a.from, a.to);
         break;
+      case "linkPane": native.openPane(store,a.url,a.source); break;
       case "split":
         if (a.url === "bend://start") native.storeSplit(store, a.axis);
         else native.split(host, activeTab(s), a.axis, null, a.url);

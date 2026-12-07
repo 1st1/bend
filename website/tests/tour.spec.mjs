@@ -924,3 +924,39 @@ test("address and command rows emphasize matched text, not chrome selection", as
   await page.getByLabel("Filter commands").fill("Print");
   await expect(page.getByRole("option").filter({hasText:"Print…"})).toBeDisabled();
 });
+
+test('playground link menu opens a background tab or adjacent pane and disables new windows', async ({page})=>{
+  await page.goto('/');
+  await page.locator('[data-tab-id=reading] .tab-select').click();
+  const source=page.frameLocator('.sample-webview').getByRole('link',{name:/Ridge survey/});
+  const menu=page.getByRole('menu',{name:'Link actions'});
+  await source.click({button:'right'});
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open Link in New Tab','Open Link in New Pane','Open Link in New Window']);
+  await expect(menu.getByRole('menuitem',{name:'Open Link in New Window'})).toBeDisabled();
+  await expect(menu).toHaveCSS('border-top-width','0px');
+  const paneItem=menu.getByRole('menuitem',{name:'Open Link in New Pane'});
+  await paneItem.hover();
+  await expect(paneItem).toHaveCSS('background-color','rgb(18, 101, 199)');
+  await menu.getByRole('menuitem',{name:'Open Link in New Window'}).hover();
+  for(const item of await menu.getByRole('menuitem').all())
+    await expect(item).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  await page.keyboard.press('ArrowUp');
+  await expect(menu.locator('button:focus')).toHaveCSS('background-color','rgb(18, 101, 199)');
+  await menu.getByRole('menuitem',{name:'Open Link in New Tab'}).click();
+  await expect(page.locator('.tabrow')).toHaveCount(4);
+  await expect(page.locator('[data-tab-id=reading] .tab-select')).toHaveAttribute('aria-current','page');
+  await source.press('Shift+F10');await menu.getByRole('menuitem',{name:'Open Link in New Pane'}).click();
+  await expect(page.locator('.canvas .pane')).toHaveCount(2);
+  await expect(page.locator('.pane.active h2')).toContainText('North traverse');
+});
+
+test('the playground window stays key while focus moves to controls or the host loses focus',async({page})=>{
+  await page.goto('/');
+  const win=page.getByRole('region',{name:'Bend demo window'}), address=page.getByRole('button',{name:'Address',exact:true});
+  await address.focus();await expect(address).toBeFocused();
+  await page.evaluate(()=>{Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>false});window.dispatchEvent(new Event('blur'))});
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  await expect(win).toHaveAttribute('data-key','true');
+  await page.locator('.stage').click({position:{x:2,y:2}});
+  await expect(win).toBeFocused();
+});

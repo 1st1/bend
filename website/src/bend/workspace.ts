@@ -131,6 +131,7 @@ export type Action =
   | { type: "openFavorite" | "clearSite"; url: string }
   | { type:"navigate"; url:string; chosenQuery?:string }
   | { type: "favorite"; url: string; pane?: string; add?: boolean }
+  | { type:"linkPane"; url:string; source:string }
   | { type: "duplicate"; id: string }
   | { type: "separate"; ids: string[] }
   | { type: "split"; axis: Axis; url: string }
@@ -170,7 +171,7 @@ export function reducer(s: Workspace, a: Action & {at?:number}): Workspace {
   if(a.at===undefined || next===s) return next;
   if(a.type==='new' && a.inBackground){const page=windowTabs(next).find(t=>!windowTabs(s).some(old=>old.id===t.id));return page?{...next,history:recordVisit(next.history,a.url,paneTitle(a.url),a.at)}:next}
   const page=focused(activeTab(next));
-  if(a.type==="openLocation" || a.type==="navigate" || a.type==="split" || a.type==="new" ||
+  if(a.type==="openLocation" || a.type==="navigate" || a.type==="split" || a.type==="linkPane" || a.type==="new" ||
      (a.type==="openFavorite" && windowTabs(next).length>windowTabs(s).length) ||
      ((a.type==="back" || a.type==="forward") && page.id===focused(activeTab(s)).id && navigationFor(next,page).cursor!==navigationFor(s,focused(activeTab(s))).cursor)) {
     const url=urlOf(page);
@@ -192,7 +193,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
     case "select":
       return windowTabs(s).some((t) => t.id === a.id) ? select(s, a.id) : s;
     case "new": case "duplicate": case "reopenClosed": case "cancelEntry": case "openLocation":
-    case "navigate": case "forward": case "back": case "closeTab": case "closePane": case "split":
+    case "linkPane": case "navigate": case "forward": case "back": case "closeTab": case "closePane": case "split":
     case "focus": case "toggleZoom": case "pin": case "pinPane": case "favorite": case "joinTabs": case "reorder":
       return sessionTransaction(s,a);
     case "clearSite": {

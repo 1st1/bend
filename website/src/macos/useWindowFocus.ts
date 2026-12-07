@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 
-export function useWindowFocus(shell: RefObject<HTMLElement | null>) {
+export function useWindowFocus(shell: RefObject<HTMLElement | null>, alwaysKey=false) {
   const [windowKey, setWindowKey] = useState(() => !document.hidden);
   useEffect(() => {
+    if(alwaysKey)return;
     let frame = 0;
     const update = () => {
       cancelAnimationFrame(frame);
@@ -19,7 +20,7 @@ export function useWindowFocus(shell: RefObject<HTMLElement | null>) {
       window.removeEventListener("blur", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, []);
+  }, [alwaysKey]);
   useLayoutEffect(() => {
     const root = shell.current!;
     const focus = () => {
@@ -46,5 +47,5 @@ export function useWindowFocus(shell: RefObject<HTMLElement | null>) {
       window.removeEventListener("hashchange", afterNavigation);
     };
   }, []);
-  return windowKey;
+  return alwaysKey || windowKey;
 }

@@ -15,10 +15,10 @@ const args=n=>(n.args?.args??[]).map(a=>a.expr);
 const bindings={Favorites:['favorites','session','selectedTab','preferencesStore','isPrivate'],BrowserSession:['workspaces','selectedTab'],BrowserTab:['layout','pages','focusedPane','commandClickPaneID'],BrowserWindows:['windows','lastActive'],BrowserWindowSession:['store'],AppDelegate:['store','browserWindows','browserWindowsReady'],BrowserStore:['session','selectedTab','pendingAddressEntry','zoomedPanes','closedItems','sleepingPanes','browsers','zoomedPane','linkOpeners','closeLinkTabOnBack','closeLinkPaneOnBack']};
 export const entries={Favorites:{sidebarTabs:'NativeTab[]',sidebarFavorite:'Favorite | null',favoritePage:'PageHandle | null',favorite:'Favorite | null',canFavorite:'boolean',addFavorite:'string|null',removeFavorite:'void',favoriteTarget:'FavoriteTarget | null',associateFavorite:'void',openFavorite:'void',moveFavorite:'boolean',openLocation:'boolean'},BrowseApp:{main:'void'},BrowserSession:{transferPane:'boolean',detachPane:'string | null',joinTabs:'boolean',removeTransferredPane:'void'},BrowserStore:{isPanePinned:'boolean',setPanePinned:'void',setTabPinned:'void',toggleTabPinned:'void'},BrowserTab:{hasValidLayout:'boolean',isPinned:'boolean',split:'void',closePane:'void',removePaneForTransfer:'void'},BrowserWindows:{newWindow:'WindowContext',active:'WindowContext | undefined'},BrowserWindowSession:{windowShouldClose:'boolean'},AppDelegate:Object.fromEntries(['newWindow','newTab','openLocation','splitRight','splitBelow','closeTab','zoomPane'].map(key=>[key,'void']))};
 const nav={linkPaneToCloseOnBack:'PageHandle | null',linkTabToCloseOnBack:'NativeTab | null',canCloseOnBack:'boolean',canGoBack:'boolean',goBack:'void',closeOnBack:'void'};
-const lifecycle={...nav,duplicateTab:'void',focus:'void',toggleZoom:'void',split:'void',finishInitialAddressEntry:'void',cancelInitialAddressEntry:'boolean',newTab:'void',closeTab:'void',closePage:'void',rememberClosed:'void',reopenClosed:'void',reorderTab:'boolean'};
+const lifecycle={...nav,openPane:'void',duplicateTab:'void',focus:'void',toggleZoom:'void',split:'void',finishInitialAddressEntry:'void',cancelInitialAddressEntry:'boolean',newTab:'void',closeTab:'void',closePage:'void',rememberClosed:'void',reopenClosed:'void',reorderTab:'boolean'};
 Object.assign(entries.BrowserStore,lifecycle);
 entries.AppDelegate.restoreBrowserWindows='void';
-const types={tab:'NativeTab',item:'ClosedItem',workspace:'string | null',inBackground:'boolean',afterCurrent:'boolean',closeIfDownload:'false',pinned:'boolean',axis:'Axis',show:'boolean',sender:'unknown',edge:'Edge',after:'boolean',anchor:'string | null',target:'string'};
+const types={fromMainFrame:'boolean',tab:'NativeTab',item:'ClosedItem',workspace:'string | null',inBackground:'boolean',afterCurrent:'boolean',closeIfDownload:'false',pinned:'boolean',axis:'Axis',show:'boolean',sender:'unknown',edge:'Edge',after:'boolean',anchor:'string | null',target:'string'};
 export function compileApplication(file=source, appSource=root+'Sources/Browse/BrowseApp.swift', targets=entries){
  const modules={Favorites:root+'Sources/Browse/BrowserFavorites.swift',BrowserSession:file,BrowserTab:file,BrowserStore:root+'Sources/Browse/BrowserStore.swift',BrowserWindows:root+'Sources/Browse/BrowserWindows.swift',BrowserWindowSession:root+'Sources/Browse/BrowserWindows.swift',AppDelegate:appSource,BrowseApp:appSource};
  const parsed=new Map();
@@ -94,7 +94,7 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
         if(k==='zip')return `zip(${a.join(', ')})`;
         if(k==='Dictionary')return `Object.fromEntries(${only(a)})`;
         if(k==='remappingPanes')return `self.host.remapping(${v}, new Map(Object.entries(${only(a)})))`;
-        if(k==='split' && v)return `split(self.host, ${v}, ${only(a)})`;
+        if(k==='split' && v)return `split(self.host, ${v}, ${a.join(', ')})`;
         if(k==='editTab' && a.length===1)return `self.editTab(self.selectedTab.id, ${only(a)})`;
         if(['canonicalAddress','nativePageTitle'].includes(k)&&v==='AddressResolver')return `self.${k}(${only(a)})`;
         if(k==='flatMap'&&['originTabID','commandClickPaneID'].includes(f.base.field)||k==='map'&&f.base.fn?.field==='firstIndex')return `optionalMap(${v}, ${only(a)})`;

@@ -175,7 +175,11 @@ export function tabDropSlot<T>(candidates:T[],y:number,midY:(item:T)=>number){
 const header=test(src('Browse/BrowserView'),/var hostsWindowControls: Bool \{\s*let zoomed = store.zoomedPanes\[tab.id\]\s*return ([^\n]+)/)
   .replaceAll('store.sidebarVisible','visible').replace('store.sidebarSide === .right','right').replace('tab.layout.paneIDs.first','first');
 const linkTab=take(store,/private func openLink\([\s\S]*?case \.newTab:\s*newTab\(([^)]+)\)/);
+const choices=take(src('Browse/LinkContextMenu'),/let choices: \[\(String, LinkOpenDestination\)\] = \[([\s\S]+?)\]/).trim().split(/,\s*\n/).map(row=>{
+  const m=/^\("([^"]+)", \.(newTab|newPane|newWindow)\)$/.exec(row.trim());assert(m,row);return {label:m[1],value:m[2]};
+});
 output('navigation-policy',`
+export const linkMenuChoices=${JSON.stringify(choices)} as const;
 export const hostsControls=(visible:boolean,right:boolean,pageID:string,zoomed:string|null,first:string)=>${header};
 export const linkOptions={afterCurrent:${take(linkTab,/afterCurrent: (true|false)/)},inBackground:${take(linkTab,/inBackground: (true|false)/)}};
 export const linkTabBack=${take(store,/session.closeLinkTabOnBack \?\? (true|false)/)},linkPaneBack=${take(store,/session.closeLinkPaneOnBack \?\? (true|false)/)};

@@ -61,22 +61,6 @@
     system-ui,
     sans-serif;
 }
-.menu-material {
-  position: fixed;
-  z-index: 1000;
-  border-radius: 12px;
-  pointer-events: none;
-  background: rgb(83 83 83 / 65%);
-  mix-blend-mode: luminosity;
-  backdrop-filter: blur(13px);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .menu-material {
-    background: #474749;
-    mix-blend-mode: normal;
-    backdrop-filter: none;
-  }
-}
 .workspace-menu button,
 .workspace-menu strong {
   display: flex;
@@ -118,7 +102,7 @@
   position: absolute;
   left: 5px;
 }
-.workspace-menu button:is(:focus, [data-expanded]):enabled {
+.workspace-menu button[data-highlighted]:enabled:not([aria-disabled="true"]) {
   outline: none;
   background: #1265c7;
   color: white;
@@ -212,4 +196,22 @@
 }
 [data-macos-window][data-resizing] iframe {
   pointer-events: none;
+}
+
+.workspace-menu[popover] { border:0; margin:0; background:transparent; }
+.menu-material {
+  position: fixed;
+  z-index: 1000;
+  border-radius: 12px;
+  pointer-events: none;
+  background: rgb(83 83 83 / 65%);
+  mix-blend-mode: luminosity;
+  backdrop-filter: blur(13px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .menu-material {
+    background: #474749;
+    mix-blend-mode: normal;
+    backdrop-filter: none;
+  }
 }

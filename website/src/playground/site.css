@@ -92,8 +92,6 @@
 }
 .chapter-nav {
   position: fixed;
-  inset: auto auto max(108px, calc(env(safe-area-inset-bottom) + 100px)) 50%;
-  translate: -50% 0;
   margin: 0;
   padding: 8px;
   width: 210px;
@@ -126,9 +124,6 @@
   }
   .demo-access button {
     padding-inline: 7px;
-  }
-  .chapter-nav {
-    bottom: max(106px, calc(env(safe-area-inset-bottom) + 102px));
   }
 }
 .demo-access,

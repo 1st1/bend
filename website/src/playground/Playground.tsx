@@ -1,5 +1,8 @@
+import {Popover,PopoverTrigger,PopoverContent} from "@ui-sdk/react/popover";
+import {Tabs,TabsList,TabsTab,TabsPanel} from "@ui-sdk/react/tabs";
+import {Toggle} from "@ui-sdk/react/toggle";
 import "./site.css";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   Search,
   Command,
@@ -25,7 +28,7 @@ const sections = ["General ergonomics", "Tiling browser", "AI"] as const;
 
 export function Playground() {
   return (
-    <Bend>
+    <Bend alwaysKey>
       {(surface, controls) => (
         <section
           id="playground"
@@ -33,7 +36,11 @@ export function Playground() {
           aria-label="Bend playground"
           onContextMenuCapture={(event) => event.preventDefault()}
         >
-          <div className="stage">
+          <div className="stage" onPointerDown={e=>{
+            if(e.target===e.currentTarget || (e.target as Element).matches(".stage-grain")){
+              e.preventDefault();e.currentTarget.querySelector<HTMLElement>("[data-macos-window]")?.focus({preventScroll:true});
+            }
+          }}>
             <div
               className="stage-grain"
               style={{
@@ -70,62 +77,16 @@ function Dock({
   const [section, setSection] = useState<(typeof sections)[number]>(
     sections[0],
   );
-  const experiments = useRef<HTMLDivElement>(null);
+  const [experiments,setExperiments]=useState(false);
   return (
     <>
-      <div
-        className="demo-access"
-        role="group"
-        aria-label="Playground controls"
-      >
-        <div
-          className="dock-tabs"
-          role="tablist"
-          aria-label="Playground topics"
-        >
-          {sections.map((name, i) => (
-            <button
-              key={name}
-              role="tab"
-              id={`dock-tab-${i}`}
-              aria-controls="dock-panel"
-              aria-selected={section === name}
-              tabIndex={section === name ? 0 : -1}
-              onKeyDown={(e) => {
-                const next =
-                  e.key === "ArrowLeft"
-                    ? (i + 2) % 3
-                    : e.key === "ArrowRight"
-                      ? (i + 1) % 3
-                      : e.key === "Home"
-                        ? 0
-                        : e.key === "End"
-                          ? 2
-                          : -1;
-                if (next >= 0) {
-                  e.preventDefault();
-                  const tab = e.currentTarget.parentElement!.children[
-                    next
-                  ] as HTMLButtonElement;
-                  tab.focus();
-                  tab.click();
-                }
-              }}
-              onClick={() => {
-                setSection(name);
-                if (name === "AI" && !chatOpen) send({ type: "chat" });
-              }}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <div
-          className="dock-actions"
-          id="dock-panel"
-          role="tabpanel"
-          aria-labelledby={`dock-tab-${sections.indexOf(section)}`}
-        >
+      <Popover open={experiments} onOpenChange={setExperiments}><Tabs role="group" className="demo-access" aria-label="Playground controls" value={section} loop onValueChange={name=>{
+        if(!name)return;setSection(name);if(name==='AI'&&!chatOpen)send({type:'chat'});
+      }}>
+        <TabsList className="dock-tabs" aria-label="Playground topics">
+          {sections.map(name=><TabsTab key={name} value={name}>{name}</TabsTab>)}
+        </TabsList>
+        <TabsPanel className="dock-actions" key={section} value={section}>
           {section === sections[0] && (
             <>
               <a href="?app" className="desktop-launch">Open desktop</a>
@@ -161,13 +122,13 @@ function Dock({
           )}
           {section === "AI" && (
             <>
-              <button
-                aria-pressed={chatOpen}
-                onClick={() => send({ type: "chat" })}
+              <Toggle
+                pressed={chatOpen}
+                onPressedChange={() => send({ type: "chat" })}
               >
                 <PanelRight />
                 Chat
-              </button>
+              </Toggle>
               <button
                 onClick={() => {
                   if (!chatOpen) send({ type: "chat" });
@@ -185,19 +146,16 @@ function Dock({
           >
             <RotateCcw />
           </button>
-          <button
+          <PopoverTrigger
             aria-label="Experiments"
             title="Experiments"
-            popoverTarget="experiments"
           >
             <Ellipsis />
-          </button>
-        </div>
-      </div>
-      <div
+          </PopoverTrigger>
+        </TabsPanel>
+      </Tabs>
+      <PopoverContent side="top" align="end" sideOffset={10}
         id="experiments"
-        ref={experiments}
-        popover="auto"
         className="chapter-nav"
         aria-label="Experiments"
       >
@@ -207,23 +165,23 @@ function Dock({
             key={id}
             aria-pressed={chapter === id}
             onClick={() => {
-              experiments.current?.hidePopover();
+              setExperiments(false);
               tour(id);
             }}
           >
             <span>0{i + 1}</span> {label}
           </button>
         ))}
-        <button
-          aria-pressed={opaque}
-          onClick={() => {
+        <Toggle
+          pressed={opaque}
+          onPressedChange={() => {
             toggleOpaque();
-            experiments.current?.hidePopover();
+            setExperiments(false);
           }}
         >
           <Layers size={14} /> Opaque chrome
-        </button>
-      </div>
+        </Toggle>
+      </PopoverContent></Popover>
     </>
   );
 }

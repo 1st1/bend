@@ -84,6 +84,7 @@ test("Golden Gate menu transmits different backings through one continuous panel
 }, info) => {
   await page.goto("/");
   await page.locator("[data-tab-id=reading]").click({ button: "right" });
+  await expect(page.getByRole("menu",{name:"Tab actions"})).toBeVisible();
   await page.addStyleTag({
     content: `body:before{content:"";position:fixed;inset:0;z-index:999;background:linear-gradient(to right,black 60px,white 60px 140px,#ff4548 140px 220px,#474747 220px)}.workspace-menu,.menu-material{left:20px!important;top:3px!important}`,
   });

@@ -46,3 +46,15 @@ test('native menu actions route to the key window; sessions restore independentl
   await expect(first.locator('.canvas .pane')).toHaveCount(3);
   await expect(commands.getByRole('button',{name:'Reopen Closed Pane or Tab'})).toBeDisabled();
 });
+
+test('a link window opens alongside its source in the simulated desktop',async({page})=>{
+  await page.goto('/?app');
+  const frame=i=>page.frameLocator('.desktop-window iframe').nth(i);
+  const address=frame(0).getByLabel('Address or search');await address.fill('https://field.example/notes');await address.press('Enter');
+  await frame(0).getByRole('button',{name:'Open the ridge survey'}).click({button:'right'});
+  await frame(0).getByRole('menuitem',{name:'Open Link in New Window'}).click();
+  await expect(frame(1).locator('.pane.active h2')).toContainText('North traverse');
+  await expect(frame(0).locator('.pane.active h2')).toContainText('Reading');
+  await page.reload();
+  await expect(frame(1).locator('.pane.active h2')).toContainText('North traverse');
+});

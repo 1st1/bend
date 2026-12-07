@@ -30,6 +30,8 @@
     "application:report": "node scripts/application-report.mjs"
   },
   "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/react": "0.1.0-beta.24",
     "immer": "^10.2.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",

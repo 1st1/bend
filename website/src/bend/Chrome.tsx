@@ -1,3 +1,4 @@
+import {Dialog,DialogContent} from "@ui-sdk/react/dialog";
 import {commandArrow,addressArrow} from "./generated/interaction-policy";
 import { PinClose, SidebarRow } from "./generated/SidebarRow";
 import { PaneTools } from "./generated/BrowserChrome";
@@ -334,7 +335,7 @@ export function Palette({
   completion?: string | null;
   index: number;
   setIndex: (i: number) => void;
-  close: () => void;
+  close: (escape?:boolean) => void;
 }) {
   const [arrowText,setArrowText]=useState<string|null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -388,24 +389,10 @@ export function Palette({
     const list = ref.current, row = list?.querySelector("[aria-selected=true]");
     if (list && row) revealRow(list, row);
   }, [index]);
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement;
-    const panel = ref.current?.parentElement;
-    ((panel?.querySelector("input") ?? panel) as HTMLElement)?.focus({
-      preventScroll: true,
-    });
-    return () => {
-      if (before?.isConnected) before.focus({ preventScroll: true });
-    };
-  }, []);
   return (
-    <div
-      className="palette-veil"
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
-    >
-      <section
+    <Dialog defaultOpen modal="trap-focus" onOpenChange={(open,detail)=>{if(!open)close(detail.reason==='escape-key')}}>
+      <div className="palette-veil">
+      <DialogContent inline initialFocus={()=>input.current??ref.current?.parentElement} render={<section/>}
         className={"palette frost " + type}
         style={placement}
         tabIndex={-1}
@@ -486,8 +473,8 @@ export function Palette({
             </span>
           </footer>
         )}
-      </section>
-    </div>
+      </DialogContent>
+    </div></Dialog>
   );
 }
 export function Pane({
@@ -525,7 +512,7 @@ export function Pane({
       }
       onFocusCapture={() => send({ type: "focus", id: pane.id })}
       onWheel={(e) => e.stopPropagation()}
-      onPointerDown={() => send({ type: "focus", id: pane.id })}
+      onPointerDown={e => {if(e.button===0)send({ type: "focus", id: pane.id })}}
     >
       <header className="pane-head">
         <SlidingPanel

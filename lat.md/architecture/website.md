@@ -12,6 +12,8 @@ Tabs own split trees and conversations; panes own navigation stacks. Local publi
 
 [[website/src/macos/MacWindow.tsx#MacWindow]] handles focus and movement; the app defines which regions are draggable. [[website/src/macos/ContextMenu.tsx#ContextMenu]] renders menu entries; [[website/src/bend/Menus.tsx#TabMenu]] defines tab actions. Neither primitive depends on the workspace model.
 
+[[website/src/macos/SDKMenu.tsx#SDKMenu]] uses Vercel UI SDK for positioning, focus, submenus and dismissal. The SDK also drives palette dialogs and playground tabs, toggles and popovers. [[website/src/macos/useWindowFocus.ts#useWindowFocus]] keeps the playground window key independently of DOM focus.
+
 [[website/src/showcase/playback.ts#usePlayback]] owns timing and interruption. The playground scripts drive [[website/src/showcase/Cursor.tsx#animateCursor]] and [[website/src/showcase/Keycast.tsx#Keycast]] while invoking the same Bend actions and drop placement code used by direct interaction. The app never imports a demo.
 
 ## Sidebar tab dragging
@@ -87,6 +89,8 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 [The mutation check](../../website/scripts/check-application.mjs) changes Swift menu dispatch and focus in scratch sources and executes the result in the reducer. [The desktop test](../../website/tests/desktop.spec.mjs) checks key-window routing, independent restoration and the pinned-window close veto.
 
 [[website/src/bend/generated/application.ts#closeTab]] returns to a surviving opener or neighboring tab. [[website/src/bend/generated/application.ts#reopenClosed]] restores pane or tab identity using the window-local closed stack. [[website/src/bend/generated/application.ts#openLocation]] redirects different-origin address entry from favorites. [The lifecycle replay](../../website/scripts/check-lifecycle.mjs) checks IDs, order, layout, focus, addresses and availability of reopen against the compiled store after each action.
+
+[[website/src/bend/linkTarget.ts#linkHit]] binds publication link menus to the hit URL and source pane. [[website/src/bend/generated/navigation-policy.ts#linkMenuChoices]] reflects native destination order; [[website/src/bend/generated/application.ts#openPane]] splits beside the source. Only the desktop enables the new-window destination.
 
 ## Native visual references
 

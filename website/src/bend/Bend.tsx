@@ -1,6 +1,8 @@
+import {ContextMenu} from "../macos/ContextMenu";
+import {linkHit,type LinkTarget} from "./linkTarget";
 import {restoreWorkspace} from "./restoreWorkspace";
 import {canNavigateBack} from "./sessionHost";
-import {hostsControls,linkOptions} from "./generated/navigation-policy";
+import {hostsControls,linkOptions,linkMenuChoices} from "./generated/navigation-policy";
 import "./app.css";
 import { BrowserShell } from "./generated/BrowserChrome";
 import { ResizeStrip } from "../macos/ResizeStrip";
@@ -65,6 +67,7 @@ const symbols: Record<string,typeof Globe> = {
   "arrow.clockwise":RotateCw, "doc.on.doc":Copy, printer:Printer, sparkles:Sparkles, clock:Clock,
   "clock.arrow.circlepath":Clock, hammer:Hammer,
 };
+
 type Mode = "commands" | "address" | "recent" | null;
 export type WorkspaceControls = {
   reset(): void;
@@ -84,10 +87,12 @@ export type WorkspaceControls = {
   submitAddress(): void;
 };
 export default function Bend({
-  children, windowStorage, onNewWindow, onWindowMove,
+  children, windowStorage, initialURL, alwaysKey=false, onNewWindow, onWindowMove,
 }: {
   windowStorage?:string;
-  onNewWindow?:()=>void;
+  initialURL?:string;
+  alwaysKey?:boolean;
+  onNewWindow?:(url?:string)=>void;
   onWindowMove?:(translate:string)=>void;
   children?: (
     surface: React.ReactNode,
@@ -105,7 +110,7 @@ export default function Bend({
       const raw=sessionStorage.getItem(key);
       if(raw){return restoreWorkspace(raw);}
     } catch { /* Start fresh if storage is unavailable or obsolete. */ }
-    const tab=makeTab("main",leaf("page","bend://start"));
+    const tab=makeTab("main",leaf("page",initialURL??"bend://start"));
     return {...state,workspaces:[{id:"workspace",tabs:[tab]}],selectedTab:tab.id,mru:[tab.id],favorites:[]};
   });
   useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,JSON.stringify({...s,closedItems:undefined,addressRequest:undefined,pendingEntry:undefined}))}catch{/* The live window remains usable. */}},[s,windowStorage]);
@@ -131,7 +136,7 @@ export default function Bend({
   }, []);
   const [opaque, setOpaque] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
-  const windowKey = useWindowFocus(shell);
+  const windowKey = useWindowFocus(shell,alwaysKey);
   const movie = useFilm();
   const [small, setSmall] = useState(
       () => matchMedia("(max-width: 760px)").matches,
@@ -315,20 +320,16 @@ export default function Bend({
         !root.contains(document.activeElement)
       )
         return;
-      if (mode) {
-        event.preventDefault();
-        if(windowStorage && mode==="address")dispatch({type:"cancelEntry"});
-        setMode(null);
-      } else setDrawer(false);
+      if (!mode) setDrawer(false);
     };
     const blur = () => setMode(null);
     window.addEventListener("keydown", dismiss);
-    window.addEventListener("blur", blur);
+    if(!alwaysKey)window.addEventListener("blur", blur);
     return () => {
       window.removeEventListener("keydown", dismiss);
       window.removeEventListener("blur", blur);
     };
-  }, [mode]);
+  }, [mode,alwaysKey]);
   const ask = (text: string) => {
     dispatch({ type: "ask", text });
     setDraft("");
@@ -398,8 +399,22 @@ export default function Bend({
       )}
     </>
   );
+  const [link,setLink]=useState<LinkTarget|null>(null);
+  const linkAction=useRef(false);
+  const presentLink=(target:LinkTarget)=>{linkAction.current=false;setLink(target)};
+  const showLink=(e:React.MouseEvent|React.KeyboardEvent)=>{
+    const source=(e.target as Element).closest<HTMLElement>('.tree-leaf')?.dataset.pane;
+    const target=source && linkHit(e.nativeEvent,source);
+    if(target){e.preventDefault();presentLink(target)}
+  };
   const canvas = (
-    <main className="canvas" aria-label="Browsing panes">
+    <main className="canvas" aria-label="Browsing panes" onContextMenu={showLink} onKeyDown={e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')showLink(e)}}>
+      {link && <ContextMenu key={`${link.source}:${link.url}:${link.x}:${link.y}`} label="Link actions" at={link} finalFocus={()=>linkAction.current?shell.current:link.trigger} onClose={()=>setLink(null)} entries={linkMenuChoices.map(({value:destination,label})=>({label,disabled:destination==='newWindow'&&!onNewWindow,run:()=>{
+        linkAction.current=true;
+        if(destination==='newTab')dispatch({type:'new',url:link.url,originPageID:link.source,...linkOptions});
+        else if(destination==='newPane')dispatch({type:'linkPane',source:link.source,url:link.url});
+        else onNewWindow?.(link.url);
+      }}))}/>}
       <PaneMotion
         identity={`${chapter}/${t.id}/${zoomed}`}
         topology={layoutShape(t.layout)}
@@ -421,7 +436,7 @@ export default function Bend({
               openAddress={() => open("address")}
             >
               <PageContent
-                doc={documentFor(urlOf(pane))}
+                linkContext={{source:pane.id,open:presentLink}} doc={documentFor(urlOf(pane))}
                 go={(u,newTab) => {
                   if(newTab){dispatch({type:"new",url:u,originPageID:pane.id,...linkOptions});return}
                   dispatch({ type: "focus", id: pane.id });
@@ -598,7 +613,7 @@ export default function Bend({
           index={selectedIndex}
           setIndex={setIndex}
           items={items}
-          close={close}
+          close={escape=>{if(escape&&windowStorage&&mode==="address")dispatch({type:"cancelEntry"});close()}}
         />
       )}
     </MacWindow>

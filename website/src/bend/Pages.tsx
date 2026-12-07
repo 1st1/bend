@@ -1,3 +1,4 @@
+import {linkHit,type LinkTarget} from "./linkTarget";
 import { ArrowUpRight, Mountain, Play, MapPin } from "lucide-react";
 import { atlas, docs, film, journal, library, type Doc } from "./catalog";
 import { Screen, type Film } from "./Player";
@@ -7,7 +8,7 @@ import readingList from "./reading-list.html?raw";
 import chromeCSS from "./generated/chrome.css?raw";
 export function PageContent({
   doc,
-  go,
+  go, linkContext,
   movie,
   mediaVisible,
   borrowed,
@@ -17,6 +18,7 @@ export function PageContent({
   preview = false,
 }: {
   doc: Doc;
+  linkContext?:{source:string;open:(target:LinkTarget)=>void};
   go: (url: string,newTab?:boolean) => void;
   movie?: Film;
   mediaVisible: boolean;
@@ -43,10 +45,15 @@ export function PageContent({
         )}
         onLoad={(e) => {
           // This local publication runs in its own document, like the WKWebView.
-          const page = e.currentTarget.contentDocument;
+          const frame=e.currentTarget, page = frame.contentDocument;
           if (page) {
             // Context-menu events inside the publication don't reach the workspace.
-            page.oncontextmenu = (event) => event.preventDefault();
+            const context=(event:MouseEvent|KeyboardEvent)=>{
+              const target=linkContext && linkHit(event,linkContext.source,frame);
+              if(target){event.preventDefault();linkContext!.open(target)}
+            };
+            page.oncontextmenu = event=>{event.preventDefault();context(event)};
+            page.onkeydown = event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')context(event)};
             page.onclick = (event) => {
               const link = (event.target as Element)?.closest("a");
               if (link) {
@@ -112,7 +119,7 @@ export function PageContent({
             ? visitedURLs(history)
             : docs.slice(0, 4).map((d) => d.url)
           ).map((u) => (
-            <button key={u} onClick={() => go(u)}>
+            <button key={u} data-link-url={u} onClick={() => go(u)}>
               {docs.find((d) => d.url === u)?.title ?? u}
               <ArrowUpRight />
             </button>
@@ -173,7 +180,7 @@ export function PageContent({
               {doc.summary} We set out at first light with a notebook, a folded
               map, and no particular hurry.
             </p>
-            <button className="paperlink" onClick={() => go(atlas.url)}>
+            <button className="paperlink" data-link-url={atlas.url} onClick={() => go(atlas.url)}>
               Open the ridge survey <ArrowUpRight size={13} />
             </button>
           </div>
@@ -223,7 +230,7 @@ export function PageContent({
           </div>
           <div className="copy">
             <p>{doc.summary}</p>
-            <button className="paperlink" onClick={() => go(journal.url)}>
+            <button className="paperlink" data-link-url={journal.url} onClick={() => go(journal.url)}>
               Read field notes ↗
             </button>
           </div>
@@ -263,7 +270,7 @@ export function PageContent({
       )}
       <footer>
         EDITION 01{" "}
-        <button onClick={() => go(library.url)}>Browse index ↗</button>
+        <button data-link-url={library.url} onClick={() => go(library.url)}>Browse index ↗</button>
       </footer>
     </article>
   );
