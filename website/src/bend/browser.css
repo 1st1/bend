@@ -1800,7 +1800,7 @@
 .browser .composer button[aria-label="Send message"]:enabled {
   background: var(--accent-selection);
 }
-.browser :is(.frost, .player, .composer, .favorite-grid button) {
+.browser :is(.frost, .player, .composer) {
   corner-shape: superellipse(1.16);
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -1920,8 +1920,9 @@
 .night-signal p {max-width:55ch;font:18px/1.55 Georgia,serif;color:#ddd;margin:0 0 48px;}
 .signal-art {height:clamp(120px,25cqw,210px);margin:0 0 24px;background:linear-gradient(115deg,#824aff,#ff4eae 57%,#c3ff46);}
 
-.browser.bend-surface[data-key="true"] .sidebar :is(.tabrow.selected,.handle-swatch) {box-shadow:var(--default-tab-handle-shadow);}
-.browser.bend-surface[data-handle-lab] .sidebar :is(.tabrow.selected,.handle-swatch) {box-shadow:var(--tab-handle-shadow);}
+.browser :is(.tabrow,.handle-swatch,.favorite-grid button) {corner-shape:squircle;}
+.browser.bend-surface[data-key="true"] .sidebar :is(.tabrow.selected,.handle-swatch,.favorite-grid .chosen) {box-shadow:var(--default-tab-handle-shadow);}
+.browser.bend-surface[data-handle-lab] .sidebar :is(.tabrow.selected,.handle-swatch,.favorite-grid .chosen) {box-shadow:var(--tab-handle-shadow);}
 
 .handle-preview {flex:none;padding:0 4px 3px;}
 .handle-preview .handle-swatch {height:var(--bend-sidebar-tab-height);line-height:var(--bend-sidebar-tab-height);padding:0 11px;border-radius:var(--bend-sidebar-item-radius);font-size:12px;font-weight:500;color:#e8e8e9;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}

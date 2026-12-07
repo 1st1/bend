@@ -167,6 +167,11 @@ test('tab handle draft follows selection, compares against the original and expo
   expect(await shadow()).not.toBe(draft);await glow.press('Home');
   await page.locator('.tabrow:not(.selected) .tab-select').first().click();expect(await shadow()).toBe(draft);
   await page.getByRole('button',{name:'Show original'}).click();expect(await shadow()).toBe(baseline);
+  await page.locator('.favorite-grid button').first().click();
+  const favorite=page.locator('.favorite-grid .chosen');
+  const favoriteShadow=()=>favorite.evaluate(el=>getComputedStyle(el).boxShadow);
+  expect(await favoriteShadow()).toBe(baseline);
+  await page.getByRole('button',{name:'Show draft'}).click();expect(await favoriteShadow()).toBe(draft);
   await page.getByRole('button',{name:'Copy settings'}).click();expect(await page.evaluate(()=>JSON.parse(window.handleJSON))).toMatchObject({material:'bend-tab-handle',version:2,horizontalHighlight:100,verticalGlow:17});
   await page.reload();await page.getByRole('button',{name:/Tab handles/}).click();await expect(left).toHaveValue('100');
 });
