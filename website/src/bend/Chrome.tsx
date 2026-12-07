@@ -1,3 +1,4 @@
+import {commandArrow,addressArrow} from "./generated/interaction-policy";
 import { PinClose, SidebarRow } from "./generated/SidebarRow";
 import { PaneTools } from "./generated/BrowserChrome";
 import { useDrag } from "../macos/drag";
@@ -307,6 +308,7 @@ export function ResultRow({
   );
 }
 export type Item = {
+  addressText?:string;
   id: string;
   title: string;
   detail: string;
@@ -334,10 +336,11 @@ export function Palette({
   setIndex: (i: number) => void;
   close: () => void;
 }) {
+  const [arrowText,setArrowText]=useState<string|null>(null);
   const input = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
-    if (completion) input.current?.setSelectionRange(query.length,completion.length);
-  }, [query,completion]);
+    if (arrowText===null && completion) input.current?.setSelectionRange(query.length,completion.length);
+  }, [query,completion,arrowText]);
   const [placement, setPlacement] = useState<React.CSSProperties>({});
   useLayoutEffect(() => {
     const host = ref.current?.closest(".browser"),
@@ -419,14 +422,16 @@ export function Palette({
           if (e.key === "ArrowDown" || e.key === "ArrowUp" || (e.key === "Tab" && !e.ctrlKey)) {
             e.preventDefault();
             const step = e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey) ? -1 : 1;
-            for (let i=1; i<=items.length; i++) {
-              const start = index < 0 && step < 0 ? 0 : index;
-              const next = (start+step*i+items.length)%items.length;
-              if (!items[next].disabled) { setIndex(next); break; }
-            }
+            if(type==='address'){
+              const next=addressArrow(items,index,step);
+              setArrowText(items[next]?.addressText??query);setIndex(next);
+            } else if(type==='commands')setIndex(commandArrow(items,index,step));
+            else if(items.length)setIndex((index+step+items.length)%items.length);
+
           } else if (e.key === "Enter") {
             e.preventDefault();
-            if (!items[index]?.disabled) items[index]?.run();
+            const chosen=items[index]??(type==='address'?items.find(i=>i.id==='entered'):undefined);
+            if(!chosen?.disabled)chosen?.run();
           }
         }}
       >
@@ -443,8 +448,9 @@ export function Palette({
                   : "Search actions"
               }
               ref={input}
-              value={completion ?? query}
+              value={arrowText ?? completion ?? query}
               onChange={(e) => {
+                setArrowText(null);
                 const el=e.currentTarget, edit=e.nativeEvent as InputEvent;
                 setQuery(el.value,!edit.isComposing && !edit.inputType?.startsWith("delete") &&
                   el.selectionStart===el.value.length && el.selectionEnd===el.value.length);
@@ -491,7 +497,7 @@ export function Pane({
   pageCount,
   zoomed,
   toggleZoom,
-  hostsControls,
+  hostsControls,canBack,
   send,
   openAddress,
   children,
@@ -502,7 +508,7 @@ export function Pane({
   pageCount: number;
   zoomed: boolean;
   toggleZoom: () => void;
-  hostsControls: boolean;
+  hostsControls: boolean;canBack:boolean;
   send: Send;
   openAddress: () => void;
   children: ReactNode;
@@ -562,7 +568,7 @@ export function Pane({
           </span>
           <span>{title}</span>
         </button>
-        <PaneTools back={pane.cursor > 0} forward={pane.cursor < pane.history.length - 1}
+        <PaneTools back={canBack} forward={pane.cursor < pane.history.length - 1}
           start={d.kind === "native"} loading={false} zoomed={zoomed} pageCount={pageCount}
           returnAddress={pane.pinned && pane.pinnedURL !== d.url ? pane.pinnedURL : undefined}
           act={action => {

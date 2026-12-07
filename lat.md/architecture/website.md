@@ -64,7 +64,7 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [[website/src/bend/history.ts#recordVisit]] and [[website/src/bend/history.ts#recordChoice]] store timestamped session activity; sample documents have no invented visits. [[website/src/bend/address.ts#rankedHits]] combines browser-side match tiers with Swift-derived usage scores and tie breaks. The fixed-clock comparison checks which destination wins after revisits, selections and aging.
 
-[The address comparison](../../website/scripts/check-address.mjs) exercises the same queries and visits in both implementations, including default Enter and deletion-suppressed completion. [The policy generator](../../website/scripts/swift-policy.mjs) also reads sidebar drag constants, bulk-close membership and favorite capacity from native declarations.
+[The address comparison](../../website/scripts/check-address.mjs) exercises the same queries and visits in both implementations, including default Enter and deletion-suppressed completion. [[website/src/bend/generated/interaction-policy.ts#commandArrow]] skips disabled rows and stops at the list ends; [[website/src/bend/generated/interaction-policy.ts#addressArrow]] can return to the typed query. [[website/src/bend/generated/interaction-policy.ts#tabDropSlot]] uses DOM-measured midpoints for the native reorder decision.
 
 ## Reflected SwiftUI views
 
@@ -85,6 +85,8 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 [[website/src/macos/application.ts#HostApplication]] delivers the launch callback. [[website/src/macos/windowServer.ts#WindowServer]] owns stacking and lifetime. [[website/src/bend/sessionHost.ts#sessionTransaction]] supplies the value copies and page handles on which reflected store and session methods operate.
 
 [The mutation check](../../website/scripts/check-application.mjs) changes Swift menu dispatch and focus in scratch sources and executes the result in the reducer. [The desktop test](../../website/tests/desktop.spec.mjs) checks key-window routing, independent restoration and the pinned-window close veto.
+
+[[website/src/bend/generated/application.ts#closeTab]] returns to a surviving opener or neighboring tab. [[website/src/bend/generated/application.ts#reopenClosed]] restores pane or tab identity using the window-local closed stack. [[website/src/bend/generated/application.ts#openLocation]] redirects different-origin address entry from favorites. [The lifecycle replay](../../website/scripts/check-lifecycle.mjs) checks IDs, order, layout, focus, addresses and availability of reopen against the compiled store after each action.
 
 ## Native visual references
 

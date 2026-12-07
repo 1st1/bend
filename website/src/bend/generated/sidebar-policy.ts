@@ -12,7 +12,6 @@ export function closeMember(group:typeof closeGroupIDs[number],index:number,posi
     case "closeTabsBelow": return position > index;
   }
 }
-export const favoriteCapacity = (count:number,limit:number,alreadyListed:boolean) => count < limit || alreadyListed;
 export const favoriteSchemes = ["https", "http"];
 export function alternateCommand(id:string,state:{favorite:boolean;tabPinned:boolean;panePinned:boolean;sidebarVisible:boolean}) {
   switch(id) {

@@ -85,6 +85,50 @@ export function replacingNode(layout: Tree, target: string, transform: (node: Tr
     return null;
   }
 }
+function nodeIDs(layout:Tree):string[] {
+  if (!("axis" in layout)) {
+    const id = layout.id;
+    return [id];
+  } else {
+    const id = layout.id;
+    const first = layout.a;
+    const second = layout.b;
+    return [id].concat(nodeIDs(first), nodeIDs(second));
+  }
+}
+function equalLayout(a:Tree|null,b:Tree):boolean {
+  return !!a && a.id===b.id && ("axis" in a ? "axis" in b && a.axis===b.axis && a.ratio===b.ratio && a.isAutomatic===b.isAutomatic && equalLayout(a.a,b.a) && equalLayout(a.b,b.b) : !("axis" in b));
+}
+export function restoring(layout:Tree,target:string,previous:Tree,page:Leaf,splitID:string):Tree|null {
+  if (!(!(paneIDs(layout).includes(target)))) return null;
+  if (equalLayout(removing(previous, target),layout)) {
+    return previous;
+  }
+  if (!("axis" in previous)) return null;
+  const axis = previous.axis;
+  const fraction = previous.ratio;
+  const first = previous.a;
+  const second = previous.b;
+  const automatic = previous.isAutomatic;
+  const wasFirst = paneIDs(first).includes(target);
+  if (!((wasFirst || paneIDs(second).includes(target)))) return null;
+  {
+    const nested = restoring(layout, target, (wasFirst ? first : second), page, splitID);
+    if (nested != null) {
+      return nested;
+    }
+  }
+  const sibling = (wasFirst ? second : first);
+  for (const anchor of nodeIDs(sibling)) {
+    {
+      const restored = replacingNode(layout, anchor, (current) => ({ id: splitID, axis: axis, ratio: fraction, a: (wasFirst ? page : current), b: (wasFirst ? current : page), isAutomatic: automatic }));
+      if (restored != null) {
+        return restored;
+      }
+    }
+  }
+  return null;
+}
 function ids(node: Tree): string[] {
   if (!("axis" in node)) {
     const id = node.id;

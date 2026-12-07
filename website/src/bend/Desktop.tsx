@@ -11,7 +11,7 @@ import './desktop.css';
 
 const menu={newWindow:swift.menu_newWindow,newTab:swift.menu_newTab,openLocation:swift.menu_openLocation,
   splitRight:swift.menu_splitRight,splitBelow:swift.menu_splitBelow,closeTab:swift.menu_closeTab,zoomPane:swift.menu_zoomPane};
-const selectors=native.main.filter(row=>Object.hasOwn(menu,row.id));
+const selectors=native.main.filter(row=>Object.hasOwn(menu,row.id)||row.id==='reopenClosed');
 const prefix='bend.desktop.v1.';
 export const guestStorageKey=(id:string)=>prefix+'window.'+id;
 
@@ -35,7 +35,7 @@ export function Desktop(){
   };
   return <main className="app-desktop" style={{backgroundImage:`url("${import.meta.env.BASE_URL}golden-gate.jpg")`}}>
     <nav aria-label="Application commands"><strong>Bend</strong>
-      {selectors.map(({id,title})=><button key={id} disabled={id!=='newWindow' && !front?.client} onClick={()=>id==='newWindow' && !front?.client ? create() : front?.client?.perform(id)}>{title}</button>)}
+      {selectors.map(({id,title})=><button key={id} disabled={id!=='newWindow' && (!front?.client || (id==='reopenClosed' && !front.client.canReopen()))} onClick={()=>id==='newWindow' && !front?.client ? create() : front?.client?.perform(id)}>{title}</button>)}
       <button disabled={!front?.client} onClick={()=>front&&close(front)}>Close Window</button>
       {server.windows.length>1 && <select aria-label="Active window" value={front?.id} onChange={e=>{
         const w=server.windows.find(v=>v.id===e.target.value);if(w)server.activate(w);
@@ -76,15 +76,16 @@ export function Guest({id}:{id:string}){
 function GuestContent({children,controls:c,state:s,zoom}:{children:React.ReactNode;controls:WorkspaceControls;state:Workspace;zoom:(id:string)=>void}){
   const tab=activeTab(s);
   const target:MenuTarget={browserWindows:{newWindow:()=>notify('newWindow')},store:{selectedTab:{id:tab.id,focusedPane:tab.focus},
-    requestAddress:()=>c.open('address'),newTab:()=>{c.send({type:'new',url:'bend://start'});c.open('address')},
+    requestAddress:()=>c.open('address'),newTab:()=>c.send({type:'new',url:'bend://start'}),
     split:c.split,closeTab:id=>c.send({type:'closeTab',id}),toggleZoom:zoom}};
   const client=useRef<WindowClient>(null);
-  client.current={requestAddress:target.store.requestAddress,shouldClose:()=>swift.windowShouldClose({store:{session:{workspaces:[{tabs:s.tabs.map(t=>({isPinned:tabPinned(t)}))}]}}},null),
-    perform:id=>{if(Object.hasOwn(menu,id))menu[id as keyof typeof menu](target)}};
+  const canReopen=!!s.closedItems?.length;
+  client.current={canReopen:()=>canReopen,requestAddress:target.store.requestAddress,shouldClose:()=>swift.windowShouldClose({store:{session:{workspaces:[{tabs:s.tabs.map(t=>({isPinned:tabPinned(t)}))}]}}},null),
+    perform:id=>{if(id==='reopenClosed' && canReopen){c.open(null);c.send({type:'reopenClosed'});return}if(Object.hasOwn(menu,id))menu[id as keyof typeof menu](target)}};
   useEffect(()=>{
-    notify({client:{requestAddress:()=>client.current!.requestAddress(),shouldClose:()=>client.current!.shouldClose(),perform:(id:string)=>client.current!.perform(id)}});
+    notify({client:{canReopen:()=>client.current!.canReopen(),requestAddress:()=>client.current!.requestAddress(),shouldClose:()=>client.current!.shouldClose(),perform:(id:string)=>client.current!.perform(id)}});
     const activate=()=>notify('activate');window.addEventListener('focus',activate);document.addEventListener('pointerdown',activate,true);
     return()=>{window.removeEventListener('focus',activate);document.removeEventListener('pointerdown',activate,true)};
-  },[]);
+  },[canReopen]);
   return <div className="desktop-guest">{children}</div>;
 }

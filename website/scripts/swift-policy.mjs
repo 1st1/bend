@@ -72,14 +72,13 @@ export const directCopy = (visit:boolean,query:string) => visit ? {title:${label
 
 const tab=src('Browse/TabReordering'), pane=src('Browse/PaneDragging');
 const [back,hover]=take(tab,/target == \.returnToSource \? (\.milliseconds\(\d+\) : \.milliseconds\(\d+\))/).match(/\d+/g);
-const store=src('Browse/BrowserStore'), favorites=src('Browse/BrowserFavorites');
+const store=src('Browse/BrowserStore');
 const closeGroups=take(store,/enum SidebarCloseGroup[\s\S]+?var commandID: String \{\s*switch self \{([^}]+)/);
 const closeTargets=take(store,/func closeTargets[^\n]+\{([\s\S]+?)\n    \}/);
 assert.match(closeTargets,/guard !tab.isPinned else \{ return nil \}/);
 const ids=Object.fromEntries([...closeGroups.matchAll(/case \.(\w+): "([^"]+)"/g)].map(m=>m.slice(1)));
 const cases=[...closeTargets.matchAll(/case \.(\w+): return (.+?) \? tab.id : nil/g)];
 assert.deepEqual(cases.map(m=>m[1]).sort(),Object.keys(ids).sort());
-const favorite=test(favorites,/func canFavorite[\s\S]+?return (favorites.count [^\n]+)/).replace('favorites.length','count').replace('SidebarFavorite.limit','limit').replace('favorites.contains { $0.address === page.address }','alreadyListed');
 // Bind the evaluated presentation variants to their actual Swift predicates.
 const catalog=JSON.parse(fs.readFileSync(new URL('../src/bend/generated/actions.json',import.meta.url)));
 const palette=src('Browse/BrowseApp').split('func popupCommands()')[1];
@@ -105,7 +104,6 @@ export function closeMember(group:typeof closeGroupIDs[number],index:number,posi
 ${cases.map(m=>`    case ${JSON.stringify(ids[m[1]])}: return ${expression(m[2])};`).join('\n')}
   }
 }
-export const favoriteCapacity = (count:number,limit:number,alreadyListed:boolean) => ${favorite};
 export const favoriteSchemes = ${take(src('BrowseCore/SidebarFavorite'),/guard let url = URL\(string: address\), (\[[^\]]+\]).contains/)};
 export function alternateCommand(id:string,state:{favorite:boolean;tabPinned:boolean;panePinned:boolean;sidebarVisible:boolean}) {
   switch(id) {
@@ -150,4 +148,35 @@ export function compareRank(a:Rank,b:Rank) {
 ${fields.map(([k,op])=>`  if(a.${k} !== b.${k}) return a.${k} ${op} b.${k} ? -1 : 1;`).join('\n')}
   return 0;
 }
+`);
+
+// Extract the two selection paths from the controller. The DOM supplies direction,
+// enabled rows and caret state; arrow selection never changes the typed query.
+const panel=src('Browse/AddressPanelController');
+const arrow=take(panel,/let delta = commandSelector == #selector\(NSResponder.moveDown\(_:\)\) \? 1 : -1\s+if commandProvider != nil \{([\s\S]+?)\s+updateSelection\(\)/);
+function panelExpr(s){return expression(s).replaceAll('results.indices.includes(next)','(next >= 0 && next < results.length)').replaceAll('results[next].command?.isEnabled === false','results[next].disabled === true').replace(/\b(min|max)\(/g,'Math.$1(')}
+const navigation=take(arrow,/^\s*var next = ([^\n]+\n\s*while [^\n]+\n\s*if [^\n]+)$/).trim().split(/\n\s*/);
+const skip=/^while (.+) \{ (next \+= delta) \}$/.exec(navigation[1]);const commit=/^if (.+) \{ selectedResult = next \}$/.exec(navigation[2]);assert(skip&&commit);
+output('interaction-policy',`
+export function commandArrow(results:readonly {disabled?:boolean}[],selectedResult:number,delta:number){
+  let next=${panelExpr(navigation[0])};
+  while (${panelExpr(skip[1])}) { ${skip[2]}; }
+  if (${panelExpr(commit[1])}) selectedResult=next;
+  return selectedResult;
+}
+export const addressArrow=(results:readonly unknown[],selectedResult:number,delta:number)=>${panelExpr(take(panel,/selectedResult = (min\(results.count[^\n]+)/))};
+export function tabDropSlot<T>(candidates:T[],y:number,midY:(item:T)=>number){
+  const before=candidates.find(row=>${take(tab,/let before = candidates.first \{ ([^}]+) \}/).replace('point.y','y').replace('$0.1.midY','midY(row)')});
+  const last=candidates.at(-1),target=${take(tab,/let target = (before [^\n]+)/)};
+  return target===undefined?null:{target,after:${test(tab,/let next = Placement.reorder\(tabID: target.0, after: ([^)]+)/).replace('=== null','=== undefined')}};
+}
+`);
+const header=test(src('Browse/BrowserView'),/var hostsWindowControls: Bool \{\s*let zoomed = store.zoomedPanes\[tab.id\]\s*return ([^\n]+)/)
+  .replaceAll('store.sidebarVisible','visible').replace('store.sidebarSide === .right','right').replace('tab.layout.paneIDs.first','first');
+const linkTab=take(store,/private func openLink\([\s\S]*?case \.newTab:\s*newTab\(([^)]+)\)/);
+output('navigation-policy',`
+export const hostsControls=(visible:boolean,right:boolean,pageID:string,zoomed:string|null,first:string)=>${header};
+export const linkOptions={afterCurrent:${take(linkTab,/afterCurrent: (true|false)/)},inBackground:${take(linkTab,/inBackground: (true|false)/)}};
+export const linkTabBack=${take(store,/session.closeLinkTabOnBack \?\? (true|false)/)},linkPaneBack=${take(store,/session.closeLinkPaneOnBack \?\? (true|false)/)};
+export const originSchemes=${take(src('Browse/FaviconLoader'),/static func sameOrigin[\s\S]*?(\[[^\]]+\]).contains\(scheme\)/)};
 `);

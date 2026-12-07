@@ -50,8 +50,9 @@ function expr(n) {
       }
       if (/^\d+$/.test(n.field)) return `${expr(n.base)}[${n.field}]`;
       if(n.base.name==='edge' && ['axis','isBefore'].includes(n.field)) return `${n.field}(edge)`;
-      if(n.field==='paneIDs' && ['next','source'].includes(n.base.name)) return `paneIDs(${expr(n.base)})`;
+      if(n.field==='paneIDs' && ['next','source','first','second'].includes(n.base.name)) return `paneIDs(${expr(n.base)})`;
       if(n.base.name==='CGRect' && n.field==='null') return 'nullRect';
+      if(n.field==='nodeIDs')return `nodeIDs(${expr(n.base)})`;
       if(n.field==='count') return `${expr(n.base)}.length`;
       if(n.field==='isNull') return `(${expr(n.base)}.x === Infinity)`;
       if(n.field==='isEmpty') return n.base.field==='frame' ? `emptyRect(${expr(n.base)})` : `(!${expr(n.base)}.length)`;
@@ -63,6 +64,11 @@ function expr(n) {
     case 'unresolved_member_expr': return JSON.stringify(n.name);
     case 'sequence_expr': {
       const [a,op,b]=n.elements;
+      if(a.fn?.field==='removing' && op.name==='==' && b.name==='self')return `equalLayout(${expr(a)},layout)`;
+      if(a._kind==='array_expr' && op.name==='+'){
+        assert(n.elements.every((v,i)=>i%2===0||v.name==='+'));
+        return `${expr(a)}.concat(${n.elements.slice(2).filter((_,i)=>i%2===0).map(expr).join(', ')})`;
+      }
       if(n.elements.length===3 && op.name==='+' && ['ids','regions'].includes(a.fn?.name)) return `${expr(a)}.concat(${expr(b)})`;
       if(op?.name==='+=' && a.field==='paneIDs') return `${expr(a)}.push(...${expr(b)})`;
       return `(${n.elements.map(expr).join(' ')})`;
@@ -83,10 +89,11 @@ function expr(n) {
       if(fn.field==='reduce') return `${receiver}.reduce(${values[1]}, ${values[0]})`;
       if(fn.name==='Set') return `new Set(${only(values)})`;
       if(fn.name==='UUID') return 'splitID';
+      if(fn.name==='restoring')return `restoring(layout, ${values.join(', ')}, page, splitID)`;
       if(fn.name==='replacingNode') return `replacingNode(layout, ${values.join(', ')})`;
       if(fn.field==='splitting') return `splitting(${receiver}, ${values.join(', ')}, splitID)`;
       if(['replacingNode','removing'].includes(fn.field)) return `${fn.field}(${receiver}, ${values.join(', ')})`;
-      if(fn._kind==='unresolved_member_expr' && fn.name==='pane') return only(values); // JS leaves already carry their page.
+      if(fn._kind==='unresolved_member_expr' && fn.name==='pane') return only(values)==='target'?'page':only(values); // JS leaves already carry their page.
       if (fn._kind === 'unresolved_dot_expr' && ['automaticUnits','fixingSizes'].includes(fn.field))
         return `${fn.field}(${[expr(fn.base), ...values].join(', ')})`;
       if (fn.field === 'append') return `${expr(fn.base)}.push(${only(values)})`;
@@ -142,6 +149,7 @@ function statements(nodes) {
         const fail=only(statements(n.body.elements)); assert(fail.startsWith('return '));
         return [`if (!("axis" in ${subject})) ${fail}`, ...bindings(pat,subject), ...rest.map(c=>`if (!(${expr(c)})) ${fail}`)];
       }
+      case 'for_each_stmt':return [`for (const ${name(n.pattern)} of ${expr(n.parsed_sequence)}) {`,...statements(n.body.elements),'}'];
       case 'switch_stmt': {
         const subject=expr(n.subject_expr), seen=new Set();
         const branches=n.cases.flatMap((branch,i)=>{
@@ -169,7 +177,8 @@ function statements(nodes) {
         return [...(pre.length?['{',...pre]:[]),`if (${conditions.join(' && ')}) {`,...binds,...statements(n.then_stmt.elements),
           ...(n.else_stmt?['} else {',...statements(n.else_stmt.elements)]:[]),'}',...(pre.length?['}']:[])];
       }
-      case 'call_expr': case 'sequence_expr': return `${expr(n)};`;
+      case 'array_expr': return `return ${expr(n)};`;
+      case 'call_expr': case 'sequence_expr': return `${n.elements?.[0]?._kind==='array_expr'?'return ':''}${expr(n)};`;
       default: return unsupported(n);
     }
   });
@@ -227,6 +236,10 @@ const ops=[
   'export function splitting(layout: Tree, target: string, newID: Leaf, axis: Axis, splitID: string): Tree {',...body(member(layout,'splitting')),'}',
   'export function removing(layout: Tree, target: string): Tree | null {',...body(member(layout,'removing')),'}',
   'export function replacingNode(layout: Tree, target: string, transform: (node: Tree)=>Tree): Tree | null {',...body(member(layout,'replacingNode')),'}',
+  'function nodeIDs(layout:Tree):string[] {',...body(only(member(layout,'nodeIDs').accessors)),'}',
+  'function equalLayout(a:Tree|null,b:Tree):boolean {',
+  'return !!a && a.id===b.id && ("axis" in a ? "axis" in b && a.axis===b.axis && a.ratio===b.ratio && a.isAutomatic===b.isAutomatic && equalLayout(a.a,b.a) && equalLayout(a.b,b.b) : !("axis" in b));','}',
+  'export function restoring(layout:Tree,target:string,previous:Tree,page:Leaf,splitID:string):Tree|null {',...body(member(layout,'restoring')),'}',
   'function ids(node: Tree): string[] {',...body(ids),'}','const paneIDs = ids;',
   'export function inserting(layout: Tree, source: Tree, target: string, edge: Edge, splitID: string): Tree | null {',...body(inserting),'}',
   'export function joinRoot(destination: {layout:Tree}, source: {layout:Tree}, edge: Edge, splitID: string): Tree {',`return ${expr(whole.elements[2])};`,'}',

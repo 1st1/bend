@@ -17,7 +17,7 @@ export function PageContent({
   preview = false,
 }: {
   doc: Doc;
-  go: (url: string) => void;
+  go: (url: string,newTab?:boolean) => void;
   movie?: Film;
   mediaVisible: boolean;
   borrowed: boolean;
@@ -51,7 +51,7 @@ export function PageContent({
               const link = (event.target as Element)?.closest("a");
               if (link) {
                 event.preventDefault();
-                go(link.href);
+                go(link.href,(event.metaKey || event.ctrlKey) && event.shiftKey);
               }
             };
           }
@@ -70,7 +70,7 @@ export function PageContent({
             [library, "A reading list for the trail", "18 points by jo"],
           ] as const).map(([{url, host}, headline, byline]) => {
             return <li key={url}>
-              <a href={url} onClick={e=>{e.preventDefault(); go(url)}}>{headline}</a>{" "}
+              <a href={url} onClick={e=>{e.preventDefault(); go(url,(e.metaKey||e.ctrlKey)&&e.shiftKey)}}>{headline}</a>{" "}
               <small>({host})</small><footer>{byline}</footer>
             </li>;
           })}

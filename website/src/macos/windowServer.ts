@@ -2,7 +2,7 @@
 // scroll surfaces and pointer capture. Only immediate same-origin child frames
 // are registered; embedded web pages never receive application commands.
 export const windowEvent='bend-host-window';
-export type WindowClient={perform:(selector:string)=>void;shouldClose:()=>boolean;requestAddress:()=>void};
+export type WindowClient={canReopen:()=>boolean;perform:(selector:string)=>void;shouldClose:()=>boolean;requestAddress:()=>void};
 export type FrameWindow={id:string;window:{isKeyWindow:boolean};store:{requestAddress():void};
   x:number;y:number;layer:number;client?:WindowClient;pendingAddress:boolean};
 export class WindowServer {

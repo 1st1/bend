@@ -1,3 +1,5 @@
+import {canNavigateBack} from "./sessionHost";
+import {hostsControls,linkOptions} from "./generated/navigation-policy";
 import "./app.css";
 import { BrowserShell } from "./generated/BrowserChrome";
 import { ResizeStrip } from "../macos/ResizeStrip";
@@ -105,7 +107,7 @@ export default function Bend({
     const tab=makeTab("main",leaf("page","bend://start"));
     return {...state,tabs:[tab],active:tab.id,mru:[tab.id],favorites:[],favoritePanes:{}};
   });
-  useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,JSON.stringify(s))}catch{/* The live window remains usable. */}},[s,windowStorage]);
+  useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,JSON.stringify({...s,closedItems:undefined,addressRequest:undefined,pendingEntry:undefined}))}catch{/* The live window remains usable. */}},[s,windowStorage]);
   const dispatch = useCallback((action:Action)=>reduce({...action,at:Date.now()/1000}),[]);
   const [mode, setMode] = useState<Mode>(null),
     [q, setQ] = useState(""),
@@ -154,11 +156,12 @@ export default function Bend({
     mq.addEventListener("change", cb);
     return () => mq.removeEventListener("change", cb);
   }, []);
+  useEffect(()=>{if(windowStorage && s.addressRequest)open("address")},[windowStorage,s.addressRequest]);
   const t = activeTab(s),
     p = focused(t),
     url = urlOf(p),
     favorite = s.favorites.find((u) => s.favoritePanes[u] === p.id);
-  const [zoom, setZoom] = useState<string | null>(null);
+  const zoom=s.zooms?.[t.id];
   const zoomed = zoom === p.id && leaves(t.tree).length > 1;
 
   const send: typeof dispatch = (a: Action) => {
@@ -219,7 +222,7 @@ export default function Bend({
   }
   function tour(c: Chapter) {
     close();
-    setZoom(null);
+    dispatch({type:"clearZoom"});
     movie.el.pause();
     movie.seek(0);
     dispatch({ type: "reset", chapter: c });
@@ -239,7 +242,7 @@ export default function Bend({
     chat: () => { if (!t.chat) send({type:"chat"}); },
     sidebar: () => send({type:"sidebar"}),
     pinPane: () => send({type:"pinPane",id:p.id}),
-    back: p.cursor > 0 ? () => send({type:"back"}) : undefined,
+    back: canNavigateBack(s,p) ? () => send({type:"back"}) : undefined,
     forward: p.cursor+1 < p.history.length && url!=="bend://start" ? () => send({type:"forward"}) : undefined,
     changelog: () => send({type:"navigate",url:"bend://log"}),
     history: () => send({type:"navigate",url:"bend://history"}),
@@ -255,6 +258,7 @@ export default function Bend({
   // The playground also exposes these real main-menu actions through its palette.
   const main: Record<string, () => void> = {openLocation:()=>open("address"), newTab:run({type:"new",url:"bend://start"}),
     splitRight:run({type:"split",axis:"horizontal",url:atlas.url}), splitBelow:run({type:"split",axis:"vertical",url:atlas.url})};
+  if(s.closedItems?.length) main.reopenClosed=run({type:"reopenClosed"});
   if(onNewWindow) main.newWindow=onNewWindow;
   const mainIcons: Record<string,typeof Globe> = {openLocation:Search,newTab:Plus,splitRight:SquareSplitHorizontal,splitBelow:RectangleVertical};
   for (const {id,title,menu} of native.main) if (main[id]) {
@@ -267,8 +271,8 @@ export default function Bend({
   const address = useMemo(()=>mode === "address" ? addressModel(q,s.history,allowAutofill,Date.now()/1000,docs) : null,
     [mode,q,s.history,allowAutofill]);
   const addressItems: Item[] = (address?.rows ?? []).map((row,i)=>({
-    id:row.kind === "action" ? "entered" : `${row.kind}:${i}:${row.url}`, title:row.title, detail:row.detail,
-    icon:row.kind === "history" ? <Globe/> : <Search/>, run:run({type:"navigate",url:row.url,chosenQuery:row.kind==="history" ? q : undefined}),
+    addressText:row.kind==="action"?q:row.url,id:row.kind === "action" ? "entered" : `${row.kind}:${i}:${row.url}`, title:row.title, detail:row.detail,
+    icon:row.kind === "history" ? <Globe/> : <Search/>, run:run({type:"openLocation",url:row.url,chosenQuery:row.kind==="history" ? q : undefined}),
   }));
   const items: Item[] =
     mode === "recent"
@@ -312,6 +316,7 @@ export default function Bend({
         return;
       if (mode) {
         event.preventDefault();
+        if(windowStorage && mode==="address")dispatch({type:"cancelEntry"});
         setMode(null);
       } else setDrawer(false);
     };
@@ -357,7 +362,7 @@ export default function Bend({
             small={small}
             select={showTab}
             previewTab={(id) => {
-              setZoom(null);
+              dispatch({type:"clearZoom"});
               dispatch({ type: "select", id });
             }}
             floating={panelMode === "float"}
@@ -404,21 +409,20 @@ export default function Bend({
           render={(pane) => (
             <Pane
               option={option}
-              hostsControls={
-                !sidebarVisible &&
-                (zoomed || pane.id === leaves(t.tree)[0].id)
-              }
+              canBack={canNavigateBack(s,pane)}
+              hostsControls={hostsControls(sidebarVisible,false,pane.id,zoomed?p.id:null,leaves(t.tree)[0].id)}
               pane={pane}
               active={pane.id === p.id}
               pageCount={leaves(t.tree).length}
               zoomed={zoomed}
-              toggleZoom={() => setZoom(zoomed ? null : pane.id)}
+              toggleZoom={() => dispatch({type:"toggleZoom",id:pane.id})}
               send={send}
               openAddress={() => open("address")}
             >
               <PageContent
                 doc={documentFor(urlOf(pane))}
-                go={(u) => {
+                go={(u,newTab) => {
+                  if(newTab){dispatch({type:"new",url:u,originPageID:pane.id,...linkOptions});return}
                   dispatch({ type: "focus", id: pane.id });
                   dispatch({ type: "navigate", url: u });
                 }}
@@ -585,7 +589,7 @@ export default function Bend({
       )}
       <BrowserShell side="left" visible={sidebarVisible} sidebar={sidebar} canvas={canvas} chat={chat} />
       {mode && (
-        <Palette
+        <Palette key={mode}
           type={mode}
           query={q}
           completion={address?.completion}
@@ -615,7 +619,7 @@ export default function Bend({
     toggleOpaque: () => setOpaque(!opaque),
     openTabs(urls, revealSidebar = false) {
       close();
-      setZoom(null);
+      dispatch({type:"clearZoom"});
       if (small) setDrawer(revealSidebar);
       else if (revealSidebar && !s.sidebar) dispatch({ type: "sidebar" });
       for (const url of urls) dispatch({ type: "new", url });
@@ -628,5 +632,5 @@ export default function Bend({
       setIndex(null);
     },
     submitAddress: () => selectedResult.current?.run(),
-  },s,id=>setZoom(current=>current===id?null:id));
+  },s,id=>dispatch({type:"toggleZoom",id}));
 }

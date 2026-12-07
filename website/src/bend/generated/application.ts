@@ -1,9 +1,177 @@
-// Generated from unchanged BrowseCore session, BrowserWindows and AppDelegate declarations. Run npm run application:generate.
+// Generated from unchanged native application, session and favorite declarations. Run npm run application:generate.
 import { firstIndex, removeWhere } from "../../macos/swiftCollections";
 import type { WindowContext, DesktopHost, MenuTarget, LaunchHost, RestoreTarget } from "../windowHost";
-import type { NativeSession, NativeTab, SessionHost, StoreHost } from "../sessionHost";
+import type { NativeSession, NativeTab, SessionHost, StoreHost, LifecycleHost, ClosedItem, PageHandle, Favorite, NavigationRead, FavoriteRead, FavoriteHost, FavoriteTarget } from "../sessionBindings";
+import { optionalMap } from "../../macos/swiftCollections";
 import type { Axis, Tree } from "../workspace";
 import type { Edge } from "./pane-ops";
+
+export function sidebarTabs(self: FavoriteRead): NativeTab[] {
+  return self.session.workspaces.flatMap(v => v.tabs).filter(($0) => sidebarFavorite(self, $0) == null);
+}
+
+export function sidebarFavorite(self: FavoriteRead, tab: NativeTab): Favorite | null {
+  for (const page of tab.pages) {
+    {
+      const id = page.favoriteID;
+      if (id != null && favoriteTarget(self, id)?.tab.id === tab.id) {
+        return self.favorites.find(($0) => $0.id === id) ?? null;
+      }
+    }
+  }
+  return null;
+}
+
+export function favoritePage(self: FavoriteRead, tab: NativeTab): PageHandle | null {
+  return tab.pages.find(($0) => $0.id === tab.focusedPane) ?? null;
+}
+
+export function favoriteForTab(self: FavoriteRead, tab: NativeTab): Favorite | null {
+  const page = favoritePage(self, tab);
+  if (!(page != null)) { return null; }
+  return self.favorites.find(($0) => $0.id === page.favoriteID) ?? null;
+}
+
+export function canFavorite(self: FavoriteRead, tab: NativeTab): boolean {
+  if (!(!(self.isPrivate))) { return false; }
+  const page = favoritePage(self, tab);
+  if (!(page != null)) { return false; }
+  if (!(favoriteForTab(self, tab) == null)) { return false; }
+  if (!(self.websiteURL(page.address) != null)) { return false; }
+  return self.favorites.length < self.limit || self.favorites.some(($0) => $0.address === page.address);
+}
+
+export function addFavorite(self: FavoriteHost, tabID: string, address: string | null = null, googleAccountEmail: null = null): string|null {
+  if (!(!(self.isPrivate))) { return null; }
+  const tab = self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.id === tabID);
+  if (!(tab != null)) { return null; }
+  const page = favoritePage(self, tab);
+  if (!(page != null)) { return null; }
+  {
+    const existing = favoriteForTab(self, tab);
+    if (existing != null) {
+      return existing.id;
+    }
+  }
+  const address$local = address ?? page.address;
+  if (!(self.websiteURL(address$local) != null)) { return null; }
+  if (!(self.favorites.length < self.limit || self.favorites.some(($0) => $0.address === address$local))) { return null; }
+  let favorite: Favorite;
+  {
+    const existing = self.favorites.find(($0) => $0.address === address$local);
+    if (existing != null) {
+      favorite = existing;
+    } else {
+      const pageTitle = self.existingController(page.id)?.title ?? tab.title;
+      const title = (pageTitle.length === 0) || pageTitle === "New tab" ? URL.parse(page.address)?.host ?? page.address : pageTitle;
+      let created = self.createFavorite(address$local, title);
+      created.googleAccountEmail = googleAccountEmail;
+      favorite = created;
+      self.preferencesStore.session.favorites = self.favorites.concat([favorite]);
+      self.preferencesStore.saveSoon();
+    }
+  }
+  associateFavorite(self, favorite.id, page.id);
+  self.refreshFavoriteIcon(page.id);
+  return favorite.id;
+}
+
+export function removeFavorite(self: FavoriteHost, id: string): void {
+  if (!(!(self.isPrivate))) { return; }
+  self.preferencesStore.session.favorites = self.favorites.filter(($0) => $0.id !== id);
+  self.preferencesStore.saveSoon();
+}
+
+export function favoriteTarget(self: FavoriteRead, id: string): FavoriteTarget | null {
+  const favorite = self.favorites.find(($0) => $0.id === id);
+  if (!(favorite != null)) { return null; }
+  const tabs = self.session.workspaces.flatMap(v => v.tabs);
+  for (const tab of tabs) {
+    {
+      const page = tab.pages.find(($0) => $0.favoriteID === id);
+      if (page != null) {
+        return {tab:tab,page:page};
+      }
+    }
+  }
+  for (const tab of tabs) {
+    {
+      const page = tab.pages.find(($0) => $0.address === favorite.address);
+      if (page != null) {
+        return {tab:tab,page:page};
+      }
+    }
+  }
+  return null;
+}
+
+export function associateFavorite(self: FavoriteHost, id: string, pageID: string): void {
+  for (const tab of self.session.workspaces.flatMap(v => v.tabs)) {
+    if (!(tab.pages.some(($0) => $0.id === pageID || $0.favoriteID === id))) continue;
+    self.editTab(tab.id, (tab) => {
+      for (const index of tab.pages.keys()) {
+        if (tab.pages[index].id === pageID) {
+          tab.pages[index].favoriteID = id;
+        } else {
+          if (tab.pages[index].favoriteID === id) {
+            tab.pages[index].favoriteID = null;
+          }
+        }
+      }
+    });
+  }
+}
+
+export function openFavorite(self: FavoriteHost, id: string): void {
+  const favorite = self.favorites.find(($0) => $0.id === id);
+  if (!(favorite != null)) { return; }
+  {
+    const target = favoriteTarget(self, id);
+    if (target != null) {
+      associateFavorite(self, id, target.page.id);
+      self.select(target.tab.id);
+      self.focus(target.page.id);
+    } else {
+      self.newTab(favorite.launchAddress);
+      self.editTab(self.selectedTab.id, (tab) => {
+        tab.title = favorite.title;
+        tab.pages[0].favoriteID = id;
+      });
+    }
+  }
+}
+
+export function moveFavorite(self: FavoriteHost, id: string, target: string): boolean {
+  let ordered = self.favorites.slice();
+  if (!(id !== target)) { return false; }
+  const from = firstIndex(ordered, ($0) => $0.id === id);
+  if (!(from != null)) { return false; }
+  const to = firstIndex(ordered, ($0) => $0.id === target);
+  if (!(to != null)) { return false; }
+  const moved = ordered.splice(from, 1)[0];
+  ordered.splice(to, 0, moved);
+  self.preferencesStore.session.favorites = ordered;
+  self.preferencesStore.saveSoon();
+  return true;
+}
+
+export function openLocation(self: FavoriteHost, input: string, pageID: string): boolean {
+  const page = self.selectedTab.pages.find(($0) => $0.id === pageID);
+  if (!(page != null)) { return false; }
+  const destination = self.resolve(input);
+  if (!(destination != null)) { return false; }
+  {
+    const favorite = self.favorites.find(($0) => $0.id === page.favoriteID);
+    if (favorite != null && !(self.sameOrigin(URL.parse(favorite.address), destination))) {
+      self.newTab(destination.href, true);
+    } else {
+      self.focus(pageID);
+      self.finishInitialAddressEntry(pageID);
+      self.controller(page).navigate(input);
+    }
+  }
+  return true;
+}
 
 export function main(self: LaunchHost): void {
   const app = self.application;
@@ -43,12 +211,14 @@ export function detachPane(h: SessionHost, self: NativeSession, source: string, 
   if (!(wi != null)) { return null; }
   if (!(sourceTab.pages.length > 1 || !(self.workspaces[wi].tabs.some(($0) => $0.id === sourceTabID)))) { return null; }
   const tab = h.tab(title, [page]);
-  if (anchor != null) {
-    const index = firstIndex(self.workspaces[wi].tabs, ($0) => $0.id === anchor);
-    if (!(index != null)) { return null; }
-    self.workspaces[wi].tabs.splice(index + (after ? 1 : 0), 0, tab);
-  } else {
-    self.workspaces[wi].tabs.push(tab);
+  {
+    if (anchor != null) {
+      const index = firstIndex(self.workspaces[wi].tabs, ($0) => $0.id === anchor);
+      if (!(index != null)) { return null; }
+      self.workspaces[wi].tabs.splice(index + (after ? 1 : 0), 0, tab);
+    } else {
+      self.workspaces[wi].tabs.push(tab);
+    }
   }
   removeTransferredPane(h, self, source, sourceTabID);
   self.selectedTab = tab.id;
@@ -67,16 +237,18 @@ export function joinTabs(h: SessionHost, self: NativeSession, sourceID: string, 
   if (!(ti != null)) { return false; }
   const destination = self.workspaces[wi].tabs[ti];
   let layout: Tree;
-  if (target != null) {
-    const inserted = h.inserting(destination.layout, source.layout, target, edge);
-    if (!(inserted != null)) { return false; }
-    layout = inserted;
-  } else {
-    layout = {id:h.uuid(), axis:h.axis(edge), ratio:0.5, a:h.isBefore(edge) ? source.layout : destination.layout, b:h.isBefore(edge) ? destination.layout : source.layout};
+  {
+    if (target != null) {
+      const inserted = h.inserting(destination.layout, source.layout, target, edge);
+      if (!(inserted != null)) { return false; }
+      layout = inserted;
+    } else {
+      layout = {id:h.uuid(), axis:h.axis(edge), ratio:0.5, a:h.isBefore(edge) ? source.layout : destination.layout, b:h.isBefore(edge) ? destination.layout : source.layout};
+    }
   }
   self.workspaces[wi].tabs[ti].layout = layout;
   self.workspaces[wi].tabs[ti].pages.push(...source.pages);
-  if (self.workspaces[wi].tabs[ti].commandClickPaneID === null) {
+  if (self.workspaces[wi].tabs[ti].commandClickPaneID == null) {
     self.workspaces[wi].tabs[ti].commandClickPaneID = source.commandClickPaneID;
   }
   self.workspaces[wi].tabs[ti].focusedPane = source.focusedPane;
@@ -96,7 +268,7 @@ export function removeTransferredPane(h: SessionHost, self: NativeSession, sourc
   if (self.workspaces[wi].tabs[ti].pages.length > 1) {
     removePaneForTransfer(h, self.workspaces[wi].tabs[ti], source);
   } else {
-    self.workspaces[wi].tabs.splice(ti, 1);
+    self.workspaces[wi].tabs.splice(ti, 1)[0];
     if ((self.workspaces[wi].tabs.length === 0)) {
       self.workspaces[wi].tabs.push(h.tab());
     }
@@ -111,16 +283,18 @@ export function setPanePinned(self: StoreHost, id: string, pinned: boolean): voi
   const tab = self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.pages.some(($0) => $0.id === id));
   if (!(tab != null)) { return; }
   self.editTab(tab.id, (tab) => {
-    const index = firstIndex(tab.pages, ($0) => $0.id === id);
-    if (index != null) {
-      if (pinned && !(tab.pages[index].isPinned)) {
-        tab.pages[index].pinnedAddress = self.existingController(id)?.address ?? tab.pages[index].address;
-      } else {
-        if (!(pinned)) {
-          tab.pages[index].pinnedAddress = null;
+    {
+      const index = firstIndex(tab.pages, ($0) => $0.id === id);
+      if (index != null) {
+        if (pinned && !(tab.pages[index].isPinned)) {
+          tab.pages[index].pinnedAddress = self.existingController(id)?.address ?? tab.pages[index].address;
+        } else {
+          if (!(pinned)) {
+            tab.pages[index].pinnedAddress = null;
+          }
         }
+        tab.pages[index].isPinned = pinned;
       }
-      tab.pages[index].isPinned = pinned;
     }
   });
 }
@@ -137,6 +311,330 @@ export function toggleTabPinned(self: StoreHost, id: string): void {
   const tab = self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.id === id);
   if (!(tab != null)) { return; }
   setTabPinned(self, id, !(isPinned(tab)));
+}
+
+export function linkPaneToCloseOnBack(self: NavigationRead, pageID: string): PageHandle | null {
+  if (!(self.closeLinkPaneOnBack)) { return null; }
+  const tab = self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.pages.some(($0) => $0.id === pageID));
+  if (!(tab != null)) { return null; }
+  if (!(tab.pages.length > 1)) { return null; }
+  if (!(!(isPinned(tab)))) { return null; }
+  const page = tab.pages.find(($0) => $0.id === pageID);
+  if (!(page != null)) { return null; }
+  if (!(!(page.isPinned))) { return null; }
+  if (!(page.originPageID != null)) { return null; }
+  return page;
+}
+
+export function linkTabToCloseOnBack(self: NavigationRead, pageID: string): NativeTab | null {
+  if (!(self.closeLinkTabOnBack)) { return null; }
+  const tab = self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.pages.some(($0) => $0.id === pageID));
+  if (!(tab != null)) { return null; }
+  if (!(tab.originTabID != null)) { return null; }
+  if (!(tab.pages.length === 1)) { return null; }
+  if (!(!(isPinned(tab)))) { return null; }
+  return tab;
+}
+
+export function canCloseOnBack(self: NavigationRead, pageID: string): boolean {
+  return linkPaneToCloseOnBack(self, pageID) != null || linkTabToCloseOnBack(self, pageID) != null;
+}
+
+export function canGoBack(self: NavigationRead, pageID: string): boolean {
+  const controller = self.existingController(pageID);
+  return (controller?.webView.canGoBack === true && controller?.backItemClosesPage !== true) || canCloseOnBack(self, pageID);
+}
+
+export function goBack(self: LifecycleHost, pageID: string): void {
+  const controller = self.existingController(pageID);
+  if (!(controller != null)) { return; }
+  if (controller.backItemClosesPage) {
+    closeOnBack(self, pageID);
+  } else {
+    if (controller.webView.canGoBack) {
+      controller.webView.goBack();
+    } else {
+      closeOnBack(self, pageID);
+    }
+  }
+}
+
+export function closeOnBack(self: LifecycleHost, pageID: string): void {
+  {
+    const page = linkPaneToCloseOnBack(self, pageID);
+    if (page != null) {
+      closePage(self, pageID);
+      {
+        const origin = page.originPageID;
+        if (origin != null) {
+          focus(self, origin);
+        }
+      }
+    } else {
+      {
+        const tab = linkTabToCloseOnBack(self, pageID);
+        if (tab != null) {
+          closeTab(self, tab.id);
+        }
+      }
+    }
+  }
+}
+
+export function focus(self: LifecycleHost, id: string): void {
+  if (!(self.selectedTab.focusedPane !== id)) { return; }
+  if (!(self.selectedTab.pages.some(($0) => $0.id === id))) { return; }
+  {
+    const zoomedPane = self.zoomedPane;
+    if (zoomedPane != null && zoomedPane !== id) {
+      self.zoomedPane = null;
+    }
+  }
+  self.editTab(self.selectedTab.id, ($0) => $0.focusedPane = id);
+}
+
+export function toggleZoom(self: LifecycleHost, id: string): void {
+  focus(self, id);
+  self.zoomedPane = self.zoomedPane === id ? null : id;
+}
+
+export function storeSplit(self: LifecycleHost, axis: Axis): void {
+  const previousPaneID = self.selectedTab.focusedPane;
+  const previousZoom = self.zoomedPane;
+  self.zoomedPane = null;
+  self.editTab(self.selectedTab.id, ($0) => split(self.host, $0, axis));
+  self.pendingAddressEntry = {tabID:self.selectedTab.id, paneID:self.selectedTab.focusedPane, kind:{type:"pane",previous:previousPaneID}, previousZoom:previousZoom};
+  self.requestAddress();
+}
+
+export function finishInitialAddressEntry(self: LifecycleHost, paneID: string): void {
+  if (self.pendingAddressEntry?.paneID === paneID) {
+    self.pendingAddressEntry = null;
+  }
+}
+
+export function cancelInitialAddressEntry(self: LifecycleHost, paneID: string): boolean {
+  const pending = self.pendingAddressEntry;
+  if (!(pending != null)) { return false; }
+  if (!(pending.paneID === paneID)) { return false; }
+  if (!(self.session.selectedTab === pending.tabID)) { return false; }
+  const wi = firstIndex(self.session.workspaces, ($0) => $0.tabs.some(($0) => $0.id === pending.tabID));
+  if (!(wi != null)) { return false; }
+  const ti = firstIndex(self.session.workspaces[wi].tabs, ($0) => $0.id === pending.tabID);
+  if (!(ti != null)) { return false; }
+  const tab = self.session.workspaces[wi].tabs[ti];
+  const page = tab.pages.find(($0) => $0.id === paneID);
+  if (!(page != null)) { return false; }
+  if (!(!(page.isPinned))) { return false; }
+  if (!(page.address === "bend://start")) { return false; }
+  if (!((self.browsers[paneID]?.address ?? "bend://start") === "bend://start")) { return false; }
+  switch (pending.kind.type) {
+  case "tab": {
+    if (!(tab.pages.length === 1)) { return false; }
+    if (!(self.session.workspaces[wi].tabs.length > 1)) { return false; }
+    break;
+  }
+  case "pane": {
+    if (!(tab.pages.length > 1)) { return false; }
+    break;
+  }
+  }
+  self.pendingAddressEntry = null;
+  self.removeController(paneID);
+  switch (pending.kind.type) {
+  case "tab": {
+    const previousTabID = pending.kind.previous;
+    self.zoomedPanes[tab.id] = null;
+    self.session.workspaces[wi].tabs.splice(ti, 1)[0];
+    const previous = self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.id === previousTabID);
+    self.select(previous?.id ?? self.session.workspaces[wi].tabs[Math.min(ti, self.session.workspaces[wi].tabs.length - 1)].id);
+    break;
+  }
+  case "pane": {
+    const previousPaneID = pending.kind.previous;
+    self.editTab(tab.id, ($0) => {
+      closePane(self.host, $0, paneID);
+      if ($0.pages.some(($0) => $0.id === previousPaneID)) {
+        $0.focusedPane = previousPaneID;
+      }
+    });
+    break;
+  }
+  }
+  {
+    const zoom = pending.previousZoom;
+    if (zoom != null && self.selectedTab.pages.some(($0) => $0.id === zoom)) {
+      self.zoomedPane = zoom;
+    }
+  }
+  return true;
+}
+
+export function newTab(self: LifecycleHost, workspace: string | null = null, address: string = "bend://start", linkOpener: string | null = null, originPageID: string | null = null, closeIfDownload: false = false, afterCurrent: boolean = false, inBackground: boolean = false): void {
+  const address$local = self.canonicalAddress(address);
+  const previousTabID = self.session.selectedTab;
+  const index = firstIndex(self.session.workspaces, ($0) => $0.id === workspace) ?? firstIndex(self.session.workspaces, ($0) => $0.tabs.some(($0) => $0.id === self.session.selectedTab)) ?? 0;
+  const title = address$local === "bend://start" ? "New tab" : self.nativePageTitle(address$local) ?? "New tab";
+  let tab = self.host.tab(title, [self.host.page(address$local)]);
+  {
+    const source = originPageID ?? linkOpener;
+    if (source != null) {
+      tab.pages[0].originPageID = source;
+      tab.originTabID = self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.pages.some(($0) => $0.id === source))?.id;
+    }
+  }
+  {
+    if (linkOpener != null) {
+      self.linkOpeners[tab.pages[0].id] = linkOpener;
+    }
+  }
+  const insertion = afterCurrent ? optionalMap(firstIndex(self.session.workspaces[index].tabs, ($0) => $0.id === previousTabID), ($0) => $0 + 1) : null;
+  self.session.workspaces[index].tabs.splice(insertion ?? self.session.workspaces[index].tabs.length, 0, tab);
+  if (inBackground) {
+    self.saveSoon();
+  } else {
+    self.select(tab.id);
+    self.pendingAddressEntry = address$local === "bend://start" ? {tabID:tab.id, paneID:tab.pages[0].id, kind:{type:"tab",previous:previousTabID}, previousZoom:null} : null;
+    if (address$local === "bend://start") {
+      self.requestAddress();
+    }
+  }
+  if (inBackground) {
+    void self.controller(tab.pages[0]);
+  }
+}
+
+export function closeTab(self: LifecycleHost, id: string): void {
+  const tab = self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.id === id);
+  if (!(tab != null)) { return; }
+  if (!(!(isPinned(tab)))) { self.blocked([id,null] as const);
+  return; }
+  self.zoomedPanes[id] = null;
+  if (self.pendingAddressEntry?.tabID === id) {
+    self.pendingAddressEntry = null;
+  }
+  for (const wi of self.session.workspaces.keys()) {
+    const ti = firstIndex(self.session.workspaces[wi].tabs, ($0) => $0.id === id);
+    if (!(ti != null)) { continue; }
+    const closed = self.snapshot(self.session.workspaces[wi].tabs[ti]);
+    const states = self.closedPaneStates(closed.pages.map(v => v.id));
+    for (const page of closed.pages) {
+      self.removeController(page.id);
+    }
+    self.session.workspaces[wi].tabs.splice(ti, 1)[0];
+    const needsReplacement = (self.session.workspaces[wi].tabs.length === 0);
+    if (needsReplacement) {
+      self.session.workspaces[wi].tabs.push(self.host.tab());
+    }
+    rememberClosed(self, {tab:closed, workspaceID:self.session.workspaces[wi].id, tabIndex:ti, paneID:null, replacementID:needsReplacement ? self.session.workspaces[wi].tabs[0].id : null, paneStates:states});
+    if (self.session.selectedTab === id) {
+      const origin = optionalMap(closed.originTabID, (origin) => self.session.workspaces.flatMap(v => v.tabs).find(($0) => $0.id === origin)?.id);
+      self.select(origin ?? self.session.workspaces[wi].tabs[Math.min(ti, self.session.workspaces[wi].tabs.length - 1)].id);
+    }
+    if (needsReplacement && self.session.selectedTab === self.session.workspaces[wi].tabs[0].id) {
+      self.requestAddress();
+    }
+    self.saveSoon();
+    return;
+  }
+}
+
+export function closePage(self: LifecycleHost, id: string): void {
+  const wi = firstIndex(self.session.workspaces, ($0) => $0.tabs.some(($0) => $0.pages.some(($0) => $0.id === id)));
+  if (!(wi != null)) { return; }
+  const ti = firstIndex(self.session.workspaces[wi].tabs, ($0) => $0.pages.some(($0) => $0.id === id));
+  if (!(ti != null)) { return; }
+  const tab = self.session.workspaces[wi].tabs[ti];
+  if (!(tab.pages.find(($0) => $0.id === id)?.isPinned === false)) { return; }
+  if (tab.pages.length === 1) {
+    closeTab(self, tab.id);
+    return;
+  }
+  rememberClosed(self, {tab:self.snapshot(tab), workspaceID:self.session.workspaces[wi].id, tabIndex:ti, paneID:id, replacementID:null, paneStates:self.closedPaneStates([id])});
+  self.editTab(tab.id, ($0) => closePane(self.host, $0, id));
+  if (self.zoomedPanes[tab.id] === id || tab.pages.length === 2) {
+    self.zoomedPanes[tab.id] = null;
+  }
+  self.removeController(id);
+}
+
+export function rememberClosed(self: LifecycleHost, item: ClosedItem): void {
+  self.closedItems.push(item);
+  if (self.closedItems.length > 50) {
+    self.closedItems.splice(0, self.closedItems.length - 50);
+  }
+}
+
+export function reopenClosed(self: LifecycleHost): void {
+  const item = self.closedItems.pop();
+  if (!(item != null)) { return; }
+  for (const [id, state] of item.paneStates) {
+    self.sleepingPanes[id] = state;
+  }
+  const wi = firstIndex(self.session.workspaces, ($0) => $0.id === item.workspaceID) ?? 0;
+  {
+    const paneID = item.paneID;
+    const pageIndex = (paneID != null) ? firstIndex(item.tab.pages, ($0) => $0.id === paneID) : null;
+    if (paneID != null && pageIndex != null) {
+      const page = item.tab.pages[pageIndex];
+      {
+        const ti = firstIndex(self.session.workspaces[wi].tabs, ($0) => $0.id === item.tab.id);
+        if (ti != null) {
+          let tab = self.session.workspaces[wi].tabs[ti];
+          tab.layout = self.host.restoring(tab.layout, paneID, item.tab.layout) ?? self.host.splitting(tab.layout, tab.focusedPane, paneID, "horizontal");
+          tab.pages.splice(Math.min(pageIndex, tab.pages.length), 0, page);
+          tab.focusedPane = paneID;
+          if (tab.commandClickPaneID == null && item.tab.commandClickPaneID === paneID) {
+            tab.commandClickPaneID = paneID;
+          }
+          self.session.workspaces[wi].tabs[ti] = tab;
+        } else {
+          let tab = self.host.tab(item.tab.title, [page]);
+          tab.id = item.tab.id;
+          if (item.tab.commandClickPaneID === paneID) {
+            tab.commandClickPaneID = paneID;
+          }
+          self.session.workspaces[wi].tabs.splice(Math.min(item.tabIndex, self.session.workspaces[wi].tabs.length), 0, tab);
+        }
+      }
+    } else {
+      {
+        const replacementID = item.replacementID;
+        const index = (replacementID != null) ? firstIndex(self.session.workspaces[wi].tabs, ($0) => $0.id === replacementID) : null;
+        if (replacementID != null && index != null) {
+          const replacement = self.session.workspaces[wi].tabs[index];
+          if (!(isPinned(replacement)) && replacement.pages.length === 1 && replacement.pages[0].address === "bend://start" && (self.browsers[replacement.pages[0].id]?.address ?? "bend://start") === "bend://start") {
+            self.removeController(replacement.pages[0].id);
+            self.session.workspaces[wi].tabs.splice(index, 1)[0];
+          }
+        }
+      }
+      self.session.workspaces[wi].tabs.splice(Math.min(item.tabIndex, self.session.workspaces[wi].tabs.length), 0, item.tab);
+    }
+  }
+  self.select(item.tab.id);
+  self.zoomedPane = null;
+}
+
+export function reorderTab(self: LifecycleHost, source: string, target: string, after: boolean): boolean {
+  if (!(source !== target)) { return false; }
+  const wi = firstIndex(self.session.workspaces, ($0) => $0.tabs.some(($0) => $0.id === source));
+  if (!(wi != null)) { return false; }
+  const sourceIndex = firstIndex(self.session.workspaces[wi].tabs, ($0) => $0.id === source);
+  if (!(sourceIndex != null)) { return false; }
+  const targetIndex = firstIndex(self.session.workspaces[wi].tabs, ($0) => $0.id === target);
+  if (!(targetIndex != null)) { return false; }
+  let destination = targetIndex + (after ? 1 : 0);
+  if (sourceIndex < destination) {
+    destination -= 1;
+  }
+  if (!(sourceIndex !== destination)) { return false; }
+  let tabs = self.session.workspaces[wi].tabs.slice();
+  const tab = tabs.splice(sourceIndex, 1)[0];
+  tabs.splice(destination, 0, tab);
+  self.session.workspaces[wi].tabs = tabs;
+  self.saveSoon();
+  return true;
 }
 
 export function isPinned(self: Pick<NativeTab,"pages">): boolean {

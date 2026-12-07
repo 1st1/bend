@@ -1,9 +1,9 @@
-import { sessionTransaction, isTabPinned } from "./sessionHost";
+import type {ClosedItem,PendingEntry} from "./sessionBindings";
+import { sessionTransaction, isTabPinned,visibleTabs,findFavorite } from "./sessionHost";
 import {
   removing as remove, replacingNode, inserting, type Edge,
 } from "./generated/pane-ops";
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
-import native from "./generated/actions.json";
 import { clearSiteHistory, emptyHistory, recordChoice, recordVisit, type History } from "./history";
 export type Axis = "horizontal" | "vertical";
 export type Leaf = {
@@ -12,6 +12,7 @@ export type Leaf = {
   cursor: number;
   pinned?: boolean;
   pinnedURL?: string;
+  originPageID?:string;
 };
 export type Tree =
   | Leaf
@@ -20,11 +21,14 @@ export type Tab = {
   id: string;
   tree: Tree;
   focus: string;
+  originTabID?:string;
   commandClickPaneID?:string;
   chat: boolean;
   messages: { role: "user" | "assistant"; text: string; url?: string }[];
 };
 export type Workspace = {
+  zooms?:Record<string,string|null>;pendingEntry?:PendingEntry|null;
+  closedItems?:ClosedItem[];addressRequest?:number;
   tabs: Tab[];
   active: string;
   mru: string[];
@@ -73,17 +77,10 @@ export const focused = (t: Tab) =>
 export const activeTab = (s: Workspace) =>
   s.tabs.find((t) => t.id === s.active)!;
 export function sidebarTabs(s:Workspace) {
-  const represented=new Set(s.favorites.map(url=>s.favoritePanes[url]));
-  return s.tabs.filter(t=>!leaves(t.tree).some(p=>represented.has(p.id)));
+  return visibleTabs(s);
 }
 export function favoriteTarget(s: Workspace, url: string) {
-  let fallback;
-  for (const tab of s.tabs)
-    for (const pane of leaves(tab.tree)) {
-      if (pane.id === s.favoritePanes[url]) return { tab, pane };
-      if (!fallback && urlOf(pane) === url) fallback = { tab, pane };
-    }
-  return fallback;
+  return findFavorite(s,url);
 }
 export const paneTitle = (url: string) =>
   url === "bend://start" ? "New tab" : documentFor(url).title;
@@ -152,7 +149,10 @@ export type Action =
       type: "select" | "closeTab" | "focus" | "closePane" | "pin" | "pinPane";
       id: string;
     }
-  | { type: "new" | "openFavorite" | "clearSite"; url: string }
+  | { type:"new";url:string;originPageID?:string;afterCurrent?:boolean;inBackground?:boolean }
+  | {type:"reopenClosed"}|{type:"cancelEntry"}|{type:"clearZoom"}|{type:"toggleZoom";id:string}
+  | {type:"openLocation";url:string;chosenQuery?:string}
+  | { type: "openFavorite" | "clearSite"; url: string }
   | { type:"navigate"; url:string; chosenQuery?:string }
   | { type: "favorite"; url: string; pane?: string; add?: boolean }
   | { type: "duplicate"; id: string }
@@ -192,12 +192,13 @@ export function reducer(s: Workspace, a: Action & {at?:number}): Workspace {
   // The view supplies the clock at dispatch, so replay and React's double invocation
   // are deterministic. Selection, drag moves and chapter initialization aren't visits.
   if(a.at===undefined || next===s) return next;
+  if(a.type==='new' && a.inBackground){const page=next.tabs.find(t=>!s.tabs.some(old=>old.id===t.id));return page?{...next,history:recordVisit(next.history,a.url,paneTitle(a.url),a.at)}:next}
   const page=focused(activeTab(next));
-  if(a.type==="navigate" || a.type==="split" || a.type==="new" ||
+  if(a.type==="openLocation" || a.type==="navigate" || a.type==="split" || a.type==="new" ||
      (a.type==="openFavorite" && next.tabs.length>s.tabs.length) ||
-     ((a.type==="back" || a.type==="forward") && page.cursor!==focused(activeTab(s)).cursor)) {
+     ((a.type==="back" || a.type==="forward") && page.id===focused(activeTab(s)).id && page.cursor!==focused(activeTab(s)).cursor)) {
     const url=urlOf(page);
-    const history=a.type==="navigate" && a.chosenQuery
+    const history=(a.type==="navigate" || a.type==="openLocation") && a.chosenQuery
       ? recordChoice(s.history,url,a.chosenQuery,a.at) : s.history;
     return {...next,history:recordVisit(history,url,paneTitle(url),a.at)};
   }
@@ -215,17 +216,6 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
     active: id,
     mru: [id, ...state.mru.filter((k) => k !== id)],
   });
-  const newTab = (page: Leaf, state = s) => {
-    const id = `tab-${s.serial + 1}`;
-    return select(
-      {
-        ...state,
-        serial: s.serial + 1,
-        tabs: [...state.tabs, makeTab(id, page)],
-      },
-      id,
-    );
-  };
   const finishTransfer = (tabs: Tab[], active: string) => select({
     ...s, tabs, serial:s.serial+1,
     mru:s.mru.filter(id=>tabs.some(tab=>tab.id===id)),
@@ -235,8 +225,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
       return initial(a.chapter);
     case "select":
       return s.tabs.some((t) => t.id === a.id) ? select(s, a.id) : s;
-    case "new":
-      return newTab(leaf(`p-${s.serial + 1}`, a.url));
+    case "new": case "reopenClosed": case "cancelEntry": case "openLocation": return sessionTransaction(s,a);
     case "duplicate": {
       const index = s.tabs.findIndex((tab) => tab.id === a.id);
       if (index < 0) return s;
@@ -276,20 +265,9 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
       return {...s,history:clearSiteHistory(s.history,a.url)};
     }
     case "pin": case "pinPane": return sessionTransaction(s,{type:a.type,id:a.id});
-    case "closeTab": {
-      const doomed = s.tabs.find((t) => t.id === a.id);
-      if (!doomed || tabPinned(doomed)) return s;
-      const tabs = s.tabs.filter((x) => x !== doomed),
-        mru = s.mru.filter((id) => id !== doomed.id);
-      const next = { ...s, tabs, mru };
-      return tabs.length
-        ? select(next, t.id === doomed.id ? (mru[0] ?? tabs[0].id) : t.id)
-        : newTab(leaf(`p-${s.serial + 1}`, "bend://start"), next);
-    }
-    case "focus":
-      return leaves(t.tree).some((x) => x.id === a.id)
-        ? edit({ ...t, focus: a.id })
-        : s;
+    case "closeTab": return sessionTransaction(s,{type:a.type,id:a.id});
+    case "clearZoom": return {...s,zooms:{...s.zooms,[t.id]:null}};
+    case "focus": case "toggleZoom": return sessionTransaction(s,{type:a.type,id:a.id});
     case "navigate": {
       const next = edit({
         ...t,
@@ -301,7 +279,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
       });
       return next;
     }
-    case "back":
+    case "back": return sessionTransaction(s,{type:"back"});
     case "forward":
       return edit({
         ...t,
@@ -311,14 +289,13 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
             0,
             Math.min(
               p.history.length - 1,
-              p.cursor + (a.type === "back" ? -1 : 1),
+              p.cursor + 1,
             ),
           ),
         })),
       });
     case "split": return sessionTransaction(s,a);
     case "closePane":
-      if (!('axis' in t.tree) && t.tree.id===a.id) return reducer(s,{type:"closeTab",id:t.id});
       return sessionTransaction(s,{type:"closePane",id:a.id});
     case "detach": {
       const owner = s.tabs.find((tab) =>
@@ -362,45 +339,10 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
       return { ...s, player: true, inline: !s.inline };
     case "dismissPlayer":
       return { ...s, player: false, inline: false };
-    case "favorite": {
-      const favoritePanes = { ...s.favoritePanes };
-      if (s.favorites.includes(a.url) && !a.add) {
-        delete favoritePanes[a.url];
-        return {
-          ...s,
-          favoritePanes,
-          favorites: s.favorites.filter((u) => u !== a.url),
-        };
-      }
-      if (!s.favorites.includes(a.url) && s.favorites.length >= native.favoriteLimit) return s;
-      favoritePanes[a.url] = a.pane ?? p.id;
-      return {
-        ...s,
-        favoritePanes,
-        favorites: [...new Set([...s.favorites, a.url])],
-      };
-    }
-    case "openFavorite": {
-      const target = favoriteTarget(s, a.url);
-      const next = target
-        ? select(edit({ ...target.tab, focus: target.pane.id }), target.tab.id)
-        : newTab(leaf(`p-${s.serial + 1}`, a.url));
-      if (!s.favorites.includes(a.url)) return next;
-      const id = activeTab(next).focus;
-      const favoritePanes = Object.fromEntries(
-        Object.entries(s.favoritePanes).filter(([, v]) => v !== id),
-      );
-      return { ...next, favoritePanes: { ...favoritePanes, [a.url]: id } };
-    }
-    case "reorder": {
-      if (a.kind === "favorite")
-        return { ...s, favorites: reorder(s.favorites, a.from, a.to, a.after) };
-      const source = s.tabs.find((t) => t.id === a.from),
-        dest = s.tabs.find((t) => t.id === a.to);
-      return source && dest
-        ? { ...s, tabs: reorder(s.tabs, source, dest, a.after) }
-        : s;
-    }
+    case "favorite": return sessionTransaction(s,a);
+    case "openFavorite":
+      return s.favorites.includes(a.url)?sessionTransaction(s,{type:"openFavorite",url:a.url}):sessionTransaction(s,{type:"new",url:a.url});
+    case "reorder": return sessionTransaction(s,a);
     case "joinTabs": return sessionTransaction(s,a);
     case "movePane": {
       // In-tab movement belongs to PaneLayout; cross-tab movement to BrowserSession.

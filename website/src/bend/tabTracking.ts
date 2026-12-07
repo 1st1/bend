@@ -1,3 +1,4 @@
+import { tabDropSlot } from "./generated/interaction-policy";
 import { tabThreshold, rowInset, tabHover, tabReturn } from "./generated/sidebar-policy";
 import { revealRow } from "../macos/scrollList";
 import { followPointer } from "../macos/drag";
@@ -246,14 +247,14 @@ export function useTabTracking(
             return;
           }
           paneMarker?.remove();
-          const before = visible.find((slot) => {
+          const placement = tabDropSlot(visible,y,(slot) => {
             const r = slot.getBoundingClientRect();
-            return y < r.top + r.height / 2;
+            return r.top + r.height / 2;
           });
-          const to = (before ?? visible.at(-1))?.dataset.tabSlot;
-          if (to) {
+          const to = placement?.target.dataset.tabSlot;
+          if (to && placement) {
             const ids = all.map((slot) => slot.dataset.tabSlot!),
-              order = reorder(ids, id, to, !before);
+              order = reorder(ids, id, to, placement.after);
             all.forEach((slot, i) =>
               (slot.firstElementChild as HTMLElement).style.setProperty(
                 "--slots",
@@ -267,7 +268,7 @@ export function useTabTracking(
               kind: "tab",
               from: id,
               to,
-              after: !before,
+              after: placement.after,
             };
           }
           returned = !!previewed;

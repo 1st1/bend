@@ -13,7 +13,7 @@
     "search:generate": "node scripts/swift-search.mjs",
     "search:check": "node scripts/swift-search.mjs --check && node scripts/check-search.mjs",
     "application:generate": "node scripts/swift-application.mjs",
-    "application:check": "node scripts/swift-application.mjs --check && node scripts/check-application.mjs",
+    "application:check": "node scripts/swift-application.mjs --check && node scripts/check-application.mjs && node scripts/check-lifecycle.mjs",
     "layout:generate": "node scripts/swift-layout.mjs",
     "layout:check": "node scripts/swift-layout.mjs --check && node scripts/check-pane-size.mjs && node scripts/check-layout-ops.mjs",
     "prebuild": "node scripts/layers.mjs --check",

@@ -843,6 +843,48 @@ test("address Enter follows native selection and respects deletion of an inline 
   await expect(page.locator(".pane.active .pane-name")).toContainText("Ridge survey");
 });
 
+test("panel arrows stop at the list edge and can restore the typed address", async ({page}) => {
+  await page.goto("/");
+  await page.getByRole("button",{name:"Commands",exact:true}).click();
+  const filter=page.getByLabel("Filter commands");
+  await filter.fill("Split");
+  const options=page.locator('[role=option]:enabled');
+  expect(await options.count()).toBeGreaterThan(1);
+  for(let i=0,n=await options.count();i<=n;i++) await filter.press("ArrowDown");
+  await expect(options.last()).toHaveAttribute("aria-selected","true");
+  await filter.press("Escape");
+  await page.getByRole("button",{name:"Address",exact:true}).click();
+  const input=page.getByLabel("Address or search");
+  await input.fill("rsv");
+  await input.press("ArrowUp");
+  await expect(page.getByRole("option",{selected:true})).toHaveCount(0);
+  await expect(input).toHaveValue("rsv");
+  await input.press("ArrowDown");
+  await expect(input).toHaveValue("https://atlas.example/ridge");
+  await input.press("ArrowUp");
+  await expect(input).toHaveValue("rsv");
+});
+
+test("Back from a link tab returns to its opener; favorite address entry preserves its page", async ({page}) => {
+  await page.goto("/");
+  const favorite=page.getByRole("button",{name:"Favorite: Hacker Notes"});
+  await favorite.click();
+  await page.getByRole("link",{name:/contour map/}).click({modifiers:["Meta","Shift"]});
+  await expect(favorite).toHaveAttribute("aria-pressed","true");
+  const child=page.locator(".tab-select").filter({hasText:"Ridge survey"});
+  await child.click();
+  await page.locator(".canvas").getByRole("button",{name:/^Back/}).click();
+  await expect(child).toHaveCount(0);
+  await expect(favorite).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button",{name:"Address",exact:true}).click();
+  const field=page.getByLabel("Address or search");
+  await field.fill("bend://guide");
+  await field.press("Enter");
+  await expect(favorite).toHaveAttribute("aria-pressed","false");
+  await favorite.click();
+  await expect(page.getByRole("heading",{name:"Hacker Notes"})).toBeVisible();
+});
+
 test("address and command rows emphasize matched text, not chrome selection", async ({
   page,
 }) => {

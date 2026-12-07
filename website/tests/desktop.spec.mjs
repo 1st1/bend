@@ -10,6 +10,11 @@ test('native menu actions route to the key window; sessions restore independentl
   await first.getByLabel('Address or search').press('Escape');
   await command('Split Right');
   await expect(first.locator('.canvas .pane')).toHaveCount(2);
+  await first.getByLabel('Address or search').press('Escape');
+  await expect(first.locator('.canvas .pane')).toHaveCount(1);
+  await command('Split Right');
+  await first.getByLabel('Address or search').fill('bend://guide');
+  await first.getByLabel('Address or search').press('Enter');
   await command('New Window');
   await expect(second.getByLabel('Address or search')).toBeVisible();
   await second.getByLabel('Address or search').press('Escape');
@@ -18,6 +23,10 @@ test('native menu actions route to the key window; sessions restore independentl
   await expect(second.locator('.tabrow')).toHaveCount(2);
   await expect(first.locator('.tabrow')).toHaveCount(1);
   await second.getByLabel('Address or search').press('Escape');
+  await expect(second.locator('.tabrow')).toHaveCount(1);
+  await command('New Tab');
+  await second.getByLabel('Address or search').fill('bend://guide');
+  await second.getByLabel('Address or search').press('Enter');
   await page.getByLabel('Active window').selectOption({label:'Window 1'});
   await command('Split Below');
   await expect(first.locator('.canvas .pane')).toHaveCount(3);
@@ -33,4 +42,7 @@ test('native menu actions route to the key window; sessions restore independentl
   await expect(page.locator('.desktop-window')).toHaveCount(1);
   await command('Close Tab');
   await expect(first.locator('.canvas .pane')).toHaveCount(1);
+  await command('Reopen Closed Pane or Tab');
+  await expect(first.locator('.canvas .pane')).toHaveCount(3);
+  await expect(commands.getByRole('button',{name:'Reopen Closed Pane or Tab'})).toBeDisabled();
 });

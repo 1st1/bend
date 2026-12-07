@@ -1,4 +1,5 @@
-import { closeGroupIDs, closeMember, favoriteSchemes, favoriteCapacity } from "./generated/sidebar-policy";
+import {mayFavorite} from "./sessionHost";
+import { closeGroupIDs, closeMember } from "./generated/sidebar-policy";
 import { useState, useRef } from "react";
 import { ContextMenu, type Point } from "../macos/ContextMenu";
 import { SlidersHorizontal } from "lucide-react";
@@ -14,9 +15,7 @@ export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action
   const full = s.favorites.length >= native.favoriteLimit;
   const key = `${+pinned}${+!!saved}${+full}` as keyof typeof native.menus;
   const anchor = rows.indexOf(tab);
-  const site = URL.parse(url);
-  const canFavorite = site && favoriteSchemes.includes(site.protocol.slice(0,-1)) && !!site.host &&
-    !site.username && !site.password && favoriteCapacity(s.favorites.length,native.favoriteLimit,s.favorites.includes(url));
+  const canFavorite=mayFavorite(s,tab.id);
   const bindings: Record<string, (() => void) | undefined> = {
     newTab: () => send({type:"new",url:"bend://start"}),
     duplicate: () => send({type:"duplicate",id:tab.id}),
@@ -32,7 +31,7 @@ export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action
     const targets = rows.filter((t,i) => closeMember(id,anchor,i,tabPinned(t)));
     if (targets.length) bindings[id] = () => {
       if (targets.some(t=>t.id===s.active)) send({type:"select",id:tab.id});
-      targets.forEach(t=>send({type:"closeTab",id:t.id}));
+      targets.reverse().forEach(t=>send({type:"closeTab",id:t.id}));
     };
   }
   return native.menus[key].map(({id,title,divider}) => ({id,label:title,divider,run:bindings[id],disabled:!bindings[id]}));
