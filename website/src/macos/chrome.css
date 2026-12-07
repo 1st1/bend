@@ -1,3 +1,4 @@
+:root { --macos-window-radius: 20px; }
 [data-macos-window] {
   position: relative;
   min-width: 0;
@@ -133,8 +134,8 @@
 }
 .window-seat {
   position: relative;
-  --curve-extent: 21px;
-  --curve-handle: 15px;
+  --curve-extent: var(--macos-window-radius);
+  --curve-handle: 14px;
   border-radius: var(--curve-extent);
   box-shadow:
     0 12px 30px #130e0b59,

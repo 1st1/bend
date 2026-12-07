@@ -13,7 +13,7 @@
 .browser {
   display: flex;
   height: min(clamp(500px, 48vw, 680px), var(--window-height-limit, 100dvh));
-  --pane-radius: 14px;
+  --pane-radius: calc(var(--macos-window-radius) - var(--bend-pane-inset));
   --scroll-rail-inset: var(--bend-pane-header-height);
 }
 .bend-surface button {
