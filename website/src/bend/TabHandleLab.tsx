@@ -5,9 +5,14 @@ import {revealRow} from '../macos/scrollList';
 
 const edges=['Top','Right','Bottom','Left'] as const;
 const knobs=[
-  ...edges.flatMap(edge=>['Highlight','Shadow'].map(kind=>({key:edge.toLowerCase()+kind,label:`${edge} ${kind.toLowerCase()}`,unit:'%',max:100,initial:kind==='Highlight' && edge==='Top'?12:0}))),
+  {key:'outerShadow',label:'Outer shadow',unit:'%',max:100,initial:55},
+  {key:'shadowBlur',label:'Shadow blur',unit:'px',max:12,initial:0},
+  {key:'topGlow',label:'Inner top glow',unit:'%',max:100,initial:12},
+  {key:'bottomGlow',label:'Inner bottom glow',unit:'%',max:100,initial:10},
+  {key:'innerDepth',label:'Inner glow depth',unit:'px',max:16,initial:5},
+  ...edges.flatMap(edge=>['Highlight','Shadow'].map(kind=>({key:edge.toLowerCase()+kind,label:`${edge} ${kind.toLowerCase()}`,unit:'%',max:100,initial:kind==='Highlight'?(edge==='Top'?38:edge==='Bottom'?34:0):0}))),
   {key:'width',label:'Edge width',unit:'px',max:6,initial:1},
-  {key:'softness',label:'Edge softness',unit:'px',max:12,initial:2},
+  {key:'softness',label:'Edge softness',unit:'px',max:12,initial:1},
   {key:'glow',label:'Outer glow',unit:'%',max:100,initial:0},
   {key:'glowRadius',label:'Glow radius',unit:'px',max:16,initial:4},
 ];
@@ -19,7 +24,10 @@ function shadow(r:typeof defaults){
   return [...edges.flatMap((e,i)=>['Highlight','Shadow'].map(kind=>{
     const [x,y]=offsets[i],c=kind==='Highlight'?'255 255 255':'0 0 0';
     return `inset ${x*r.width}px ${y*r.width}px ${r.softness}px -${r.softness/2}px rgb(${c} / ${r[e.toLowerCase()+kind]}%)`;
-  })),`0 0 ${r.glowRadius}px rgb(255 255 255 / ${r.glow}%)`].join(',');
+  })),
+    ...[r.topGlow,r.bottomGlow].map((strength,i)=>`inset 0 ${(i?-1:1)*r.innerDepth}px ${r.innerDepth}px -${r.innerDepth/2}px rgb(255 225 209 / ${strength}%)`),
+    ...[-0.5,0.5].map(x=>`${x}px 0 ${r.shadowBlur}px rgb(0 0 0 / ${r.outerShadow}%)`),
+    `0 0 ${r.glowRadius}px rgb(255 255 255 / ${r.glow}%)`].join(',');
 }
 export default function TabHandleLab({shell,title}:{shell:RefObject<HTMLDivElement|null>;title:string}){
   const [r,set]=useState(draft),[original,compare]=useState(false),[status,notify]=useState('');
@@ -38,7 +46,7 @@ export default function TabHandleLab({shell,title}:{shell:RefObject<HTMLDivEleme
   return <div className="glass-settings"><div className="handle-preview" aria-label="Selected tab handle preview">
     <small>Editing selected tab</small><div className="handle-swatch">{title}</div>
   </div><div className="glass-scroll">
-    <p>Tune the selected sidebar tab. Each edge has a white highlight and a black shadow. Width and softness apply to all four edges.</p>
+    <p>Outer shadow darkens the silhouette at the sides. The warm top and bottom glows fade inward, independently of the narrow edge highlights.</p>
     <div className="glass-actions"><Button aria-pressed={original} onClick={()=>compare(!original)}>{original?'Show draft':'Show original'}</Button></div>
     {knobs.map(k=><Slider className="glass-knob" key={k.key} min={0} max={k.max} step={1} value={r[k.key]} onValueChange={v=>{set(prev=>({...prev,[k.key]:v}));compare(false);notify('')}}>
       <div>{k.label}<span>{r[k.key]}{k.unit}</span></div><SliderControl className="glass-slider"><SliderTrack><SliderIndicator/><SliderThumb aria-label={k.label}/></SliderTrack></SliderControl>
