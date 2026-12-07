@@ -596,6 +596,23 @@ for (const waitForPreview of [false, true])
     await expect(page.locator("[data-tab-slot]")).toHaveCount(3);
   });
 
+test("canceling a pane row hover before its timer fires preserves selection and layout", async ({page})=>{
+  await page.goto("/");
+  const win=page.locator(".browser");await win.focus();await splitRight(page);
+  const owner=await win.getAttribute("data-tab");
+  const panes=()=>win.locator(".canvas .tree-leaf").evaluateAll(nodes=>nodes.map(node=>node.dataset.pane));
+  const before=await panes();
+  await win.locator(".canvas .pane-name").last().hover();await page.mouse.down();
+  const target=win.locator('[data-tab-slot="reading"]'),r=await target.boundingBox();
+  await page.mouse.move(r.x+r.width/2,r.y+r.height/2);
+  await expect(target.locator(".tabrow")).toHaveAttribute("data-placement","join");
+  await page.keyboard.press("Escape");await page.mouse.up();
+  await expect(win).not.toHaveAttribute("data-drag-kind","pane");
+  // Wait past native hover delivery, not just until pointerup cleanup.
+  await page.waitForTimeout(500);
+  await expect(win).toHaveAttribute("data-tab",owner);expect(await panes()).toEqual(before);
+});
+
 test("pane drag keeps the live preview and edge marker mounted between pointer moves", async ({
   page,
 }) => {

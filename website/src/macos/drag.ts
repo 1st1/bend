@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 
 type Options = {
   threshold?: number;
+  // Stateful drop policies need boundary crossings even when two pointer
+  // events arrive before the same animation frame.
+  everyMove?: boolean;
   onMove: (event: PointerEvent) => void;
   onEnd: (event: PointerEvent, canceled: boolean) => void;
 };
@@ -72,7 +75,8 @@ export function followPointer(
         el.setPointerCapture(id);
         active = true;
       }
-      frame ||= requestAnimationFrame(flush);
+      if(options.everyMove) options.onMove(e);
+      else frame ||= requestAnimationFrame(flush);
     },
     opts,
   );

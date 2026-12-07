@@ -178,6 +178,7 @@ export function trackPane(
   }
   followPointer(shell, e.nativeEvent, {
     threshold: paneThreshold,
+    everyMove:true,
     onMove: update,
     onEnd: (_, canceled) => {
       finish();
