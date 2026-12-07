@@ -143,7 +143,14 @@ const fields = take(history,/return Array\(ranked.sorted \{([\s\S]+?)\}.prefix/)
 });
 const mergeWindow=test(history,/if let first = visits.first, first.url == url,\s*([^\n]+?) \{/)
   .replaceAll('date.timeIntervalSince(first.date)','elapsed').replace(', ',' && ');
+const insertion=take(history,/func visitInsertionIndex[^\n]+\n\s*return ([^\n]+)\n\s*\}/)
+  .replace(/visits\.firstIndex\(where: \{ (.+?) \}\)/,'firstIndex(visits, visit => $1)')
+  .replaceAll('$0.','visit.').replaceAll('visits.endIndex','visits.length');
+const eviction=take(history,/func visitEvictionRange[^\n]+\n\s*return ([^\n]+)\n\s*\}/)
+  .split('..<').map(bound=>scoreExpr(bound).replaceAll('maximumVisits','visitLimit'));
+assert.equal(eviction.length,2,'Expected a half-open visit eviction range');
 output('history-policy',`
+import {firstIndex} from "../../macos/swiftCollections";
 export const inheritsHistory=(isPrivate:boolean,hasParent:boolean)=>${test(history,/func inheritsHistory[^\n]+\n\s*return ([^\n]+)/)};
 export const acceptsCompletedVisit=(internalPage:boolean,failed:boolean,webAddress:boolean)=>${test(history,/func acceptsCompletedVisit[^\n]+\n\s*return ([^\n]+)/)};
 export const webSchemes:string[]=${take(history,/func webAddress[\s\S]+?(\[[^\n]+?\])\.contains\(url\.scheme/)};
@@ -152,6 +159,8 @@ export type Rank = {url:string;tier:number;fuzzy:number;usage:number;lastVisited
 export const visitLimit = ${take(history,/maximumVisits = ([\d_]+)/)};
 export const choiceLimit = ${take(history,/if choices.count > ([\d_]+)/)};
 export const combineVisit = (elapsed:number) => ${mergeWindow};
+export const visitInsertionIndex=(visits:readonly {date:number}[],date:number)=>${insertion};
+export const visitEvictionRange=(count:number)=>[${eviction.join(', ')}] as const;
 export const nextWeight = (weight:number) => ${take(history,/choices\[index\].weight = (.+)/).replace('choices[index].weight','weight')};
 export const firstWeight = ${take(history,/choices.append\(HistoryChoice\([^\n]+weight: ([\d.]+)/)};
 export function adaptiveScores(choices:Choice[], query:string, now:number) {

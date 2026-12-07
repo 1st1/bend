@@ -1,4 +1,4 @@
-import { acceptsCompletedVisit,webSchemes,choiceLimit, combineVisit, firstWeight, nextWeight, visitLimit, type Choice } from "./generated/history-policy";
+import { acceptsCompletedVisit,webSchemes,choiceLimit, combineVisit, firstWeight, nextWeight, visitInsertionIndex,visitEvictionRange, type Choice } from "./generated/history-policy";
 import { foldText } from "./searchMatch";
 
 type Visit = {url:string; title:string; date:number};
@@ -19,9 +19,9 @@ export function recordVisit(history:History, raw:string, title:string, date:numb
   if(first?.url===url && combineVisit(date-first.date)) {
     visits[0]={url,date,title:title.trim() || first.title};
   } else {
-    const index=visits.findIndex(v=>v.date < date);
-    visits.splice(index<0 ? visits.length : index,0,{url,date,title:title.trim() || url});
-    if(visits.length>visitLimit) visits.length=visitLimit;
+    visits.splice(visitInsertionIndex(visits,date),0,{url,date,title:title.trim() || url});
+    const [start,end]=visitEvictionRange(visits.length);
+    visits.splice(start,end-start);
   }
   return {...history,visits};
 }

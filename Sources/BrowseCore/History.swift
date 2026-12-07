@@ -200,6 +200,14 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
         return url.url?.absoluteString
     }
 
+    private static func visitInsertionIndex(_ visits: [HistoryVisit], date: Date) -> Int {
+        return visits.firstIndex(where: { $0.date < date }) ?? visits.endIndex
+    }
+
+    private static func visitEvictionRange(count: Int) -> Range<Int> {
+        return min(count, maximumVisits)..<count
+    }
+
     @discardableResult
     public mutating func record(url: String, title: String, at date: Date = Date()) -> Bool {
         guard let url = Self.webAddress(url) else { return false }
@@ -210,16 +218,17 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
             visits[0].date = date
             if !title.isEmpty { visits[0].title = title }
         } else {
-            let index = visits.firstIndex(where: { $0.date < date }) ?? visits.endIndex
+            let index = Self.visitInsertionIndex(visits, date: date)
             visits.insert(HistoryVisit(id: UUID(), url: url, title: title.isEmpty ? url : title, date: date), at: index)
-            if visits.count <= Self.maximumVisits, records[url] == nil {
+            let overflow = Self.visitEvictionRange(count: visits.count)
+            if overflow.isEmpty, records[url] == nil {
                 let visit = visits[index]
                 records[url] = SearchRecord(visits: [visit], latest: visit)
                 return true
             }
-            if visits.count > Self.maximumVisits {
-                let evicted = visits.suffix(from: Self.maximumVisits).map(\.url)
-                visits.removeLast(evicted.count)
+            if !overflow.isEmpty {
+                let evicted = visits[overflow].map(\.url)
+                visits.removeSubrange(overflow)
                 for removed in Set(evicted) where removed != url { refreshRecord(for: removed) }
             }
         }

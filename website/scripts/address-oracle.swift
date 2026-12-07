@@ -15,7 +15,27 @@ import Foundation
         let scores: [String:HistoryMatchScore]
         let visitCount: Int
     }
+    struct Entry: Codable {
+        let url, title: String
+        let date: Double
+    }
+    struct Replay: Decodable { let seed, events: [Entry] }
+
+    static func replayVisitOrder() throws {
+        let inputs = try JSONDecoder().decode([Replay].self, from: FileHandle.standardInput.readDataToEndOfFile())
+        let states = inputs.map { input in
+            var history = BrowsingHistory(visits:input.seed.map {
+                HistoryVisit(id:UUID(),url:$0.url,title:$0.title,date:Date(timeIntervalSince1970:$0.date))
+            }, choices:[])
+            return input.events.map { event in
+                history.record(url:event.url,title:event.title,at:Date(timeIntervalSince1970:event.date))
+                return history.visits.map { Entry(url:$0.url,title:$0.title,date:$0.date.timeIntervalSince1970) }
+            }
+        }
+        FileHandle.standardOutput.write(try JSONEncoder().encode(states))
+    }
     static func main() throws {
+        if CommandLine.arguments.dropFirst() == ["visit-order"] { try replayVisitOrder(); return }
         let cases = try JSONDecoder().decode([Case].self, from: FileHandle.standardInput.readDataToEndOfFile())
         let results = cases.map { c in
             var h = BrowsingHistory(), fixed = BrowsingHistory()

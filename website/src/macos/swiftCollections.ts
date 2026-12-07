@@ -1,5 +1,5 @@
 // Swift collection operations whose JS equivalents have different sentinels or mutate differently.
-export function firstIndex<T>(items:T[], predicate:(item:T)=>boolean) {
+export function firstIndex<T>(items:readonly T[], predicate:(item:T)=>boolean) {
   const index=items.findIndex(predicate);
   return index < 0 ? null : index;
 }

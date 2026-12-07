@@ -15,6 +15,23 @@ try {
   const exe=path.join(tmp,'oracle');
   execFileSync('swiftc',['-target',`${os.arch()==='arm64'?'arm64':'x86_64'}-apple-macosx26.0`,
     ...fs.readdirSync(core).filter(f=>f.endsWith('.swift')).map(f=>path.join(core,f)),path.join(site,'scripts/address-oracle.swift'),'-o',exe]);
+  const {visitLimit}=await server.ssrLoadModule('/src/bend/generated/history-policy.ts');
+  const entry=(id,date)=>({url:`https://visits.example/${id}`,title:`Visit ${id}`,date});
+  const seeded=Array.from({length:visitLimit},(_,i)=>entry(`seed-${i}`,2*(visitLimit-i)));
+  const replays=[
+    {seed:[],events:[entry('first',100),entry('older',10),entry('middle',75),entry('tied',75)]},
+    {seed:seeded,events:[entry('middle',visitLimit),entry('too-old',1),entry('tie-at-cutoff',4),entry('newest',2*visitLimit+1)]},
+  ];
+  const states=JSON.parse(execFileSync(exe,['visit-order'],{input:JSON.stringify(replays),maxBuffer:16*1024*1024}));
+  for(const [i,{seed,events}] of replays.entries()){
+    let state={visits:seed,choices:[]};
+    for(const [j,e] of events.entries()){
+      state=recordVisit(state,e.url,e.title,e.date);
+      assert.deepEqual(state.visits,states[i][j],`Ordered survivors after ${e.title}`);
+      if(seed.length)assert.equal(state.visits.length,visitLimit);
+    }
+  }
+  console.log(`Matched every ordered visit after ${replays[0].events.length} empty-history steps and ${replays[1].events.length} insertions at capacity (${visitLimit} survivors each).`);
   const history=[{url:'https://github.com/engine/jit',title:'JIT engine'},{url:'https://www.chess.com/play',title:'Play chess'},
     {url:'https://news.ycombinator.com/',title:'Hacker News'},{url:'https://atlas.example/ridge',title:'Ridge survey'}];
   const queries=['','   ',' a ','Ridge survey','rsv','unknown words','news','news.','news.y','news.com','news.ycombinator.com',
