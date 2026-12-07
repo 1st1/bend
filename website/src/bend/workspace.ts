@@ -133,6 +133,7 @@ export type Action =
   | { type:"new";url:string;originPageID?:string;afterCurrent?:boolean;inBackground?:boolean }
   | {type:"closeGroup";group:keyof typeof closeGroups;anchor:string}
   | {type:"showChangelog"|"showHistory"|"showChatHistory"}
+  | {type:"previewPaneDrag";target:string}
   | {type:"previewTabDrag";target:string;source:string}
   | {type:"reopenClosed"}|{type:"cancelEntry"}|{type:"clearZoom"}|{type:"toggleZoom";id:string}
   | {type:"openLocation";url:string;chosenQuery?:string}
@@ -182,7 +183,7 @@ export function reducer(s: Workspace, a: Action & {at?:number}): Workspace {
     case "didTearOff": return a.session;
     case "reset":
       return initial(a.chapter);
-    case "previewTabDrag": case "cycleStep": case "cycleHighlight": case "cycleFinish": case "select":
+    case "previewPaneDrag": case "previewTabDrag": case "cycleStep": case "cycleHighlight": case "cycleFinish": case "select":
     case "closeGroup": case "showHistory": case "showChatHistory": case "showChangelog":
     case "new": case "duplicate": case "reopenClosed": case "cancelEntry": case "openLocation":
     case "linkPane": case "navigate": case "forward": case "back": case "closeTab": case "closePane": case "split":

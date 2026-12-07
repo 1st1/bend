@@ -271,6 +271,7 @@ export function sessionTransaction(state: Workspace, a: Action & {at?:number}): 
       case "duplicate":
         native.duplicateTab(store, a.id);
         break;
+      case "previewPaneDrag": native.previewPaneDrag(store,a.target);break;
       case "previewTabDrag": native.previewTabDrag(store,a.target,a.source);break;
       case "cycleStep": s.cycle=native.cycleStep(s,s.cycle??null,s.cycle?[]:recent(s).map(t=>t.id),a.step);break;
       case "cycleHighlight": s.cycle=native.highlightCycle(s,s.cycle??null,a.index);break;

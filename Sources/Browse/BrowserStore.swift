@@ -552,6 +552,13 @@ final class BrowserStore: ObservableObject {
         if session.selectedTab == target && target != source { zoomedPane = nil }
     }
 
+    /// A pane-title drag reveals the entire hovered tab, including on return
+    /// to its source. A vanished target must not clear the current tab's zoom.
+    func previewPaneDrag(target: UUID) {
+        select(target)
+        if session.selectedTab == target { zoomedPane = nil }
+    }
+
     private func linkTabToCloseOnBack(for pageID: UUID) -> BrowserTab? {
         guard closeLinkTabOnBack,
               let tab = session.workspaces.flatMap(\.tabs).first(where: { $0.pages.contains { $0.id == pageID } }),

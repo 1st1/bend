@@ -1,0 +1,7 @@
+{
+  "initial": ["source", "source-pane", "destination-pane"],
+  "armed": ["source", "source-pane", "destination-pane"],
+  "canceled": ["source", "source-pane", "destination-pane"],
+  "previewed": ["destination", "source-pane", "none"],
+  "returned": ["source", "none", "none"]
+}

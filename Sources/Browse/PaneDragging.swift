@@ -350,8 +350,7 @@ final class PaneDragSurface: NSView {
                let delay = SidebarDragPolicy.paneHoverDelay(target:id, source:source.tabID, selected:store.session.selectedTab, sameWindow:store === sourceStore) {
                 if delay == 0 {
                     endLiveCanvas()
-                    store.select(id)
-                    store.zoomedPane = nil
+                    store.previewPaneDrag(target:id)
                 } else {
                     hoverTask = Task { @MainActor [weak self, weak store] in
                         do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
@@ -360,8 +359,7 @@ final class PaneDragSurface: NSView {
                                 targetExists:store.session.workspaces.flatMap(\.tabs).contains(where: { $0.id == id })) else { return }
                         self.endLiveCanvas()
                         InputDiagnostics.transition(.paneHoverSelection, .changed, view: self.source, tabID: id)
-                        store.select(id)
-                        store.zoomedPane = nil
+                        store.previewPaneDrag(target:id)
                     }
                 }
             }

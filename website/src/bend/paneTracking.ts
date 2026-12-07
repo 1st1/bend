@@ -170,7 +170,7 @@ export function trackPane(
         const select=()=>{
           if(!acceptsPaneHover(shell.dataset.dragKind==='pane'&&shell.dataset.dragId===id,hover===target,
               !!shell.querySelector(`[data-tab-slot="${CSS.escape(target)}"]`)))return;
-          borrow(null);send({type:'select',id:target});send({type:'clearZoom'});
+          borrow(null);send({type:'previewPaneDrag',target});
         };
         if(delay===0)select();else if(delay!==null)timer=window.setTimeout(select,delay);
       }

@@ -1,8 +1,8 @@
 import {test,expect} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 
-test('tab hover cancels before delivery, reveals the destination and preserves source zoom on return',async({page})=>{
-  const states=JSON.parse(readFileSync(new URL('./fixtures/tab-hover-zoom.json',import.meta.url)));
+for(const kind of ['pane','tab'])test(`${kind} hover zoom on cancellation, destination preview and return`,async({page})=>{
+  const states=JSON.parse(readFileSync(new URL(`./fixtures/${kind}-hover-zoom.json`,import.meta.url)));
   await page.goto('/?app');
   const frame=page.frameLocator('.desktop-window iframe'),address=frame.getByLabel('Address or search');
   const command=name=>page.getByRole('navigation').getByRole('button',{name,exact:true}).click();
@@ -24,7 +24,8 @@ test('tab hover cancels before delivery, reveals the destination and preserves s
       return [s.selectedTab===ids[0]?'source':s.selectedTab===ids[1]?'destination':s.selectedTab,zoom(0,'source-pane'),zoom(1,'destination-pane')];
     },{ids,panes})).toEqual(states[phase]);
   }
-  const from=await source.boundingBox(),row=await slots[1].boundingBox(),x=row.x+60,y=row.y+row.height/2;
+  const handle=kind==='pane'?frame.locator('.pane.active .pane-name'):source;
+  const from=await handle.boundingBox(),row=await slots[1].boundingBox(),x=row.x+60,y=row.y+row.height/2;
   async function arm(){
     await page.mouse.move(from.x+25,from.y+from.height/2);await page.mouse.down();
     await page.mouse.move(x,y);await expect(slots[1].locator('.tabrow')).toHaveAttribute('data-placement','join');
@@ -32,7 +33,9 @@ test('tab hover cancels before delivery, reveals the destination and preserves s
   await check('initial');await arm();await check('armed');
   await page.keyboard.press('Escape');await page.mouse.up();await page.waitForTimeout(600);await check('canceled');
   await arm();await check('previewed');
-  await page.mouse.move(x,y+row.height);await check('returnPending');await check('returned');
+  if(kind==='tab'){await page.mouse.move(x,y+row.height);await check('returnPending')}
+  else {const r=await slots[0].boundingBox();await page.mouse.move(r.x+60,r.y+r.height/2)}
+  await check('returned');
   await page.keyboard.press('Escape');await page.mouse.up();
 });
 

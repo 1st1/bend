@@ -501,6 +501,13 @@ export function closeOnBack(self: LifecycleHost, pageID: string): void {
   }
 }
 
+export function previewPaneDrag(self: LifecycleHost, target: string): void {
+  self.select(target);
+  if (self.session.selectedTab === target) {
+    self.zoomedPane = null;
+  }
+}
+
 export function previewTabDrag(self: LifecycleHost, target: string, source: string): void {
   if (self.session.selectedTab !== target) {
     self.select(target);
