@@ -1,7 +1,53 @@
 import AppKit
 import Testing
 import BrowseCore
+import WebKit
 @testable import Browse
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_SITE_CLEAR_TRACE"] != nil))
+@MainActor func websiteSiteClearTrace() async throws {
+    _ = NSApplication.shared
+    let path = try #require(ProcessInfo.processInfo.environment["BEND_SITE_CLEAR_TRACE"])
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:root) }
+    var windows = BrowserWindows(root:root,persistentExtensions:false)
+    windows.restore(show:false)
+    let source = try #require(windows.active).store
+    let secondary = windows.newWindow(show:false).store
+    await source.historyLoad?.value
+    let hosts = ["example.co.uk","docs.example.co.uk","shop.example.co.uk","notexample.co.uk","example.co.uk.invalid",
+                 "a.github.io","b.github.io","a.test.ck","b.test.ck","www.ck","deep.www.ck"]
+    let urls = hosts.map { "https://\($0)/visited" }
+    for (i,url) in urls.enumerated() {
+        source.recordVisit(url:url,title:hosts[i],at:Date(timeIntervalSince1970:Double(100+i)))
+        secondary.recordHistoryChoice(url:url,query:"visited")
+    }
+    var steps:[[String:Any]] = []
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .secondsSince1970
+    func record(_ event:String) throws {
+        let views = try windows.windows.map { try JSONSerialization.jsonObject(with:encoder.encode($0.store.history)) }
+        steps.append(["event":event,"views":views])
+    }
+    try record("seed")
+    let dataStore = WKWebsiteDataStore.nonPersistent()
+    var remaining = Set(hosts)
+    for (target,removed) in [("bend://docs.example.co.uk",[]),("http://docs.example.co.uk:8080/page",Array(hosts[0...2])),
+                             ("https://nested.a.github.io",["a.github.io"]),("https://a.test.ck",["a.test.ck"]),
+                             ("https://deep.www.ck",["www.ck","deep.www.ck"])] {
+        await secondary.clearWebsiteData(for:try #require(URL(string:target)),in:dataStore)
+        remaining.subtract(removed)
+        #expect(Set(source.history.visits.map(\.title)) == remaining)
+        try record(target)
+    }
+    windows.prepareToQuit(); for w in windows.windows { w.window.close() }
+    windows = BrowserWindows(root:root,persistentExtensions:false); windows.restore(show:false)
+    defer { windows.prepareToQuit(); for w in windows.windows { w.window.close() } }
+    try #require(windows.windows.count == 2)
+    await windows.windows[0].store.historyOwner.historyLoad?.value
+    try record("reload")
+    try JSONSerialization.data(withJSONObject:steps).write(to:URL(fileURLWithPath:path))
+}
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_LINK_BACK_TRACE"] != nil))
 @MainActor func websiteLinkBackTrace() async throws {

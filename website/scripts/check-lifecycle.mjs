@@ -13,9 +13,10 @@ try {
   const visitTrace=path.join(tmp,"visits.json");
   const sharedVisits=path.join(tmp,"shared-visits.json");
   const linkBack=path.join(tmp,"link-back.json");
-  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace|websiteVisitsTrace|websiteSharedVisitsTrace|websiteLinkBackTrace"], {
+  const siteClear=path.join(tmp,"clear-site.json");
+  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace|websiteVisitsTrace|websiteSharedVisitsTrace|websiteLinkBackTrace|websiteSiteClearTrace"], {
     stdio: "inherit",
-    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace, BEND_VISITS_TRACE: visitTrace, BEND_SHARED_VISITS:sharedVisits,BEND_LINK_BACK_TRACE:linkBack },
+    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace, BEND_VISITS_TRACE: visitTrace, BEND_SHARED_VISITS:sharedVisits,BEND_LINK_BACK_TRACE:linkBack,BEND_SITE_CLEAR_TRACE:siteClear },
   });
   server = await createServer({
     root,
@@ -54,6 +55,20 @@ try {
     console.log(`Link-pane ${action}: ${tab.pages.length} panes, marker=${marker}, canBack=${canBack}, visits=${visits.length}`);
   }
   const disk=new Map(),storage={getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,v)};
+  {
+    const events=JSON.parse(fs.readFileSync(siteClear));
+    const history=h=>({visits:h.visits.map(({url,title,date})=>({url,title,date})),choices:h.choices});
+    storage.setItem('bend.desktop.v1.history',JSON.stringify(history(events[0].views[0])));
+    let owner=new DesktopHistory(storage),guests=[s,s];
+    for(const {event,views} of events){
+      if(event==='reload'){
+        guests=guests.map(w=>restoreWorkspace(serializeWorkspace(w,true)));owner=new DesktopHistory(storage);
+      }else if(event!=='seed')guests[1]=owner.apply(guests[1],{type:'clearSite',url:event});
+      assert.deepEqual(guests.map(w=>owner.view(w).history),views.map(history),`Site deletion: ${event}`);
+      console.log(`Site deletion ${event}: ${views[0].visits.length} visits, ${views[0].choices.length} choices in both windows`);
+    }
+    disk.clear();
+  }
   let profile=new DesktopHistory(storage),windows=[s];
   for(const {event,url,views} of JSON.parse(fs.readFileSync(sharedVisits))){
     if(event==='detach'){

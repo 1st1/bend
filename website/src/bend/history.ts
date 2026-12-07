@@ -32,11 +32,7 @@ export function recordChoice(history:History, raw:string, typed:string, date:num
   const choice={url,query,date,weight:previous ? nextWeight(previous.weight) : firstWeight};
   return {...history,choices:[choice,...history.choices.filter(c=>c!==previous)].sort((a,b)=>b.date-a.date).slice(0,choiceLimit)};
 }
-export function clearSiteHistory(history:History,url:string):History {
-  const host=new URL(url).hostname;
-  const keep=(v:{url:string})=>{const h=new URL(v.url).hostname;return h!==host && !h.endsWith("."+host);};
-  return {visits:history.visits.filter(keep),choices:history.choices.filter(keep)};
-}
+export {clearSiteHistory} from './generated/site-history';
 export const visitedURLs = (history:History)=>[...new Set(history.visits.map(v=>v.url))];
 
 // Seed documents are searchable without creating fictitious visits or choice weights.

@@ -1,4 +1,5 @@
 import {historyMatch} from './swift-history-match.mjs';
+import {siteHistory} from './swift-site-history.mjs';
 // Export only the decisions the static playground can execute. Platform parsing,
 // event delivery, and history storage remain adapters; swiftc is not needed to serve the site.
 import assert from 'node:assert/strict';
@@ -21,6 +22,7 @@ function expression(s) {
     .replaceAll(' == ',' === ').replaceAll(' != ',' !== ').replace(/\bnil\b/g,'null');
 }
 const test = (s,re) => expression(take(s,re));
+output('site-history',siteHistory(src,take));
 const tlds=take(src('BrowseCore/TopLevelDomains'),/Set\("""([\s\S]+?)"""/).trim().split(/\s+/);
 const aliases=Object.fromEntries([...take(resolver,/switch address \{([\s\S]+?)default:/g).matchAll(/case "([^"]+)": return "([^"]+)"/g)].map(m=>m.slice(1)));
 const engine=take(resolver,/func resolve\([^\n]+searchEngine: SearchEngine = \.(\w+)/);
