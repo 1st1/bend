@@ -76,6 +76,7 @@ import Testing
     }
     let catalog: [String:Any] = ["commands": commands, "variants": variants, "menus": menus, "main": menuActions,
         "favoriteLimit": SidebarFavorite.limit, "permissions": WebsitePermission.allCases.map(\.title),
+        "siteMenu": Dictionary(uniqueKeysWithValues: SiteMenuLabel.allCases.map { (String(describing: $0), $0.rawValue) }),
         "choices": WebsitePermissionChoice.allCases.map(\.title),
         "nativePages": AddressResolver.nativePages.map { ["url":$0.address, "title":$0.title] }]
     try JSONSerialization.data(withJSONObject: catalog, options: [.sortedKeys,.prettyPrinted,.withoutEscapingSlashes]).write(to: url)

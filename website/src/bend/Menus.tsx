@@ -65,16 +65,16 @@ export function SiteMenu({
   send: (a: Action) => void;
 }) {
   const [at, setAt] = useState<Point | null>(null),
-    [sub, setSub] = useState("");
+    [confirmClear, setConfirmClear] = useState(false);
   const ref = useRef<HTMLButtonElement>(null),
     site = new URL(url),
     builtin = site.protocol === "bend:";
   const open = () => {
     const r = ref.current!.getBoundingClientRect();
-    setSub("");
+    setConfirmClear(false);
     setAt({ x: r.left, y: r.bottom + 3 });
   };
-  const permissions = native.permissions;
+  const {permissions,siteMenu:labels} = native;
   const key = (p: string) => `bend-demo:${site.origin}:${p}`;
   const close = () => setAt(null);
   return (
@@ -82,8 +82,8 @@ export function SiteMenu({
       <button
         ref={ref}
         className="site-address"
-        aria-label="Website permissions"
-        title={`${site.host || url} — Website permissions`}
+        aria-label={labels.title}
+        title={`${site.host || url} — ${labels.title}`}
         disabled={builtin}
         aria-haspopup="menu"
         aria-expanded={!!at}
@@ -100,14 +100,14 @@ export function SiteMenu({
         <ContextMenu
           at={at}
           onClose={close}
-          label="Website permissions"
-          header={<strong>{sub || site.origin}</strong>}
+          label={labels.title}
+          header={<strong>{confirmClear ? labels.confirmClear : site.origin}</strong>}
           entries={
-            sub === "Clear website data and history?"
+            confirmClear
               ? [
-                  { label: "Cancel" },
+                  { label: labels.cancel },
                   {
-                    label: "Clear",
+                    label: labels.clear,
                     run: () => send({ type: "clearSite", url }),
                   },
                 ]
@@ -115,12 +115,12 @@ export function SiteMenu({
                   {
                     label:
                       site.protocol === "https:"
-                        ? "HTTPS connection"
-                        : "Not Secure — HTTP",
+                        ? labels.https
+                        : site.protocol === "http:" ? labels.http : labels.unencrypted,
                     disabled: true,
                   },
                   ...(site.protocol === "https:"
-                    ? [{ label: "View HTTPS Certificates…", disabled: true }]
+                    ? [{ label: labels.certificates, disabled: true }]
                     : []),
                   ...permissions.map((p, i) => ({
                     label: p,
@@ -133,10 +133,10 @@ export function SiteMenu({
                     })),
                   })),
                   {
-                    label: "Clear Website Data and History…",
+                    label: labels.clearData,
                     divider: true,
                     keep: true,
-                    run: () => setSub("Clear website data and history?"),
+                    run: () => setConfirmClear(true),
                   },
                 ]
           }

@@ -648,6 +648,17 @@
     "Microphone",
     "Location"
   ],
+  "siteMenu" : {
+    "cancel" : "Cancel",
+    "certificates" : "View HTTPS Certificates…",
+    "clear" : "Clear",
+    "clearData" : "Clear Website Data and History…",
+    "confirmClear" : "Clear website data and history?",
+    "http" : "Not Secure — HTTP",
+    "https" : "HTTPS connection",
+    "title" : "Website permissions",
+    "unencrypted" : "Connection is not encrypted"
+  },
   "variants" : {
     "close" : {
       "detail" : "Unpin the tab to close it"
