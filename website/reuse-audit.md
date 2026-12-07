@@ -22,6 +22,8 @@ Completion delivery is platform-specific: WebKit observes finished loads, errors
 
 ## Shared decisions
 
+Back in a link-created pane uses a close marker behind its first web document. Swift decides when to seed and identify that marker; the host supplies the previous navigation entry. The WebKit lifecycle replay compares pane ownership, focus, selected tab, Back availability, and visits after traversal, a pinned rejection, and closure back to the opener. The marker never becomes a recorded visit.
+
 **Existing-window drops:** Both hosts use Swift's `permitsTearOff` rule: a point inside any visible Bend window is never empty desktop. AppKit can transfer a live controller to a pane edge or sidebar target in another window. The demo intentionally keeps each iframe's drop targets local: a release over another iframe leaves both sessions untouched, including at a valid native target. Only an empty-desktop release creates a tear-off. The desktop gesture test compares pane ownership at a second window's edge, row, interior, and after tear-off and reload.
 
 Explicit selection and recent-tab membership use `BrowserSession.selectExistingTab` and `selectionHistory` in both hosts. A compiled session replay selects a tab, requests an unknown tab, reselects the current tab, and returns to its neighbor; it compares selection and ordered IDs after each event.

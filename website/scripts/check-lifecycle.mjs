@@ -12,9 +12,10 @@ try {
   const trace = path.join(tmp, "trace.json");
   const visitTrace=path.join(tmp,"visits.json");
   const sharedVisits=path.join(tmp,"shared-visits.json");
-  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace|websiteVisitsTrace|websiteSharedVisitsTrace"], {
+  const linkBack=path.join(tmp,"link-back.json");
+  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace|websiteVisitsTrace|websiteSharedVisitsTrace|websiteLinkBackTrace"], {
     stdio: "inherit",
-    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace, BEND_VISITS_TRACE: visitTrace, BEND_SHARED_VISITS:sharedVisits },
+    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace, BEND_VISITS_TRACE: visitTrace, BEND_SHARED_VISITS:sharedVisits,BEND_LINK_BACK_TRACE:linkBack },
   });
   server = await createServer({
     root,
@@ -34,7 +35,24 @@ try {
   // An existing desktop window can still go Back after migration and reload.
   const {restoreWorkspace,serializeWorkspace}=await server.ssrLoadModule('/src/bend/restoreWorkspace.ts');
   const {DesktopHistory,parentHistory}=await server.ssrLoadModule('/src/bend/desktopHistory.ts');
-  const {partitionWindow}=await server.ssrLoadModule('/src/bend/sessionHost.ts');
+  const {partitionWindow,canNavigateBack}=await server.ssrLoadModule('/src/bend/sessionHost.ts');
+  const {navigationFor,focused}=await server.ssrLoadModule('/src/bend/workspace.ts');
+  const {backClosesPage}=await server.ssrLoadModule('/src/bend/generated/navigation-policy.ts');
+  const link=JSON.parse(fs.readFileSync(linkBack));
+  let linked=s,lastVisits=0;
+  const nativeID=new Map([['base',link.base],['base-page',link.opener]]);
+  for(const {action,address,selected,focus,tabs,rawBack,marker,canBack,visits} of link.steps){
+    const event={type:action,url:address,source:'base-page',id:activeTab(linked).focusedPane,
+      at:visits[0].date+(lastVisits===visits.length?1:0)};
+    linked=reducer(linked,event);lastVisits=visits.length;
+    const tab=activeTab(linked),page=focused(tab),nav=navigationFor(linked,page);
+    if(action==='linkPane')nativeID.set(page.id,link.child);
+    assert.deepEqual(linked.workspaces[0].tabs.map(t=>({id:nativeID.get(t.id),panes:leaves(t.layout).map(p=>nativeID.get(p.id))})),tabs);
+    assert.deepEqual([nativeID.get(tab.id),nativeID.get(page.id),page.address],[selected,focus,address]);
+    assert.deepEqual([nav.cursor>0,backClosesPage(nav.closeMarker??null,nav.history[nav.cursor-1]??null),canNavigateBack(linked,page)],[rawBack,marker,canBack]);
+    assert.deepEqual(linked.history.visits,visits);
+    console.log(`Link-pane ${action}: ${tab.pages.length} panes, marker=${marker}, canBack=${canBack}, visits=${visits.length}`);
+  }
   const disk=new Map(),storage={getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,v)};
   let profile=new DesktopHistory(storage),windows=[s];
   for(const {event,url,views} of JSON.parse(fs.readFileSync(sharedVisits))){

@@ -3,6 +3,48 @@ import Testing
 import BrowseCore
 @testable import Browse
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_LINK_BACK_TRACE"] != nil))
+@MainActor func websiteLinkBackTrace() async throws {
+    _ = NSApplication.shared
+    let path = try #require(ProcessInfo.processInfo.environment["BEND_LINK_BACK_TRACE"])
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let store = BrowserStore(sessionFile:root.appendingPathComponent("session.json"), persistentExtensions:false)
+    defer { store.stopWindow(); try? FileManager.default.removeItem(at:root) }
+    let server = try await ExtensionHTTPFixture.start()
+    defer { server.listener.cancel() }
+    await store.historyLoad?.value
+    let base = BrowserTab(), opener = base.focusedPane
+    store.session.workspaces = [Workspace(name:"Tabs",tabs:[base])]; store.select(base.id)
+    let first = "http://127.0.0.1:\(server.port)/first", next = "http://127.0.0.1:\(server.port)/next"
+    store.openPane(address:first,toRightOf:opener)
+    let child = try #require(store.selectedTab.pages.last), controller = store.controller(for:child)
+    var steps:[[String:Any]] = []
+    func settle(_ url:String, _ count:Int) async throws {
+        for _ in 0..<200 where controller.webView.isLoading || store.history.visits.first?.url != url || store.history.visits.count != count {
+            try await Task.sleep(for:.milliseconds(50))
+        }
+        try #require(store.history.visits.first?.url == url && store.history.visits.count == count)
+    }
+    func record(_ action:String) {
+        let pageID = store.selectedTab.focusedPane
+        let live = store.existingController(for:pageID)
+        steps.append(["action":action,"address":live?.address ?? store.selectedTab.pages.first(where:{$0.id == pageID})!.address,
+            "selected":store.selectedTab.id.uuidString,"focus":pageID.uuidString,
+            "tabs":store.session.workspaces.flatMap(\.tabs).map { ["id":$0.id.uuidString,"panes":$0.layout.paneIDs.map(\.uuidString)] as [String:Any] },
+            "marker":live?.backItemClosesPage ?? false,"canBack":store.canGoBack(from:pageID),
+            "rawBack":live?.webView.canGoBack ?? false,
+            "visits":store.history.visits.map { ["url":$0.url,"title":$0.title,"date":$0.date.timeIntervalSince1970] as [String:Any] }])
+    }
+    try await settle(first,1); try #require(controller.backItemClosesPage); record("linkPane")
+    controller.navigate(next); try await settle(next,2); record("navigate")
+    store.goBack(from:child.id); try await settle(first,3); try #require(controller.backItemClosesPage); record("back")
+    store.setPanePinned(child.id,pinned:true); record("pinPane")
+    store.goBack(from:child.id); try #require(store.selectedTab.pages.count == 2); record("back")
+    store.setPanePinned(child.id,pinned:false); record("pinPane")
+    store.goBack(from:child.id); try #require(store.selectedTab.focusedPane == opener && store.selectedTab.pages.count == 1); record("back")
+    try JSONSerialization.data(withJSONObject:["base":base.id.uuidString,"opener":opener.uuidString,"child":child.id.uuidString,"steps":steps]).write(to:URL(fileURLWithPath:path))
+}
+
 @Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_SHARED_VISITS"] != nil))
 @MainActor func websiteSharedVisitsTrace() async throws {
     _ = NSApplication.shared
@@ -60,7 +102,9 @@ import BrowseCore
     let store = BrowserStore(sessionFile: root.appendingPathComponent("session.json"), persistentExtensions: false)
     defer { store.stopWindow(); try? FileManager.default.removeItem(at: root) }
     await store.historyLoad?.value
-    let base = store.selectedTab, controller = store.controller(for: base.pages[0])
+    let base = BrowserTab()
+    store.session.workspaces = [Workspace(name:"Tabs",tabs:[base])]; store.select(base.id)
+    let controller = store.controller(for:base.pages[0])
     let origin = "http://127.0.0.1:\(fixture.port)"
     var steps: [[String:Any]] = []
     func record(_ action: String, _ arg: String = "", expecting count: Int) async throws {

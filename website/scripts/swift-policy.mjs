@@ -194,6 +194,9 @@ const choices=take(src('Browse/LinkContextMenu'),/let choices: \[\(String, LinkO
   const m=/^\("([^"]+)", \.(newTab|newPane|newWindow)\)$/.exec(row.trim());assert(m,row);return {label:m[1],value:m[2]};
 });
 output('navigation-policy',`
+export const seedsController=(linkTab:boolean,linkPane:boolean)=>${test(session,/func seedsController[^\n]+\n\s*return ([^\n]+)/)};
+export const installsMarker=(seeded:boolean,internalPage:boolean,hasMarker:boolean,hasCurrent:boolean)=>${test(session,/func installsMarker[^\n]+\n\s*return ([^\n]+)/)};
+export const backClosesPage=(marker:string|null,previous:string|null)=>${test(session,/func backClosesPage[^\n]+\n\s*return ([^\n]+)/)};
 export const linkMenuChoices=${JSON.stringify(choices)} as const;
 export const hostsControls=(visible:boolean,right:boolean,pageID:string,zoomed:string|null,first:string)=>${header};
 export const linkOptions={afterCurrent:${take(linkTab,/afterCurrent: (true|false)/)},inBackground:${take(linkTab,/inBackground: (true|false)/)}};

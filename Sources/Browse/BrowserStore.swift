@@ -1218,7 +1218,7 @@ final class BrowserStore: ObservableObject {
         }
         let sleeping = (sleepingPanes.removeValue(forKey: page.id) ?? navigationArchive?.read(page.id)).flatMap { $0.address == page.address ? $0 : nil }
         let hasLinkOrigin = session.workspaces.flatMap(\.tabs).contains { $0.originTabID != nil && $0.pages.contains { $0.id == page.id } }
-        let controller = PageController(address: extensionURL == nil ? page.address : "bend://start", paneID: page.id, isPrivate: isPrivate, websiteSettings: websiteSettings, faviconCache: faviconCache, seedCloseHistory: hasLinkOrigin || page.originPageID != nil, downloads: downloads, searchEngine: searchEngine, customSearchEngine: customSearchEngine, restoring: extensionURL == nil ? sleeping : nil, trackSleep: sleepPreferences.enabled, configure: { [weak self] configuration in
+        let controller = PageController(address: extensionURL == nil ? page.address : "bend://start", paneID: page.id, isPrivate: isPrivate, websiteSettings: websiteSettings, faviconCache: faviconCache, seedCloseHistory: CloseHistoryPolicy.seedsController(linkTab: hasLinkOrigin, linkPane: page.originPageID != nil), downloads: downloads, searchEngine: searchEngine, customSearchEngine: customSearchEngine, restoring: extensionURL == nil ? sleeping : nil, trackSleep: sleepPreferences.enabled, configure: { [weak self] configuration in
             self?.configureWebView(configuration)
         })
         bindController(controller, to: page)
@@ -1793,7 +1793,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     private let seedCloseHistory: Bool
     private(set) var closeHistoryURL: URL?
     private var pendingCloseHistoryDestination: URL?
-    var backItemClosesPage: Bool { closeHistoryURL != nil && webView.backForwardList.backItem?.url == closeHistoryURL }
+    var backItemClosesPage: Bool { CloseHistoryPolicy.backClosesPage(marker: closeHistoryURL?.absoluteString, previous: webView.backForwardList.backItem?.url.absoluteString) }
     var onNewTab: ((String) -> Void)?
     var onNewPane: ((String) -> Void)?
     var onNewLink: ((String, Bool, Bool) -> Void)?
@@ -2085,7 +2085,8 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
             title = address == "bend://start" ? "New tab" : AddressResolver.nativePageTitle(address) ?? "New tab"
             reportNavigation()
         } else {
-            if seedCloseHistory, closeHistoryURL == nil, webView.backForwardList.currentItem == nil,
+            if CloseHistoryPolicy.installsMarker(seeded: seedCloseHistory, internalPage: isStartPage,
+                hasMarker: closeHistoryURL != nil, hasCurrent: webView.backForwardList.currentItem != nil),
                let marker = URL(string: "bend://close/" + UUID().uuidString) {
                 closeHistoryURL = marker
                 pendingCloseHistoryDestination = url

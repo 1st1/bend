@@ -1,3 +1,4 @@
+import {seedsController,installsMarker} from "./generated/navigation-policy";
 import type {closeGroups} from "./generated/sidebar-policy";
 import type {ClosedItem,PendingEntry,Favorite,NativeSession} from "./sessionBindings";
 import { sessionTransaction } from "./sessionHost";
@@ -7,7 +8,7 @@ import {
 import { atlas, documentFor, film, journal, library, news } from "./catalog";
 import { clearSiteHistory, emptyHistory, type History } from "./history";
 export type Axis = "horizontal" | "vertical";
-export type Navigation = { history:string[]; cursor:number };
+export type Navigation = { history:string[]; cursor:number; closeMarker?:string; seeded?:boolean };
 export type Leaf = {id:string;address:string;isPinned:boolean;pinnedAddress:string|null;originPageID?:string;favoriteID?:string|null};
 export type PaneID = {id:string};
 export type Tree = PaneID | {id:string;axis:Axis;ratio:number;a:Tree;b:Tree;isAutomatic?:boolean};
@@ -62,7 +63,18 @@ export const urlOf=(page:Leaf)=>page.address;
 export const pageIn=(tab:Tab,id:string)=>tab.pages.find(p=>p.id===id)!;
 export const focused=(tab:Tab)=>pageIn(tab,tab.focusedPane);
 export const activeTab=(s:NativeSession)=>windowTabs(s).find(t=>t.id===s.selectedTab)!;
-export const navigationFor=(s:Workspace,p:Leaf):Navigation=>s.navigation[p.id]??{history:[p.address],cursor:0};
+export function freshNavigation(id:string,address:string,seeded:boolean):Navigation {
+  if(installsMarker(seeded,address.startsWith('bend:'),false,false)){
+    const closeMarker=`bend://close/${id}`;
+    return {seeded,closeMarker,history:[closeMarker,address],cursor:1};
+  }
+  return {history:[address],cursor:0,...(seeded?{seeded}: {})};
+}
+export function navigationFor(s:Workspace,p:Leaf):Navigation {
+  const saved=s.navigation[p.id];if(saved)return saved;
+  const owner=windowTabs(s).find(t=>t.pages.some(page=>page.id===p.id));
+  return freshNavigation(p.id,p.address,seedsController(!!owner?.originTabID,!!p.originPageID));
+}
 export const paneTitle=(url:string)=>url==='bend://start'?'New tab':documentFor(url).title;
 export const tabTitle=(tab:Tab)=>paneTitle(pageIn(tab,leaves(tab.layout)[0].id).address);
 export const favoriteRecord=(url:string,title=paneTitle(url)):Favorite=>({id:url,address:url,launchAddress:url,title});

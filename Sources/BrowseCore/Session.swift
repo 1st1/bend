@@ -456,6 +456,20 @@ public struct BrowserSession: Codable, Sendable {
 }
 
 // @lat: [[lat.md/architecture/address-entry#Address handling]]
+public enum CloseHistoryPolicy {
+    public static func seedsController(linkTab: Bool, linkPane: Bool) -> Bool {
+        return linkTab || linkPane
+    }
+
+    public static func installsMarker(seeded: Bool, internalPage: Bool, hasMarker: Bool, hasCurrent: Bool) -> Bool {
+        return seeded && !internalPage && !hasMarker && !hasCurrent
+    }
+
+    public static func backClosesPage(marker: String?, previous: String?) -> Bool {
+        return marker != nil && marker == previous
+    }
+}
+
 public enum AddressResolver {
     /// Migrate recognized native pages without rewriting web URLs or unknown schemes.
     public static func canonicalAddress(_ address: String) -> String {

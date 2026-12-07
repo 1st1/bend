@@ -1,6 +1,6 @@
 import { createDraft,finishDraft,current, isDraft, produce } from "immer";
 import { aliases } from "./generated/address-policy";
-import { linkTabBack, linkPaneBack, originSchemes } from "./generated/navigation-policy";
+import { backClosesPage,linkTabBack, linkPaneBack, originSchemes } from "./generated/navigation-policy";
 import { recentRow,favoriteSchemes } from "./generated/sidebar-policy";
 import {recordChoice,recordVisit} from "./history";
 import catalog from "./generated/actions.json";
@@ -22,7 +22,7 @@ import {
   leaf,
   makeTab,
   paneTitle,tabTitle,
-  navigationFor,
+  freshNavigation,navigationFor,
   favoriteRecord,
   type Action,
   type Leaf,
@@ -66,18 +66,22 @@ function controller(s: Workspace, p: Leaf, completed?:(url:string)=>void) {
   const nav = navigationFor(s, p);
   function move(cursor: number, history = nav.history) {
     p.address = history[cursor];
-    s.navigation[p.id] = { history, cursor };
+    s.navigation[p.id] = { ...nav,history,cursor };
     completed?.(p.address);
   }
   return {
     address: p.address,
     title: paneTitle(p.address),
-    backItemClosesPage: false,
+    backItemClosesPage: backClosesPage(nav.closeMarker??null,nav.history[nav.cursor-1]??null),
     webView: { canGoBack: nav.cursor > 0, goBack: () => move(nav.cursor - 1) },
     forward: () => {
       if (nav.cursor + 1 < nav.history.length) move(nav.cursor + 1);
     },
-    navigate: (url: string) => move(nav.cursor + 1, [...nav.history.slice(0, nav.cursor + 1), url]),
+    navigate: (url: string) => {
+      if(nav.seeded && p.address.startsWith('bend:')!==url.startsWith('bend:')){
+        s.navigation[p.id]=freshNavigation(p.id,url,true);p.address=url;completed?.(url);
+      }else move(nav.cursor + 1,[...nav.history.slice(0,nav.cursor+1),url]);
+    },
   };
 }
 export function recent(s:Workspace){
@@ -351,7 +355,16 @@ export function sessionTransaction(state: Workspace, a: Action & {at?:number}): 
       default:
         throw Error(`Not a native transaction: ${a.type}`);
     }
-    if (counters.size) s.serial++;
+    if (counters.size) {
+      s.serial++;
+      // A controller retains its marker if its opener disappears or ownership moves.
+      for(const t of windowTabs(s))for(const p of t.pages){
+        if(!s.navigation[p.id]){
+          const navigation=navigationFor(s,p);
+          if(navigation.seeded)s.navigation[p.id]=navigation;
+        }
+      }
+    }
     if(s.cycle)s.cycle=native.reconcileCycle(s,s.cycle);
     const order=native.selectionHistory(s,s.mru);
     if(order.length!==s.mru.length || order.some((id,i)=>id!==s.mru[i]))s.mru=order;
