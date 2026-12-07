@@ -12,7 +12,7 @@ Tabs own split trees and conversations; panes own navigation stacks. Local publi
 
 [[website/src/macos/MacWindow.tsx#MacWindow]] handles focus and movement; the app defines which regions are draggable. [[website/src/macos/ContextMenu.tsx#ContextMenu]] renders menu entries; [[website/src/bend/Menus.tsx#TabMenu]] defines tab actions. Neither primitive depends on the workspace model.
 
-[[website/src/macos/SDKMenu.tsx#SDKMenu]] uses Vercel UI SDK for positioning, focus, submenus and dismissal. The SDK also drives palette dialogs and playground tabs, toggles and popovers. [[website/src/macos/useWindowFocus.ts#useWindowFocus]] keeps the playground window key independently of DOM focus.
+[[website/src/macos/SDKMenu.tsx#SDKMenu]] uses Vercel UI SDK for positioning, focus, submenus and dismissal. The SDK also drives palette dialogs and playground tabs, toggles and popovers. The playground stays key; [[website/src/macos/windowServer.ts#WindowServer#activate]] sets desktop key appearance and command routing together, independently of DOM focus.
 
 [[website/src/showcase/playback.ts#usePlayback]] owns timing and interruption. The playground scripts drive [[website/src/showcase/Cursor.tsx#animateCursor]] and [[website/src/showcase/Keycast.tsx#Keycast]] while invoking the same Bend actions and drop placement code used by direct interaction. The app never imports a demo.
 

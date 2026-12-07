@@ -28,9 +28,18 @@ test('native menu actions route to the key window; sessions restore independentl
   await second.getByLabel('Address or search').fill('bend://guide');
   await second.getByLabel('Address or search').press('Enter');
   await page.getByLabel('Active window').selectOption({label:'Window 1'});
+  // The selector has DOM focus in the parent document. Chrome must reflect
+  // the key Bend window even when neither guest document owns keyboard input.
+  await expect(first.locator('.browser')).toHaveAttribute('data-key','true');
+  await expect(second.locator('.browser')).toHaveAttribute('data-key','false');
+  await expect(second.locator('.tabrow.selected')).toHaveCSS('box-shadow','none');
+  await expect(second.locator('.side-head .lights i').first()).toHaveCSS('box-shadow','none');
+  await expect(first.locator('.side-head .lights i').first()).toHaveCSS('background-color','rgb(255, 95, 87)');
   await command('Split Below');
   await expect(first.locator('.canvas .pane')).toHaveCount(3);
   await page.getByLabel('Active window').selectOption({label:'Window 2'});
+  await expect(first.locator('.browser')).toHaveAttribute('data-key','false');
+  await expect(second.locator('.browser')).toHaveAttribute('data-key','true');
   await second.locator('.tabrow.selected .tab-select').click({modifiers:['Alt']});
   await command('Close Window');
   await expect(page.getByRole('status')).toContainText('Unpin');

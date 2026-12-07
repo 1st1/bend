@@ -2,7 +2,7 @@
 // scroll surfaces and pointer capture. Only immediate same-origin child frames
 // are registered; embedded web pages never receive application commands.
 export const windowEvent='bend-host-window';
-export type WindowClient={canReopen:()=>boolean;perform:(selector:string)=>void;shouldClose:()=>boolean;requestAddress:()=>void};
+export type WindowClient={setKey:(key:boolean)=>void;canReopen:()=>boolean;perform:(selector:string)=>void;shouldClose:()=>boolean;requestAddress:()=>void};
 export type FrameWindow={id:string;window:{isKeyWindow:boolean};store:{requestAddress():void};
   initialURL?:string;x:number;y:number;layer:number;client?:WindowClient;pendingAddress:boolean};
 export class WindowServer {
@@ -30,10 +30,10 @@ export class WindowServer {
   openLink(url:string){const w=this.create({id:this.uuid(),fresh:true,show:false});w.initialURL=url;this.activate(w);this.save()}
   activate(w:FrameWindow){
     if(w.window.isKeyWindow)return;
-    for(const old of this.windows)old.window.isKeyWindow=false;
-    w.window.isKeyWindow=true;this.lastActive=w;w.layer=this.revision+1;this.update();
+    if(this.lastActive){this.lastActive.window.isKeyWindow=false;this.lastActive.client?.setKey(false)}
+    w.window.isKeyWindow=true;w.client?.setKey(true);this.lastActive=w;w.layer=this.revision+1;this.update();
   }
-  attach(w:FrameWindow,client:WindowClient){w.client=client;if(w.pendingAddress){w.pendingAddress=false;client.requestAddress()}this.update()}
+  attach(w:FrameWindow,client:WindowClient){w.client=client;client.setKey(w.window.isKeyWindow);if(w.pendingAddress){w.pendingAddress=false;client.requestAddress()}this.update()}
   close(w:FrameWindow){
     if(!w.client?.shouldClose())return false;
     this.windows=this.windows.filter(x=>x!==w);if(this.lastActive===w)this.lastActive=undefined;

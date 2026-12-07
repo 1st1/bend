@@ -1,26 +1,7 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, type RefObject } from "react";
 
-export function useWindowFocus(shell: RefObject<HTMLElement | null>, alwaysKey=false) {
-  const [windowKey, setWindowKey] = useState(() => !document.hidden);
-  useEffect(() => {
-    if(alwaysKey)return;
-    let frame = 0;
-    const update = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() =>
-        setWindowKey(document.hasFocus() && !document.hidden),
-      );
-    };
-    window.addEventListener("focus", update);
-    window.addEventListener("blur", update);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("focus", update);
-      window.removeEventListener("blur", update);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [alwaysKey]);
+// DOM focus is only for keyboard input; the window server owns key appearance.
+export function useWindowFocus(shell: RefObject<HTMLElement | null>, initiallyKey:boolean) {
   useLayoutEffect(() => {
     const root = shell.current!;
     const focus = () => {
@@ -31,7 +12,7 @@ export function useWindowFocus(shell: RefObject<HTMLElement | null>, alwaysKey=f
         return;
       root.focus({ preventScroll: true });
     };
-    focus();
+    if(initiallyKey)focus();
     // Fragment navigation can reset focus after React mounts (notably Firefox).
     let frame = 0;
     const afterNavigation = () => {
@@ -47,5 +28,4 @@ export function useWindowFocus(shell: RefObject<HTMLElement | null>, alwaysKey=f
       window.removeEventListener("hashchange", afterNavigation);
     };
   }, []);
-  return alwaysKey || windowKey;
 }

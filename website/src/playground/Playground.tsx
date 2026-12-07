@@ -28,7 +28,7 @@ const sections = ["General ergonomics", "Tiling browser", "AI"] as const;
 
 export function Playground() {
   return (
-    <Bend alwaysKey>
+    <Bend>
       {(surface, controls) => (
         <section
           id="playground"

@@ -87,11 +87,11 @@ export type WorkspaceControls = {
   submitAddress(): void;
 };
 export default function Bend({
-  children, windowStorage, initialURL, alwaysKey=false, onNewWindow, onWindowMove,
+  children, windowStorage, initialURL, windowKey=true, onNewWindow, onWindowMove,
 }: {
   windowStorage?:string;
   initialURL?:string;
-  alwaysKey?:boolean;
+  windowKey?:boolean;
   onNewWindow?:(url?:string)=>void;
   onWindowMove?:(translate:string)=>void;
   children?: (
@@ -136,7 +136,7 @@ export default function Bend({
   }, []);
   const [opaque, setOpaque] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
-  const windowKey = useWindowFocus(shell,alwaysKey);
+  useWindowFocus(shell,windowKey);
   const movie = useFilm();
   const [small, setSmall] = useState(
       () => matchMedia("(max-width: 760px)").matches,
@@ -324,12 +324,12 @@ export default function Bend({
     };
     const blur = () => setMode(null);
     window.addEventListener("keydown", dismiss);
-    if(!alwaysKey)window.addEventListener("blur", blur);
+    if(windowStorage)window.addEventListener("blur", blur);
     return () => {
       window.removeEventListener("keydown", dismiss);
       window.removeEventListener("blur", blur);
     };
-  }, [mode,alwaysKey]);
+  }, [mode,windowStorage]);
   const ask = (text: string) => {
     dispatch({ type: "ask", text });
     setDraft("");
