@@ -1403,6 +1403,11 @@ final class BrowserStore: ObservableObject {
         controller?.webView.stopLoading()
     }
 
+    private func finishWindowRelease(tabID: UUID, ids: [UUID]) {
+        if let pendingAddressEntry, ids.contains(pendingAddressEntry.paneID) { self.pendingAddressEntry = nil }
+        zoomedPanes[tabID] = nil
+    }
+
     // @lat: [[lat.md/architecture/pane-transfers#Cross-window dragging]]
     @discardableResult
     func transfer(tab tabID: UUID, pane paneID: UUID? = nil, to destination: BrowserStore,
@@ -1454,8 +1459,7 @@ final class BrowserStore: ObservableObject {
                 destination.linkOpeners[page.id] = opener
             }
         }
-        if let pendingAddressEntry, movedIDs.contains(pendingAddressEntry.paneID) { self.pendingAddressEntry = nil }
-        zoomedPanes[tabID] = nil
+        finishWindowRelease(tabID: tabID, ids: Array(movedIDs))
         destination.zoomedPanes[nextDestination.selectedTab] = nil
         refreshTransferredTitles(&nextSource)
         session = nextSource

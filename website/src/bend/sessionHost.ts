@@ -132,8 +132,10 @@ export function partitionWindow(s:Workspace,id:string,pane?:string){
   const source=produce(s,draft=>{
     if(!native.releaseWindowPayload(host,draft,id,pane))throw Error('Missing transfer source');
     draft.serial=serial;
-    if(draft.zooms)delete draft.zooms[id];
-    if(draft.pendingEntry&&ids.has(draft.pendingEntry.paneID))draft.pendingEntry=null;
+    native.finishWindowRelease({zoomedPanes:draft.zooms??(draft.zooms={}),
+      get pendingAddressEntry(){return draft.pendingEntry??null},
+      set pendingAddressEntry(entry){draft.pendingEntry=entry},
+    },id,[...ids]);
     draft.mru=[draft.selectedTab,...draft.mru.filter(key=>key!==draft.selectedTab&&windowTabs(draft).some(t=>t.id===key))];
     for(const key of ids)delete draft.navigation[key];
   });

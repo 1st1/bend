@@ -19,6 +19,9 @@ try {
   const session=change('BrowseCore/Session.swift','pages.append(page); focusedPane = page.id','pages.append(page); focusedPane = source');
   const delegate=change('Browse/BrowseApp.swift','func splitRight() { store.split(.horizontal) }','func splitRight() { store.split(.vertical) }');
   const store=change('Browse/BrowserStore.swift','guard selectedTab.id == tabID, zoomedPane == nil else','guard selectedTab.id == tabID else');
+  const pending='if let pendingAddressEntry, ids.contains(pendingAddressEntry.paneID)';
+  const scratch=fs.readFileSync(store,'utf8');assert.equal(scratch.split(pending).length,2);
+  fs.writeFileSync(store,scratch.replace(pending,'if let pendingAddressEntry, !ids.contains(pendingAddressEntry.paneID)'));
   const module=compileApplication(session,delegate,undefined,store),url='/src/bend/generated/application.ts';
   server=await createServer({root,cacheDir:tmp,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false,watch:null},plugins:[{
     name:'native-app-mutation',enforce:'pre',load(id){if(id===path.join(root,url))return module;},
@@ -33,5 +36,9 @@ try {
   assert.equal(state.zooms[state.selectedTab],first.id);
   state=w.reducer(state,{type:'movePane',from:second.id,to:first.id,edge:'left'});
   assert.equal(tab().layout.axis,'horizontal');assert.equal(tab().focusedPane,second.id);
-  console.log('Swift menu axis, split focus, and zoomed-pane move policy mutations reached the web reducer.');
+  const {partitionWindow}=await server.ssrLoadModule('/src/bend/sessionHost.ts');
+  const pendingEntry={tabID:tab().id,paneID:second.id,kind:{type:'pane',previous:first.id},previousZoom:null};
+  const plan=partitionWindow({...state,pendingEntry},tab().id,second.id);
+  assert.equal(plan.kind,'transfer');assert.deepEqual(plan.source.pendingEntry,pendingEntry);
+  console.log('Swift menu axis, split focus, zoomed-pane move and tear-off pending-entry mutations reached the web.');
 } finally {await server?.close();fs.rmSync(tmp,{recursive:true,force:true});}

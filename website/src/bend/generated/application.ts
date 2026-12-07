@@ -436,6 +436,16 @@ export function closeOnBack(self: LifecycleHost, pageID: string): void {
   }
 }
 
+export function finishWindowRelease(self: Pick<LifecycleHost,"zoomedPanes"|"pendingAddressEntry">, tabID: string, ids: string[]): void {
+  {
+    const pendingAddressEntry = self.pendingAddressEntry;
+    if (pendingAddressEntry != null && ids.includes(pendingAddressEntry.paneID)) {
+      self.pendingAddressEntry = null;
+    }
+  }
+  self.zoomedPanes[tabID] = null;
+}
+
 export function movePane(self: LifecycleHost, source: string, target: string, edge: Edge, tabID: string, sourceTabID: string | null = null): boolean {
   if (!(self.selectedTab.id === tabID)) { return false; }
   if (!(self.zoomedPane == null)) { return false; }
