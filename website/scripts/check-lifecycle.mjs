@@ -102,7 +102,7 @@ try {
   }
   const steps = JSON.parse(fs.readFileSync(trace));
   let visiting=s, lastCount=0;
-  for(const {action,arg,visits,baseSelected} of JSON.parse(fs.readFileSync(visitTrace))){
+  for(const {action,arg,visits,baseSelected,address,canBack,canForward,backURL,forwardURL} of JSON.parse(fs.readFileSync(visitTrace))){
     const background=visiting.workspaces[0].tabs.find(t=>t.id!=='base');
     const event=action==='background'?{type:'new',url:arg,inBackground:true}:
       action==='selectBackground'||action==='selectBase'?{type:'select',id:action==='selectBase'?'base':background.id}:
@@ -111,7 +111,10 @@ try {
     visiting=reducer(visiting,{...event,at:visits[0].date+(visits.length===lastCount?1:0)});
     assert.equal(visiting.selectedTab==='base',baseSelected);
     assert.deepEqual(visiting.history.visits,visits,action);lastCount=visits.length;
-    console.log(`WebKit visit replay: ${action} → ${visits.length}`);
+    const page=focused(activeTab(visiting)),nav=navigationFor(visiting,page);
+    const previous=nav.history[nav.cursor-1]??null,next=nav.history[nav.cursor+1]??null;
+    assert.deepEqual([page.address,canNavigateBack(visiting,page),next!==null,previous,next],[address,canBack,canForward,backURL,forwardURL],`${action} ${address}`);
+    console.log(`WebKit visit replay: ${action} ${address} ← ${backURL??'none'} / → ${forwardURL??'none'}; ${visits.length} visits`);
   }
   for (const { action: type, arg, ...expected } of steps) {
     const e =

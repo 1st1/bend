@@ -1,4 +1,4 @@
-import {seedsController,installsMarker} from "./generated/navigation-policy";
+import {isBuiltIn,seedsController,installsMarker} from "./generated/navigation-policy";
 import type {closeGroups} from "./generated/sidebar-policy";
 import type {ClosedItem,PendingEntry,Favorite,NativeSession} from "./sessionBindings";
 import { sessionTransaction } from "./sessionHost";
@@ -64,11 +64,12 @@ export const pageIn=(tab:Tab,id:string)=>tab.pages.find(p=>p.id===id)!;
 export const focused=(tab:Tab)=>pageIn(tab,tab.focusedPane);
 export const activeTab=(s:NativeSession)=>windowTabs(s).find(t=>t.id===s.selectedTab)!;
 export function freshNavigation(id:string,address:string,seeded:boolean):Navigation {
-  if(installsMarker(seeded,address.startsWith('bend:'),false,false)){
+  const builtIn=isBuiltIn(URL.parse(address)?.protocol.slice(0,-1)??null);
+  if(installsMarker(seeded,builtIn,false,false)){
     const closeMarker=`bend://close/${id}`;
     return {seeded,closeMarker,history:[closeMarker,address],cursor:1};
   }
-  return {history:[address],cursor:0,...(seeded?{seeded}: {})};
+  return {history:builtIn?[]:[address],cursor:builtIn?-1:0,...(seeded?{seeded}: {})};
 }
 export function navigationFor(s:Workspace,p:Leaf):Navigation {
   const saved=s.navigation[p.id];if(saved)return saved;

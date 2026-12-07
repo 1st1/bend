@@ -22,6 +22,8 @@ Completion delivery is platform-specific: WebKit observes finished loads, errors
 
 ## Shared decisions
 
+Crossing between a web page and a built-in page replaces the navigation stack in both hosts, using `PageNavigationPolicy.replacesWebView`. A built-in page displays its address without appending a web entry. The compiled WebKit replay checks both adjacent URLs, Back/Forward availability and completed visits before and after crossing in an ordinary pane.
+
 Clearing website history groups records by the native registrable-domain label, not the visible page's hostname. The [site-history exporter](scripts/swift-site-history.mjs) lowers the Swift suffix walk, its pinned public suffix rules, and the visit and choice removals. A secondary-window replay compares both complete histories with compiled `BrowserStore`, including private suffixes, wildcard exceptions, lookalikes, and reload. WebKit website data removal itself belongs to the native host.
 
 Back in a link-created pane uses a close marker behind its first web document. Swift decides when to seed and identify that marker; the host supplies the previous navigation entry. The WebKit lifecycle replay compares pane ownership, focus, selected tab, Back availability, and visits after traversal, a pinned rejection, and closure back to the opener. The marker never becomes a recorded visit.

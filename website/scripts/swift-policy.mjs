@@ -196,6 +196,8 @@ const choices=take(src('Browse/LinkContextMenu'),/let choices: \[\(String, LinkO
   const m=/^\("([^"]+)", \.(newTab|newPane|newWindow)\)$/.exec(row.trim());assert(m,row);return {label:m[1],value:m[2]};
 });
 output('navigation-policy',`
+export const isBuiltIn=(scheme:string|null)=>${test(session,/func isBuiltIn[^\n]+\n\s*return ([^\n]+)/)};
+export const replacesWebView=(fromExtension:boolean,wasBuiltIn:boolean,builtIn:boolean,extensionsAttached:boolean)=>${test(session,/func replacesWebView[^\n]+\n\s*return ([^\n]+)/)};
 export const seedsController=(linkTab:boolean,linkPane:boolean)=>${test(session,/func seedsController[^\n]+\n\s*return ([^\n]+)/)};
 export const installsMarker=(seeded:boolean,internalPage:boolean,hasMarker:boolean,hasCurrent:boolean)=>${test(session,/func installsMarker[^\n]+\n\s*return ([^\n]+)/)};
 export const backClosesPage=(marker:string|null,previous:string|null)=>${test(session,/func backClosesPage[^\n]+\n\s*return ([^\n]+)/)};

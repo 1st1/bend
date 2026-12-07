@@ -456,6 +456,16 @@ public struct BrowserSession: Codable, Sendable {
 }
 
 // @lat: [[lat.md/architecture/address-entry#Address handling]]
+public enum PageNavigationPolicy {
+    public static func isBuiltIn(scheme: String?) -> Bool {
+        return scheme == "bend"
+    }
+
+    public static func replacesWebView(fromExtension: Bool, wasBuiltIn: Bool, builtIn: Bool, extensionsAttached: Bool) -> Bool {
+        return fromExtension || builtIn != wasBuiltIn || (builtIn && extensionsAttached)
+    }
+}
+
 public enum CloseHistoryPolicy {
     public static func seedsController(linkTab: Bool, linkPane: Bool) -> Bool {
         return linkTab || linkPane

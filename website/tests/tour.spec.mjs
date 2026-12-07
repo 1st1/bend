@@ -838,7 +838,7 @@ test("reflected pane toolbar returns a navigated pinned pane to its own address"
   await restore.click();
   await expect(pane.locator(".pane-name")).toHaveAttribute("aria-label",title);
   await expect(restore).toHaveCount(0);
-  await expect(pane.getByRole("button",{name:/^Back/})).toBeEnabled();
+  await expect(pane.getByRole("button",{name:/^Back/})).toBeDisabled();
 });
 
 test("the workspace suppresses browser menus, including inside its publication", async ({
@@ -941,16 +941,19 @@ test("address Enter follows native selection and respects deletion of an inline 
   await expect(page.locator(".pane.active .pane-name")).toContainText("Ridge survey");
 });
 
-test("palette and toolbar disable Forward on a built-in page with forward history",async({page})=>{
+test("ordinary pane loses its web history when crossing the built-in boundary",async({page})=>{
   await page.goto('/');
   const commands=page.getByRole('button',{name:'Commands',exact:true});
   async function command(query){await commands.click();await page.getByLabel('Filter commands').fill(query);return page.getByRole('option').first()}
-  await (await command('What’s New')).click();
-  await page.getByRole('button',{name:'Address',exact:true}).click();
-  await page.getByLabel('Address or search').fill('bend://history');await page.keyboard.press('Enter');
-  await page.locator('.pane.active').getByRole('button',{name:/^Back/}).click();
-  await expect(page.locator('.pane.active .pane-name')).toContainText('What’s New');
-  await expect(page.locator('.pane.active').getByRole('button',{name:/^Forward/})).toBeDisabled();
+  async function navigate(url){await page.getByRole('button',{name:'Address',exact:true}).click();
+    const address=page.getByLabel('Address or search');await address.fill(url);await address.press('Enter')}
+  const pane=page.locator('.pane.active'),back=pane.getByRole('button',{name:/^Back/}),forward=pane.getByRole('button',{name:/^Forward/});
+  await navigate('https://field.example/notes');await expect(back).toBeDisabled();
+  await navigate('https://atlas.example/ridge');await expect(back).toBeEnabled();await back.click();
+  await expect(pane.locator('.pane-name')).toContainText('Field notes');await forward.click();
+  await expect(pane.locator('.pane-name')).toContainText('Ridge survey');
+  await navigate('bend://history');await expect(back).toBeDisabled();await expect(forward).toBeDisabled();
+  await navigate('https://field.example/library');await expect(back).toBeDisabled();await expect(forward).toBeDisabled();
   await expect(await command('Forward')).toBeDisabled();
 });
 

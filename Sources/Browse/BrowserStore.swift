@@ -1857,7 +1857,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         self.trackSleep = trackSleep
         self.seedCloseHistory = seedCloseHistory
         self.address = address
-        self.isStartPage = URL(string: AddressResolver.canonicalAddress(address))?.scheme == "bend"
+        self.isStartPage = PageNavigationPolicy.isBuiltIn(scheme: URL(string: AddressResolver.canonicalAddress(address))?.scheme)
         self.isPrivate = isPrivate
         self.downloads = downloads
         self.externalApplications = externalApplications
@@ -2042,8 +2042,9 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         onInitialDownload = nil
         let localURL = URL(string: input).flatMap { LocalWebDocument.accepts($0) ? $0 : nil }
         guard let url = localURL ?? (websiteSettings?.values ?? WebsiteSettings()).locationURL(input, searchEngine: searchEngine(), customSearchEngine: customSearchEngine()) else { error = "Enter a web address or search phrase."; return }
-        let nativePage = url.scheme == "bend"
-        if extensionOrigin != nil || nativePage != isStartPage || (nativePage && webView.configuration.webExtensionController != nil) {
+        let nativePage = PageNavigationPolicy.isBuiltIn(scheme: url.scheme)
+        if PageNavigationPolicy.replacesWebView(fromExtension: extensionOrigin != nil, wasBuiltIn: isStartPage, builtIn: nativePage,
+            extensionsAttached: webView.configuration.webExtensionController != nil) {
             extensionOrigin = nil
             let configuration = WKWebViewConfiguration()
             configuration.applicationNameForUserAgent = Self.websiteApplicationName
@@ -2069,7 +2070,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         certificateFailure = nil
         error = nil; address = url.absoluteString
         completedAddress = nil
-        isStartPage = url.scheme == "bend"
+        isStartPage = PageNavigationPolicy.isBuiltIn(scheme: url.scheme)
         localDocumentDirectory = url.isFileURL ? url.deletingLastPathComponent() : nil
         // A reused view still displays the outgoing document until commit.
         // Only a fresh view (or native internal page) can take the target zoom now.

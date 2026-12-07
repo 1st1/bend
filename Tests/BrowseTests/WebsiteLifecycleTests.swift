@@ -157,7 +157,11 @@ import WebKit
         for _ in 0..<200 where store.history.visits.count < count { try await Task.sleep(for: .milliseconds(50)) }
         try #require(store.history.visits.count == count)
         let visits = store.history.visits.map { ["url":$0.url,"title":$0.title,"date":$0.date.timeIntervalSince1970] as [String:Any] }
-        steps.append(["action":action,"arg":arg,"visits":visits,"baseSelected":store.session.selectedTab == base.id])
+        let id = store.selectedTab.focusedPane
+        let live = try #require(store.existingController(for:id)), list = live.webView.backForwardList
+        steps.append(["action":action,"arg":arg,"visits":visits,"baseSelected":store.session.selectedTab == base.id,
+            "address":live.address,"canBack":store.canGoBack(from:id),"canForward":live.webView.canGoForward,
+            "backURL":list.backItem?.url.absoluteString as Any? ?? NSNull(),"forwardURL":list.forwardItem?.url.absoluteString as Any? ?? NSNull()])
     }
     controller.navigate(origin+"/a"); try await record("navigate",origin+"/a",expecting:1)
     controller.navigate(origin+"/b"); try await record("navigate",origin+"/b",expecting:2)
@@ -171,6 +175,14 @@ import WebKit
     #expect(!controller.webView.canGoForward)
     controller.webView.goForward(); try await record("forward",expecting:5)
     store.returnToPinnedURL(base.focusedPane); try await record("returnPinned",expecting:5)
+    controller.navigate("bend://history"); try await record("navigate","bend://history",expecting:5)
+    store.goBack(from:base.focusedPane); try await record("back",expecting:5)
+    controller.webView.goForward(); try await record("forward",expecting:5)
+    controller.navigate(origin+"/c"); try await record("navigate",origin+"/c",expecting:6)
+    store.goBack(from:base.focusedPane); try await record("back",expecting:6)
+    controller.webView.goForward(); try await record("forward",expecting:6)
+    controller.navigate("bend://guide"); try await record("navigate","bend://guide",expecting:6)
+    controller.navigate("bend://history"); try await record("navigate","bend://history",expecting:6)
     try JSONSerialization.data(withJSONObject:steps).write(to:URL(fileURLWithPath:path))
 }
 

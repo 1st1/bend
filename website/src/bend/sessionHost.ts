@@ -1,6 +1,6 @@
 import { createDraft,finishDraft,current, isDraft, produce } from "immer";
 import { aliases } from "./generated/address-policy";
-import { backClosesPage,linkTabBack, linkPaneBack, originSchemes } from "./generated/navigation-policy";
+import { isBuiltIn,replacesWebView,backClosesPage,linkTabBack, linkPaneBack, originSchemes } from "./generated/navigation-policy";
 import { recentRow,favoriteSchemes } from "./generated/sidebar-policy";
 import {recordChoice,recordVisit} from "./history";
 import catalog from "./generated/actions.json";
@@ -78,8 +78,12 @@ function controller(s: Workspace, p: Leaf, completed?:(url:string)=>void) {
       if (nav.cursor + 1 < nav.history.length) move(nav.cursor + 1);
     },
     navigate: (url: string) => {
-      if(nav.seeded && p.address.startsWith('bend:')!==url.startsWith('bend:')){
-        s.navigation[p.id]=freshNavigation(p.id,url,true);p.address=url;completed?.(url);
+      const builtIn=isBuiltIn(URL.parse(url)?.protocol.slice(0,-1)??null);
+      if(replacesWebView(false,isBuiltIn(URL.parse(p.address)?.protocol.slice(0,-1)??null),builtIn,false)){
+        s.navigation[p.id]=freshNavigation(p.id,url,!!nav.seeded);p.address=url;completed?.(url);
+      }else if(builtIn){
+        // Only the displayed address changes; no WebKit item was loaded.
+        p.address=url;
       }else move(nav.cursor + 1,[...nav.history.slice(0,nav.cursor+1),url]);
     },
   };
