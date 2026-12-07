@@ -144,8 +144,9 @@ test('titlebar glass draft tunes two full-height blur layers and exports the vis
   for(const filter of await filters())expect(filter).toMatch(/saturate\(0%?\) brightness\(0%?\)/);
   await topOpacity.press('Home');await bottomOpacity.press('ArrowLeft');
   await page.getByRole('button',{name:'Copy settings'}).click();const recipe=await page.evaluate(()=>JSON.parse(window.copiedGlass));
-  expect(recipe).toMatchObject({material:'bend-pane-titlebar',version:2,strongBlur:60,strongOpacity:0,lightBlur:0,lightOpacity:99,saturation:0,brightness:0,ridgeWidth:5});
+  expect(recipe).toMatchObject({material:'bend-pane-titlebar',version:2,strongBlur:60,strongOpacity:0,lightBlur:0,lightOpacity:99,saturation:0,brightness:0,ridgeWidth:1});
   await page.getByRole('button',{name:'Show original'}).click();await expect(page.locator('.browser')).not.toHaveAttribute('data-glass-lab','');
-  await page.reload();await toggle.click();await expect(strong).toHaveValue('60');await expect(light).toHaveValue('0');
-  await page.getByRole('button',{name:'Reset',exact:true}).click();await expect(strong).toHaveValue('24');
+  expect((await filters())[0]).toContain('saturate(1.44)');
+  await page.reload();expect((await filters())[0]).toContain('blur(60px)');await toggle.click();await expect(strong).toHaveValue('60');await expect(light).toHaveValue('0');
+  await page.getByRole('button',{name:'Reset',exact:true}).click();await expect(strong).toHaveValue('60');await expect(topOpacity).toHaveValue('87');
 });

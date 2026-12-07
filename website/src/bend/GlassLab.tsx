@@ -1,20 +1,9 @@
 import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from 'react';
 import {Slider,SliderControl,SliderTrack,SliderIndicator,SliderThumb} from '@ui-sdk/react/slider';
 import {Button} from '@ui-sdk/react/button';
-import './glass-lab.css';
 import {journal,signal} from './catalog';
 
-// The keys are also the CSS variable suffixes and the portable recipe format.
-const knobs = [
-  ['strongBlur','Strong blur','px',0,60,24], ['strongOpacity','Strong blur opacity','%',0,100,100],
-  ['lightBlur','Light blur','px',0,20,3], ['lightOpacity','Light blur opacity','%',0,100,100],
-  ['saturation','Backdrop saturation','%',0,250,100], ['brightness','Backdrop brightness','%',0,200,100],
-  ['tint','Dark tint','%',0,90,38],
-  ['ridgeWidth','Top bevel depth','px',1,16,5], ['highlight','Top highlight','%',0,100,32],
-  ['shade','Ridge shadow','%',0,100,24], ['glint','Bottom glint','%',0,100,14],
-] as const;
-type Recipe=Record<typeof knobs[number][0],number>;
-const defaults=Object.fromEntries(knobs.map(([key,,,,,v])=>[key,v])) as Recipe;
+import {knobs,defaults,glassStyle} from './titlebarGlass';
 const storage='bend.pane-titlebar-glass.v1';
 function draft(){
   const value={...defaults};
@@ -28,11 +17,11 @@ export default function GlassLab({shell,openSample,opaque}:{shell:RefObject<HTML
   const fallback=useRef<HTMLTextAreaElement>(null);
   const text=JSON.stringify({material:'bend-pane-titlebar',version:2,...recipe},null,2);
   useLayoutEffect(()=>{
-    const el=shell.current;if(!el)return;
+    const el=shell.current;if(!el||original)return;
     for(const [key,,unit] of knobs)el.style.setProperty(`--glass-${key}`,recipe[key]+unit);
     if(solo)el.style.setProperty('--glass-strongOpacity','0%');
     el.toggleAttribute('data-glass-lab',!original);
-    return ()=>{el.removeAttribute('data-glass-lab');for(const [key] of knobs)el.style.removeProperty(`--glass-${key}`)};
+    return ()=>{el.removeAttribute('data-glass-lab');for(const [key] of knobs)el.style.setProperty(`--glass-${key}`,glassStyle[`--glass-${key}`])};
   },[recipe,original,shell,solo]);
   useEffect(()=>{try{localStorage.setItem(storage,JSON.stringify(recipe))}catch{}},[recipe]);
   useEffect(()=>{if(status==='Select and copy below.')fallback.current?.select()},[status]);

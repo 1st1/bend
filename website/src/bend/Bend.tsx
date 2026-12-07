@@ -1,3 +1,4 @@
+import {glassStyle} from "./titlebarGlass";
 import {tearOff} from "./dragPreview";
 import {ContextMenu} from "../macos/ContextMenu";
 import {linkHit,type LinkTarget} from "./linkTarget";
@@ -594,6 +595,7 @@ export default function Bend({
       aria-label="Bend demo window"
       style={
         {
+          ...glassStyle,
           "--sidebar-width": `${s.sidebarWidth}px`,
           "--chat-width": `${s.chatWidth}px`,
         } as React.CSSProperties
