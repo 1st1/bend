@@ -39,27 +39,30 @@ enum WebMCP {
     """#
 
     private static let prelude = #"""
-    if (location.href !== expectedURL || !['https:', 'http:'].includes(location.protocol))
-      throw new Error('Page changed. Discover page tools again.');
+    // Tools follow the page's live registry within an origin; routes, reloads
+    // and re-registration never invalidate them. Matches WebsitePermission.origin.
+    if (!['https:', 'http:'].includes(location.protocol) || expectedOrigin !==
+        `${location.protocol}//${location.hostname}:${location.port || (location.protocol === 'https:' ? 443 : 80)}`)
+      throw new Error('The pane is no longer on ' + expectedOrigin + '.');
     const entries = new Map();
-    const add = (name, tool, execute, identity) => {
+    const add = (name, tool, execute) => {
       if (typeof name !== 'string' || !name || typeof execute !== 'function') return;
       if (entries.has(name)) throw new Error('Ambiguous page tool: ' + name);
-      entries.set(name, {tool, execute, identity});
+      entries.set(name, {tool, execute});
     };
     const legacy = window.webMCP?.availableTools ??
       (typeof mcp !== 'undefined' ? mcp?.availableTools : null);
     for (const registry of [window.__bendWebMCPTools, legacy]) {
       if (!(registry instanceof Map)) continue;
       for (const [name, tool] of registry) {
-        if (typeof tool?.execute === 'function') add(name, tool, tool.execute.bind(tool), tool.execute);
+        if (typeof tool?.execute === 'function') add(name, tool, tool.execute.bind(tool));
       }
     }
     const context = document.modelContext;
     if (context?.getTools && context.executeTool) {
       for (const tool of await context.getTools()) {
         if (tool.source === window && tool.origin === location.origin)
-          add(tool.name, tool, args => context.executeTool(tool, args), context);
+          add(tool.name, tool, args => context.executeTool(tool, args));
       }
     }
     const encode = value => {
@@ -75,18 +78,14 @@ enum WebMCP {
     })));
     """#
 
-    // Toolbar inspection must not replace a running agent's discovery snapshot.
     static let preview = prelude + "\nreturn encode(Array.from(entries, ([name, {tool}]) => ({name, description: tool.description || ''})));"
-    static let list = prelude + "\nwindow.__bendWebMCPSnapshot = {entries, expectedURL, discoveryID};\n" + descriptors
+    static let list = prelude + descriptors
 
     static let call = prelude + #"""
 
-    const snapshot = window.__bendWebMCPSnapshot;
     const current = entries.get(toolName);
-    if (!current || snapshot?.discoveryID !== discoveryID || snapshot.expectedURL !== expectedURL ||
-        snapshot.entries.get(toolName)?.identity !== current.identity)
-      throw new Error('This page tool changed. Send a new message to refresh the available tools.');
-    const result = await snapshot.entries.get(toolName).execute(JSON.parse(inputJSON));
+    if (!current) throw new Error('The page does not currently register a tool named ' + toolName + '.');
+    const result = await current.execute(JSON.parse(inputJSON));
     if (result?.isError) throw new Error(encode(result.content));
     return encode(result);
     """#
@@ -100,23 +99,24 @@ enum WebMCP {
     @MainActor static func tools(store: BrowserStore?, tabID: UUID, settings: AISettings, local: Bool) async -> [Tool] {
         guard let store, !store.isPrivate,
               let tab = store.session.workspaces.flatMap(\.tabs).first(where: { $0.id == tabID }) else { return [] }
-        var registry: [(Tool, @MainActor () -> Bool)] = []
+        var registry: [(Tool, @MainActor () -> String?)] = []
         var names = Set<String>()
         for page in tab.pages {
             guard !Task.isCancelled else { return [] }
             guard let controller = store.existingController(for: page.id), controller.webMCPEnabled(in: settings),
-                  let url = controller.webView.url else { continue }
-            let revision = controller.aiNavigationRevision
-            let snapshot = UUID().uuidString
-            let current: @MainActor @Sendable () -> Bool = { [weak store, weak controller] in
-                guard let store, let controller, !store.isPrivate, controller.webMCPEnabled(in: settings),
-                      store.existingController(for: page.id) === controller, controller.aiNavigationRevision == revision,
-                      controller.webView.url == url else { return false }
-                return store.session.workspaces.flatMap(\.tabs).first(where: { $0.id == tabID })?.pages.contains(where: { $0.id == page.id }) == true
+                  let origin = controller.permissionOrigin else { continue }
+            // A tool is keyed by pane, origin and name. It is resolved in the
+            // live document at call time, so only consent and origin can block it.
+            let blocked: @MainActor @Sendable () -> String? = { [weak store, weak controller] in
+                guard let store, let controller, !store.isPrivate, store.existingController(for: page.id) === controller,
+                      store.session.workspaces.flatMap(\.tabs).first(where: { $0.id == tabID })?.pages.contains(where: { $0.id == page.id }) == true
+                else { return "This pane is no longer available." }
+                guard controller.permissionOrigin == origin else { return "This tool belongs to \(origin), but its pane is now on another site." }
+                return controller.webMCPGranted(in: settings) ? nil : "WebMCP is no longer enabled for \(origin). Do not retry this tool."
             }
             guard let json = try? await controller.webView.callAsyncJavaScript(list,
-                arguments: ["expectedURL": url.absoluteString, "discoveryID": snapshot], in: nil, contentWorld: .page) as? String,
-                  json.utf8.count <= 128_000, current(),
+                arguments: ["expectedOrigin": origin], in: nil, contentWorld: .page) as? String,
+                  json.utf8.count <= 128_000, blocked() == nil,
                   let entries = try? JSONDecoder().decode([Entry].self, from: Data(json.utf8)) else { continue }
             for entry in entries {
                 guard case .object(let fields) = entry.inputSchema, entry.name.utf8.count <= 256 else { continue }
@@ -131,32 +131,38 @@ enum WebMCP {
                 var alias = stem, suffix = 2
                 while !names.insert(alias).inserted { alias = "\(stem)_\(suffix)"; suffix += 1 }
                 let definition = ToolDefinition(name: alias,
-                    description: "\(entry.description) (Page: \(url.host ?? ""), pane: \(page.id.uuidString))", parameters: schema)
+                    description: "\(entry.description) (Page: \(origin), pane: \(page.id.uuidString))", parameters: schema)
                 if local, (try? LocalDeferredTool(definition)) == nil { continue }
                 let tool = Tool(definition: definition) { @MainActor [weak controller] arguments, _ in
                     try Task.checkCancellation()
-                    guard current(), let controller else { throw AIError.configuration("This page tool is no longer enabled or its page changed.") }
+                    // A reload or navigation by an earlier step may still be in flight.
+                    for _ in 0..<100 where controller?.webView.isLoading == true { try await Task.sleep(for: .milliseconds(100)) }
+                    let problem = blocked()
+                    guard problem == nil, let controller else { throw AIError.configuration(problem ?? "This pane is no longer available.") }
                     let input = try arguments.jsonString()
                     guard case .object = arguments, input.utf8.count <= 8192 else { throw AIError.configuration("Invalid or oversized page tool arguments.") }
                     let result = try await controller.webView.callAsyncJavaScript(call, arguments: [
-                        "expectedURL": url.absoluteString, "discoveryID": snapshot, "toolName": entry.name, "inputJSON": input
+                        "expectedOrigin": origin, "toolName": entry.name, "inputJSON": input
                     ], in: nil, contentWorld: .page)
                     try Task.checkCancellation()
-                    guard current(), let json = result as? String, json.utf8.count <= 128_000 else {
-                        throw AIError.invalidResponse("Page access changed or the WebMCP response is invalid.")
+                    if let problem = blocked() { throw AIError.configuration(problem) }
+                    guard let json = result as? String, json.utf8.count <= 128_000 else {
+                        throw AIError.invalidResponse("The WebMCP response is invalid.")
                     }
                     return ToolOutput(value: try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)))
                 }
-                registry.append((tool, current))
+                registry.append((tool, blocked))
             }
         }
-        return registry.compactMap { $0.1() ? $0.0 : nil }
+        return registry.compactMap { $0.1() == nil ? $0.0 : nil }
     }
 }
 
 extension PageController {
-    func webMCPEnabled(in settings: AISettings) -> Bool {
-        guard !isPrivate, !isStartPage, !webView.isLoading, let origin = permissionOrigin else { return false }
+    func webMCPEnabled(in settings: AISettings) -> Bool { !webView.isLoading && webMCPGranted(in: settings) }
+    /// Consent alone, so a call that itself reloads the page can still return.
+    func webMCPGranted(in settings: AISettings) -> Bool {
+        guard !isPrivate, !isStartPage, let origin = permissionOrigin else { return false }
         return webMCPEnabledRevision == aiNavigationRevision || settings.webMCPSites.contains(origin)
     }
 }

@@ -93,7 +93,7 @@ import WebKit
 }
 
 private struct WebMCPChatProvider: Provider {
-    let beforeCall: @MainActor @Sendable () -> Void
+    let beforeCall: @MainActor @Sendable () async -> Void
     let expectRevoked: Bool
     func stream(_ request: ModelRequest) -> AI.Stream<ModelResponse> {
         AI.Stream { emit in
@@ -136,7 +136,13 @@ private struct WebMCPChatProvider: Provider {
         fixture.controller.webMCPEnabledRevision = fixture.controller.aiNavigationRevision
         let chat = TabChat(store: fixture.store, tabID: fixture.tab.id, settings: settings)
         let provider = WebMCPChatProvider(beforeCall: {
-            if revoke { fixture.controller.webMCPEnabledRevision = nil }
+            if revoke { fixture.controller.webMCPEnabledRevision = nil; return }
+            // Route changes and re-registration must not strand discovered tools.
+            _ = try? await fixture.controller.webView.evaluateJavaScript("""
+                location.hash = '#/route'; const sum = webMCP.availableTools.get('sum');
+                webMCP.availableTools.set('sum', {...sum, execute: sum.execute.bind(sum)}); 0
+                """)
+            #expect(fixture.controller.webView.url?.fragment == "/route")
         }, expectRevoked: revoke)
         chat.input = "Add one, two, and three."
         chat.send(model: Model(LocalAIProvider.modelID, provider: provider))

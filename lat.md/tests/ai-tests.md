@@ -154,7 +154,7 @@ Opening or reusing chat history gives its sidebar tab the AI Chat History title.
 
 ## Page tool discovery and invocation
 
-A WebKit fixture registers model-context and widget tools. A mock chat model receives them in its first request and calls a typed tool without approval; a grant revoked between registration and invocation prevents the call.
+A WebKit fixture registers model-context and widget tools. A mock chat model receives them in its first request and calls a typed tool without approval; a grant revoked between registration and invocation prevents the call. A route change and tool re-registration between discovery and invocation do not.
 
 ## Inline action confirmation
 

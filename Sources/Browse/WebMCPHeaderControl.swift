@@ -94,7 +94,7 @@ struct WebMCPHeaderControl: View {
         while !Task.isCancelled {
             if let current = page, let controller {
                 let value = try? await controller.webView.callAsyncJavaScript(WebMCP.preview,
-                    arguments: ["expectedURL": current.url.absoluteString], in: nil, contentWorld: .page)
+                    arguments: ["expectedOrigin": current.origin], in: nil, contentWorld: .page)
                 guard !Task.isCancelled else { return }
                 if page == current {
                     let list = (value as? String).flatMap { try? JSONDecoder().decode([Entry].self, from: Data($0.utf8)) }
