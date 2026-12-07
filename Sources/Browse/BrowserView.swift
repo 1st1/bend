@@ -760,52 +760,40 @@ struct BrowserPane: View {
                         .frame(maxHeight: .infinity)
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .padding(.trailing, Self.controlGroupSpacing)
+                .padding(.trailing, focused || paneHovered || pinned ? Self.controlGroupSpacing : 0)
                 HStack(spacing: 0) {
-                    HStack(spacing: Self.controlGroupSpacing) {
-                        HStack(spacing: 0) {
-                            iconButton("chevron.left", "Back · ⌘[") {
-                                store.focus(pageID); store.goBack(from: pageID)
-                            }.disabled(!store.canGoBack(from: pageID))
-                            iconButton("chevron.right", "Forward · ⌘]") {
-                                store.focus(pageID); controller.webView.goForward()
-                            }.disabled(controller.isStartPage || !controller.canGoForward)
-                        }
-                        HStack(spacing: 0) {
-                            iconButton(controller.isLoading ? "xmark" : "arrow.clockwise", controller.isLoading ? "Stop loading" : "Reload · ⌘R") {
-                                store.focus(pageID)
-                                if controller.isLoading { controller.webView.stopLoading() }
-                                else if !controller.isStartPage { controller.webView.reload() }
-                            }.disabled(controller.isStartPage)
-                            WebsitePermissionMenu(page: controller, settings: store.websiteSettings,
-                                                  extensions: store.extensions, pageID: pageID,
-                                                  clearWebsiteData: store.clearWebsiteData) {
-                                store.focus(pageID); store.onSettingsRequested?(.extensions)
+                    if focused || paneHovered {
+                        HStack(spacing: Self.controlGroupSpacing) {
+                            HStack(spacing: 0) {
+                                iconButton("chevron.left", "Back · ⌘[") {
+                                    store.focus(pageID); store.goBack(from: pageID)
+                                }.disabled(!store.canGoBack(from: pageID))
+                                iconButton("chevron.right", "Forward · ⌘]") {
+                                    store.focus(pageID); controller.webView.goForward()
+                                }.disabled(controller.isStartPage || !controller.canGoForward)
+                            }
+                            HStack(spacing: 0) {
+                                iconButton(controller.isLoading ? "xmark" : "arrow.clockwise", controller.isLoading ? "Stop loading" : "Reload · ⌘R") {
+                                    store.focus(pageID)
+                                    if controller.isLoading { controller.webView.stopLoading() }
+                                    else if !controller.isStartPage { controller.webView.reload() }
+                                }.disabled(controller.isStartPage)
+                                WebsitePermissionMenu(page: controller, settings: store.websiteSettings,
+                                                      extensions: store.extensions, pageID: pageID,
+                                                      clearWebsiteData: store.clearWebsiteData) {
+                                    store.focus(pageID); store.onSettingsRequested?(.extensions)
+                                }
                             }
                         }
-                    }
-                    .opacity(focused || paneHovered ? 1 : 0)
-                    .allowsHitTesting(focused || paneHovered)
-                    .accessibilityHidden(!focused && !paneHovered)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: focused || paneHovered)
-                    .background {
-                        if focused || paneHovered { WindowDragArea(excluded: true, identifier: "paneNavigationControls") }
-                    }
-                    HStack(spacing: 0) {
+                        .background(WindowDragArea(excluded: true, identifier: "paneNavigationControls"))
                         if tab.pages.count > 1 {
                             let maximized = store.zoomedPanes[tab.id] == pageID
                             iconButton(maximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                                        maximized ? "Restore split layout · ⌘⇧↩" : "Maximize pane · ⌘⇧↩",
                                        foregroundColor: maximized ? .accentColor : nil) { store.toggleZoom(pageID) }
                                 .accessibilityAddTraits(maximized ? .isSelected : [])
+                                .background(WindowDragArea(excluded: true))
                         }
-                    }
-                    .opacity(focused || paneHovered ? 1 : 0)
-                    .allowsHitTesting(focused || paneHovered)
-                    .accessibilityHidden(!focused && !paneHovered)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: focused || paneHovered)
-                    .background {
-                        if focused || paneHovered { WindowDragArea(excluded: true) }
                     }
                     if let address = store.pinnedReturnAddress(pageID) {
                         iconButton("arrow.uturn.backward", "Return to Pinned URL", foregroundColor: .accentColor) {
@@ -814,17 +802,14 @@ struct BrowserPane: View {
                         .help("Return to Pinned URL: \(address)")
                         .background(WindowDragArea(excluded: true, identifier: "pinnedReturnControl"))
                     }
-                    PinCloseButton(pinned: pinned, store: store, tabID: tab.id, paneID: pageID,
-                                   setPinned: { store.setPanePinned(pageID, pinned: $0) },
-                                   close: { store.closePane(pageID) })
-                        .opacity(pinned || focused || paneHovered ? 1 : 0)
-                        .allowsHitTesting(pinned || focused || paneHovered)
-                        .accessibilityHidden(!pinned && !focused && !paneHovered)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: pinned || focused || paneHovered)
-                        .background {
-                            if pinned || focused || paneHovered { WindowDragArea(excluded: true) }
-                        }
+                    if pinned || focused || paneHovered {
+                        PinCloseButton(pinned: pinned, store: store, tabID: tab.id, paneID: pageID,
+                                       setPinned: { store.setPanePinned(pageID, pinned: $0) },
+                                       close: { store.closePane(pageID) })
+                            .background(WindowDragArea(excluded: true))
+                    }
                 }.fixedSize()
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.1), value: focused || paneHovered)
             }
         }
         .padding(.horizontal, 12).frame(height: Chrome.paneHeaderHeight)

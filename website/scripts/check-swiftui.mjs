@@ -56,7 +56,7 @@ try {
   const slots={canvas:'C',sidebar:on=>on?'S':'',chat:'T',visible:true};
   assert.equal(draw(BrowserShell,{...slots,side:'left'}),'CST');
   assert.equal(draw(BrowserShell,{...slots,side:'right'}),'TCS');
-  const toolbar=draw(PaneTools,{start:true,forward:true,pageCount:1});
+  const toolbar=draw(PaneTools,{focused:true,start:true,forward:true,pageCount:1});
   const forward=toolbar.match(/<button[^>]*aria-label="Native forward edit"[^>]*>/)?.[0];
   assert(forward && !forward.includes('disabled'));
   console.log('A native window reorder, toolbar label and enabled rule reached the rendered chrome.');

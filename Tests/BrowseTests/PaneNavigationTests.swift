@@ -117,6 +117,15 @@ import Testing
         #expect(controlBounds.minX - titleBounds.maxX <= 21)
         #expect(controlBounds.maxX <= secondPane.bounds.maxX)
     }
+    let withButtons = titleHandle.bounds.width
+    try await hover(secondPane, inside: false)
+    store.focus(pages[0].id)
+    try await wait { controlsArea(secondPane) == nil && titleHandle.bounds.width > withButtons + 24 }
+    try await hover(secondPane, inside: true)
+    try await wait { controlsArea(secondPane) != nil && abs(titleHandle.bounds.width - withButtons) < 1 }
+    #expect(store.selectedTab.focusedPane == pages[0].id)
+    try await hover(secondPane, inside: false)
+    store.focus(pages[1].id)
     if let path = ProcessInfo.processInfo.environment["BEND_NAVIGATION_SNAPSHOT"],
        let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
         host.cacheDisplay(in: host.bounds, to: bitmap)

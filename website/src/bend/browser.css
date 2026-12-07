@@ -879,11 +879,7 @@
 .pane-name:hover .pane-title-icons > :last-child {
   opacity: 1;
 }
-.pane:not(.active):not(:hover):not(:focus-within)
-  .pane-tools
-  > :not(:last-child) {
-  visibility: hidden;
-}
+.pane-tools:empty {display:none;}
 /* WindowServer references: docked workspace and native new-tab sheet. */
 .sidebar {
   padding: 0 4px 6px 10px;
@@ -1115,20 +1111,6 @@
     from {
       opacity: 0;
     }
-  }
-  .browser .pane-tools > :not(:last-child) {
-    transition:
-      opacity 0.1s ease-in-out,
-      color 0.1s ease-in-out,
-      background-color 0.1s ease-out,
-      visibility 0s;
-  }
-  .browser
-    .pane:not(.active):not(:hover):not(:focus-within)
-    .pane-tools
-    > :not(:last-child) {
-    opacity: 0;
-    transition-delay: 0s, 0s, 0s, 0.1s;
   }
   .player.inline :is(.transport, .timebar),
   .player header > button:not(.player-title) {

@@ -341,6 +341,22 @@ test("sidebar toggle uses the native disc and foreground in both locations",asyn
     await button.click();
   }
 });
+
+test("an inactive long pane title uses the hidden toolbar’s width",async({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  const url=`https://${"long-pane-title-".repeat(3)}example.test/`;
+  await page.route(url,r=>r.fulfill({contentType:"text/html",body:"Title fixture"}));
+  await page.goto("/");
+  await page.getByRole("button",{name:"Address",exact:true}).click();
+  const input=page.getByLabel("Address or search");await input.fill(url);await input.press("Enter");
+  await splitRight(page);
+  const pane=page.locator(".canvas .pane").first(),title=pane.locator(".pane-name");
+  await page.mouse.move(0,0);await expect(pane.locator(".pane-tools button")).toHaveCount(0);
+  const width=async()=>(await title.boundingBox()).width,rest=await width();
+  await title.hover();await expect(pane.getByRole("button",{name:/Maximize pane/})).toBeVisible();
+  expect(await width()).toBeLessThan(rest-24);await expect(pane).not.toHaveClass(/\bactive\b/);
+  await page.mouse.move(0,0);await expect.poll(width).toBeCloseTo(rest,0);
+});
 test("address lookup, command split, drag and keyboard switching", async ({
   page,
 }) => {

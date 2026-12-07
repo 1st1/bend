@@ -15,7 +15,7 @@ const content=n=>args(n).at(-1).body.elements;
 const base=n=>n.fn?.base ? base(n.fn.base) : n;
 function* walk(n){if(!n||typeof n!=='object')return;yield n;for(const x of Object.values(n))yield* walk(x);}
 const path=n=>n.base?`${path(n.base)}.${n.field}`:n.name;
-const bindings={'store.sidebarSide':'s.side','store.sidebarVisible':'s.visible','tab.pages.count':'p.pageCount',
+const bindings={focused:'p.focused',paneHovered:'p.hovered',pinned:'p.pinned','store.sidebarSide':'s.side','store.sidebarVisible':'s.visible','tab.pages.count':'p.pageCount',
   'controller.isLoading':'p.loading','controller.isStartPage':'p.start','controller.canGoForward':'p.forward',maximized:'p.zoomed'};
 function expr(n){
   if(n._kind==='string_literal_expr')return JSON.stringify(n.value);
@@ -24,7 +24,7 @@ function expr(n){
   if(n._kind==='call_expr'&&tag(n)==='canGoBack')return 'p.back';
   if(n._kind==='prefix_unary_expr'&&tag(n)==='!')return '!'+expr(only(args(n)));
   if(n._kind==='pattern' && tag(n.initializer)==='pinnedReturnAddress')return 'p.returnAddress';
-  if(n._kind==='sequence_expr')return n.elements.map(x=>x._kind==='ternary_expr'?`? ${expr(x.then_expr)} :`:({'&&':'&&','||':'||','==':'===','>':'>'}[x.name]??expr(x))).join(' ');
+  if(n._kind==='sequence_expr')return n.elements.map(x=>x._kind==='ternary_expr'?`? ${expr(x.then_expr)} :`:({'||':'||','&&':'&&','||':'||','==':'===','>':'>'}[x.name]??expr(x))).join(' ');
   const v=bindings[path(n)];assert(v,`Unsupported expression ${path(n)} (${n._kind})`);return v;
 }
 const effect={'store.focus':'focus','store.goBack':'back','controller.webView.goForward':'forward',

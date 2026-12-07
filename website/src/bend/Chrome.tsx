@@ -506,6 +506,7 @@ export function Pane({
 }) {
   const d = documentFor(urlOf(pane)),
     title = paneTitle(d.url);
+  const [hovered,setHovered]=useState(false);
   const [reload, setReload] = useState(0);
   return (
     <section data-continuous-corners="" data-zoomed={zoomed || undefined}
@@ -514,6 +515,7 @@ export function Pane({
         (active ? "active " : "") +
         (d.kind === "native" ? "builtin" : "web-pane")
       }
+      onPointerEnter={e=>{if(e.pointerType!=='touch')setHovered(true)}} onPointerLeave={()=>setHovered(false)}
       onFocusCapture={() => send({ type: "focus", id: pane.id })}
       onWheel={(e) => e.stopPropagation()}
       onPointerDown={e => {if(e.button===0)send({ type: "focus", id: pane.id })}}
@@ -559,7 +561,7 @@ export function Pane({
           </span>
           <span>{title}</span>
         </button>
-        <PaneTools back={canBack} forward={canForward}
+        <PaneTools focused={active} hovered={hovered} pinned={pane.isPinned} back={canBack} forward={canForward}
           start={d.kind === "native"} loading={false} zoomed={zoomed} pageCount={pageCount}
           returnAddress={pane.isPinned && pane.pinnedAddress !== d.url ? pane.pinnedAddress ?? undefined : undefined}
           act={action => {
