@@ -124,7 +124,7 @@ export function partitionWindow(s:Workspace,id:string,pane?:string){
   const page=tab.pages.find(p=>p.id===pane);
   const incoming=native.windowPayload(host,tab,pane,page?paneTitle(page.address):null);
   if(!incoming || !validWindowSession(s))return null;
-  if(native.transfersLastTab(host,s,tab,pane))return {kind:'move' as const};
+  const movesWindow=native.transfersLastTab(host,s,tab,pane);
   const ids=new Set(incoming.pages.map(p=>p.id));
   const blank=makeTab('@blank',leaf('@blank-page','bend://start'));
   const destination:NativeSession={workspaces:[{id:'workspace',tabs:[blank]}],selectedTab:blank.id};
@@ -143,7 +143,7 @@ export function partitionWindow(s:Workspace,id:string,pane?:string){
   const detached:Workspace={...s,...destination,serial,mru:[incoming.id],
     navigation:Object.fromEntries(Object.entries(s.navigation).filter(([key])=>ids.has(key))),
     zooms:{},closedItems:[],pendingEntry:null,addressRequest:undefined,player:false,inline:false};
-  return {kind:'transfer' as const,source,detached};
+  return movesWindow?{kind:'move' as const,detached}:{kind:'transfer' as const,source,detached};
 }
 
 // The generated mutating Swift methods operate on the same session React reads.

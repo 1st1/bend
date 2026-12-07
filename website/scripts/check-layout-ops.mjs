@@ -68,14 +68,18 @@ try {
       const nav=Object.fromEntries(tabs.flatMap(t=>t.pages.map(p=>[p.id,{history:['https://prior.example',p.address],cursor:1}])));
       const state={...initial(),workspaces:[{id:'workspace',tabs}],selectedTab:row.initial.selectedTab,mru:tabs.map(t=>t.id),navigation:nav,zooms:{[row.tab]:sourceTab.focusedPane}};
       const pendingTab=row.initial.selectedTab===row.tab?sourceTab:tabs.find(t=>t.id===row.initial.selectedTab);
-      state.pendingEntry={tabID:pendingTab.id,paneID:pendingTab.pages[0].id,kind:{type:'tab',previous:tabs[1].id},previousZoom:null};
+      state.pendingEntry={tabID:pendingTab.id,paneID:pendingTab.pages[0].id,kind:{type:'tab',previous:tabs.at(-1).id},previousZoom:null};
       const before=JSON.stringify(state),plan=partitionWindow(state,row.tab,row.pane??undefined);
       assert.equal(JSON.stringify(state),before,'staging must leave source unchanged');
       if(!row.ok){assert.equal(plan,null);continue}
-      assert.equal(plan.kind,'transfer');
+      assert.equal(plan.kind,row.movesWindow?'move':'transfer');
       const moved=row.destination.workspaces[0].tabs[0].pages.map(p=>p.id);
-      assert.deepEqual(plan.source.pendingEntry,moved.includes(state.pendingEntry.paneID)?null:state.pendingEntry);
-      for(const [actual,expected] of [[plan.source,row.source],[plan.detached,row.destination]]){
+      const windows=[[plan.detached,row.destination]];
+      if(plan.kind==='transfer'){
+        assert.deepEqual(plan.source.pendingEntry,moved.includes(state.pendingEntry.paneID)?null:state.pendingEntry);
+        windows.push([plan.source,row.source]);
+      }
+      for(const [actual,expected] of windows){
         const restored=restoreWorkspace(serializeWorkspace(actual)),want=expected.workspaces[0].tabs.map(decode);
         if(actual===plan.detached && row.pane){assert(!tabs.some(t=>t.id===actual.selectedTab));want[0].id=actual.selectedTab}
         assert.deepEqual(tabViews(restored.workspaces[0].tabs),tabViews(want));

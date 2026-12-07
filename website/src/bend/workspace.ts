@@ -1,6 +1,6 @@
 import type {closeGroups} from "./generated/sidebar-policy";
 import type {ClosedItem,PendingEntry,Favorite,NativeSession} from "./sessionBindings";
-import { partitionWindow,sessionTransaction } from "./sessionHost";
+import { sessionTransaction } from "./sessionHost";
 import {
   type Edge,
 } from "./generated/pane-ops";
@@ -109,7 +109,7 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
   return s;
 }
 export type Action =
-  | {type:"didTearOff";id:string;pane?:string}
+  | {type:"didTearOff";session:Workspace}
   | { type: "reset"; chapter: Chapter }
   | {
       type: "select" | "closeTab" | "focus" | "closePane" | "pin" | "pinPane" | "returnPinned";
@@ -181,7 +181,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
   const edit=(tab:Tab)=>withTabs(windowTabs(s).map(t=>t.id===tab.id?tab:t));
   const select=(state:Workspace,id:string)=>({...state,selectedTab:id,mru:[id,...state.mru.filter(k=>k!==id)]});
   switch (a.type) {
-    case "didTearOff": {const plan=partitionWindow(s,a.id,a.pane);return plan?.kind==='transfer'?plan.source:s}
+    case "didTearOff": return a.session;
     case "reset":
       return initial(a.chapter);
     case "select":

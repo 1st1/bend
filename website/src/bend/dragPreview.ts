@@ -14,9 +14,9 @@ export function floatDragPreview(el:HTMLElement){if(el.showPopover){el.popover='
 export function desktopPoint(frame:HTMLIFrameElement,x:number,y:number){const r=frame.getBoundingClientRect();return {x:x+r.left,y:y+r.top}}
 export function tearOff(frame:HTMLIFrameElement,point:{x:number;y:number},s:Workspace,id:string,send:(a:Action)=>void,pane?:string){
   const plan=partitionWindow(s,id,pane);if(!plan)return;
-  const request={...point,transfer:plan.kind==='transfer'?plan:undefined,accepted:false};
+  const request={...point,transfer:plan,accepted:false};
   frame.dispatchEvent(new CustomEvent(windowEvent,{detail:{tearOff:request}}));
-  if(request.accepted&&plan.kind==='transfer')send({type:'didTearOff',id,pane});
+  if(request.accepted)send({type:'didTearOff',session:plan.kind==='transfer'?plan.source:plan.detached});
 }
 
 // The mounted canvas is the browser counterpart of the native preview host.

@@ -76,18 +76,18 @@ import Foundation
         dest.layout = .split(id: UUID(), axis: .horizontal, fraction: 0.61,
             first: .pane(a.id), second: .split(id: UUID(), axis: .vertical, fraction: 0.5,
                 first: .pane(b.id), second: .pane(c.id)), isAutomatic: false)
-        for single in [false,true] { for active in [false,true] {
+        for single in [false,true] { for (active,last) in [(false,false),(true,false),(true,true)] {
             var donor = BrowserSession()
             let neighbor = BrowserTab(pages:[d]); var original = single ? neighbor : dest
             original.commandClickPaneID = single ? nil : b.id
-            let spare=BrowserTab(pages:[e]); donor.workspaces=[Workspace(name:"Tabs",tabs:[original,spare])]
+            let spare=BrowserTab(pages:[e]); donor.workspaces=[Workspace(name:"Tabs",tabs:last ? [original] : [original,spare])]
             donor.selectedTab = active ? original.id : spare.id
             for pane in [nil,original.pages.first?.id,UUID()] as [UUID?] {
                 var src=donor, dst=BrowserSession();let blank=BrowserTab();dst.workspaces=[Workspace(name:"Tabs",tabs:[blank])];dst.selectedTab=blank.id
                 let incoming=original.windowPayload(paneID:pane)
                 let ok=incoming.map { dst.acceptsWindowPayload($0) && dst.installInBlankWindow($0) && src.releaseWindowPayload(original.id,paneID:pane) && src.isValid && dst.isValid } ?? false
                 samples.append(["op":"windowOwnership","initial":try json(donor),"tab":original.id.uuidString,"pane":try json(pane),"ok":ok,
-                    "source":try json(src),"destination":try json(dst)])
+                    "movesWindow":donor.transfersLastTab(original,paneID:pane),"source":try json(src),"destination":try json(dst)])
             }
         } }
         let source = BrowserTab(pages: [d,e])

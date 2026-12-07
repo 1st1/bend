@@ -10,7 +10,7 @@ import "./app.css";
 import { BrowserShell } from "./generated/BrowserChrome";
 import { ResizeStrip } from "../macos/ResizeStrip";
 import { useWindowFocus } from "../macos/useWindowFocus";
-import { lazy,Suspense,useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { lazy,Suspense,useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   SlidersHorizontal,ArrowUp,
   SquarePen,
@@ -118,6 +118,8 @@ export default function Bend({
     const tab=makeTab("main",leaf("page",initialURL??"bend://start"));
     return {...state,workspaces:[{id:"workspace",tabs:[tab]}],selectedTab:tab.id,mru:[tab.id],favorites:[]};
   });
+  const liveSession=useRef(s);
+  useLayoutEffect(()=>{liveSession.current=s},[s]);
   useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,serializeWorkspace(s))}catch{/* The live window remains usable. */}},[s,windowStorage]);
   const dispatch = useCallback((action:Action)=>reduce({...action,at:Date.now()/1000}),[]);
   const [mode, setMode] = useState<Mode>(null),
@@ -418,7 +420,7 @@ export default function Bend({
           resize={resize}
           render={(id) => {const pane=pageIn(t,id);return (
             <Pane
-              dropPane={(frame,point,owner,id)=>tearOff(frame,point,s,owner,send,id)}
+              dropPane={(frame,point,owner,id)=>tearOff(frame,point,liveSession.current,owner,send,id)}
               option={option} canForward={navigationFor(s,pane).cursor+1<navigationFor(s,pane).history.length}
               canBack={canNavigateBack(s,pane)} returnAddress={pinnedReturn(s,pane)}
               hostsControls={hostsControls(sidebarVisible,false,pane.id,zoomed?p.id:null,leaves(t.layout)[0].id)}

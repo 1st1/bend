@@ -84,6 +84,20 @@ test('desktop tab tear-off crosses the frame, cancels, then moves the split tab 
   const canvas=await first.locator('.canvas .pane-layout').boundingBox();
   await expect.poll(async()=>{const r=await preview.boundingBox();return r.width/r.height}).toBeCloseTo(canvas.width/canvas.height,2);
   await page.keyboard.press('Escape');await page.mouse.up();await expect(windows).toHaveCount(1);await expect(first.locator('.tabrow')).toHaveCount(2);
+  // Reject the manifest write after both window snapshots were staged.
+  // Neither the live source nor its reload data should acknowledge that drop.
+  await lift();
+  const before=await page.evaluate(()=>{
+    const snapshot={...sessionStorage},write=Storage.prototype.setItem;
+    let count=0;Storage.prototype.setItem=function(key,value){
+      if(++count===3){Storage.prototype.setItem=write;throw new DOMException('Full','QuotaExceededError')}
+      return write.call(this,key,value);
+    };
+    return snapshot;
+  });
+  await page.mouse.up();await expect(page.locator('.desktop-tab-ghost')).toHaveCount(0);
+  await expect(windows).toHaveCount(1);await expect(first.locator('.tabrow')).toHaveCount(2);
+  expect(await page.evaluate(()=>({...sessionStorage}))).toEqual(before);
   await lift();await page.mouse.up();await expect(windows).toHaveCount(2);await expect(page.locator('.desktop-tab-ghost')).toHaveCount(0);
   await expect(first.locator('.tabrow')).toHaveCount(1);await expect(frame(1).locator('.browser')).toHaveAttribute('data-tab',id);await expect(frame(1).locator('.pane')).toHaveCount(2);
   await expect(frame(1).locator('.pane.active h2')).toContainText('North traverse');
