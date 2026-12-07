@@ -1919,3 +1919,5 @@
 .night-signal h2 {font-size:clamp(32px,7cqw,64px);max-width:19ch;}
 .night-signal p {max-width:55ch;font:18px/1.55 Georgia,serif;color:#ddd;margin:0 0 48px;}
 .signal-art {height:clamp(120px,25cqw,210px);margin:0 0 24px;background:linear-gradient(115deg,#824aff,#ff4eae 57%,#c3ff46);}
+
+.browser[data-key="true"][data-handle-lab] .sidebar .tabrow.selected {box-shadow:var(--tab-handle-shadow);}

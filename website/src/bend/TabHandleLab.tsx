@@ -1,0 +1,39 @@
+import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from 'react';
+import {Button} from '@ui-sdk/react/button';
+import {Slider,SliderControl,SliderTrack,SliderIndicator,SliderThumb} from '@ui-sdk/react/slider';
+
+const edges=['Top','Right','Bottom','Left'] as const;
+const knobs=[
+  ...edges.flatMap(edge=>['Highlight','Shadow'].map(kind=>({key:edge.toLowerCase()+kind,label:`${edge} ${kind.toLowerCase()}`,unit:'%',max:100,initial:kind==='Highlight' && edge==='Top'?12:0}))),
+  {key:'width',label:'Edge width',unit:'px',max:6,initial:1},
+  {key:'softness',label:'Edge softness',unit:'px',max:12,initial:2},
+  {key:'glow',label:'Outer glow',unit:'%',max:100,initial:0},
+  {key:'glowRadius',label:'Glow radius',unit:'px',max:16,initial:4},
+];
+const defaults=Object.fromEntries(knobs.map(k=>[k.key,k.initial]));
+const storage='bend.tab-handle.v1';
+function draft(){const r={...defaults};try{const data=JSON.parse(localStorage.getItem(storage)??'null');for(const k of knobs)if(Number.isInteger(data?.[k.key]))r[k.key]=Math.max(0,Math.min(k.max,data[k.key]));}catch{}return r}
+function shadow(r:typeof defaults){
+  const offsets=[[0,1],[-1,0],[0,-1],[1,0]];
+  return [...edges.flatMap((e,i)=>['Highlight','Shadow'].map(kind=>{
+    const [x,y]=offsets[i],c=kind==='Highlight'?'255 255 255':'0 0 0';
+    return `inset ${x*r.width}px ${y*r.width}px ${r.softness}px -${r.softness/2}px rgb(${c} / ${r[e.toLowerCase()+kind]}%)`;
+  })),`0 0 ${r.glowRadius}px rgb(255 255 255 / ${r.glow}%)`].join(',');
+}
+export default function TabHandleLab({shell}:{shell:RefObject<HTMLDivElement|null>}){
+  const [r,set]=useState(draft),[original,compare]=useState(false),[status,notify]=useState('');
+  const fallback=useRef<HTMLTextAreaElement>(null);
+  const json=JSON.stringify({material:'bend-tab-handle',version:1,...r},null,2);
+  useLayoutEffect(()=>{const el=shell.current;if(!el||original)return;el.style.setProperty('--tab-handle-shadow',shadow(r));el.setAttribute('data-handle-lab','');return ()=>{el.removeAttribute('data-handle-lab');el.style.removeProperty('--tab-handle-shadow')}},[shell,r,original]);
+  useEffect(()=>{try{localStorage.setItem(storage,JSON.stringify(r))}catch{}},[r]);
+  useEffect(()=>{if(status==='Select and copy below.')fallback.current?.select()},[status]);
+  return <div className="glass-settings"><div className="glass-scroll">
+    <p>Tune the selected sidebar tab. Each edge has a white highlight and a black shadow. Width and softness apply to all four edges.</p>
+    <div className="glass-actions"><Button aria-pressed={original} onClick={()=>compare(!original)}>{original?'Show draft':'Show original'}</Button></div>
+    {knobs.map(k=><Slider className="glass-knob" key={k.key} min={0} max={k.max} step={1} value={r[k.key]} onValueChange={v=>{set(prev=>({...prev,[k.key]:v}));compare(false);notify('')}}>
+      <div>{k.label}<span>{r[k.key]}{k.unit}</span></div><SliderControl className="glass-slider"><SliderTrack><SliderIndicator/><SliderThumb aria-label={k.label}/></SliderTrack></SliderControl>
+    </Slider>)}
+  </div><div className="glass-actions"><Button onClick={async()=>{try{await navigator.clipboard.writeText(json);notify('Settings copied.')}catch{notify('Select and copy below.')}}}>Copy settings</Button><Button onClick={()=>{set({...defaults});compare(false);notify('Draft reset.')}}>Reset</Button></div>
+    <small role="status">{status||'Draft kept in this browser.'}</small>{status==='Select and copy below.'&&<textarea ref={fallback} readOnly aria-label="Tab handle settings JSON" value={json}/>}
+  </div>;
+}

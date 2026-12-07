@@ -88,6 +88,8 @@ export type WorkspaceControls = {
   typeAddress(value: string): void;
   submitAddress(): void;
 };
+const titlebarEditor=new URLSearchParams(location.search).has("titlebarGlass");
+const HandleEditor=lazy(()=>import("./TabHandleLab"));
 const GlassLab=lazy(()=>import("./GlassLab"));
 export default function Bend({
   children, windowStorage, initialURL, windowKey=true, glassTools=true, onNewWindow, onWindowMove,
@@ -377,8 +379,8 @@ export default function Bend({
             onLeave={dismissPeek}
           >
             {glassTools && <div className="glass-lab">
-              <button className="glass-launch" aria-expanded={glassOpen} onClick={()=>setGlassOpen(!glassOpen)}><SlidersHorizontal size={13}/> Titlebar glass <span>{glassOpen?'−':'+'}</span></button>
-              {glassOpen && <Suspense fallback={<small>Loading controls…</small>}><GlassLab shell={shell} opaque={opaque} openSample={url=>dispatch({type:'new',url})}/></Suspense>}
+              <button className="glass-launch" aria-expanded={glassOpen} onClick={()=>setGlassOpen(!glassOpen)}><SlidersHorizontal size={13}/> {titlebarEditor?"Titlebar glass":"Tab handles"} <span>{glassOpen?'−':'+'}</span></button>
+              {glassOpen && <Suspense fallback={<small>Loading controls…</small>}>{titlebarEditor?<GlassLab shell={shell} opaque={opaque} openSample={url=>dispatch({type:'new',url})}/>:<HandleEditor shell={shell}/>}</Suspense>}
             </div>}
             {s.player && (
               <Player

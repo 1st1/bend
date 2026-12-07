@@ -106,7 +106,7 @@ test("scrolling page colors pass beneath the stationary glass toolbar", async ({
 
 test('titlebar glass draft tunes two full-height blur layers and exports the visible settings',async({page,browserName})=>{
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.copiedGlass=s}}));
-  await page.goto('/');
+  await page.goto('/?titlebarGlass');
   const toggle=page.getByRole('button',{name:/Titlebar glass/});await toggle.click();
   await page.getByRole('button',{name:'Open field notes'}).click();
   const strong=page.getByRole('slider',{name:'Strong blur',exact:true}), light=page.getByRole('slider',{name:'Light blur',exact:true});
@@ -149,4 +149,19 @@ test('titlebar glass draft tunes two full-height blur layers and exports the vis
   expect((await filters())[0]).toContain('saturate(1.44)');
   await page.reload();expect((await filters())[0]).toContain('blur(60px)');await toggle.click();await expect(strong).toHaveValue('60');await expect(light).toHaveValue('0');
   await page.getByRole('button',{name:'Reset',exact:true}).click();await expect(strong).toHaveValue('60');await expect(topOpacity).toHaveValue('87');
+});
+
+test('tab handle draft follows selection, compares against the original and exports edge values',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.handleJSON=s}}));
+  await page.goto('/');
+  const row=page.locator('.sidebar .tabrow.selected');
+  const shadow=()=>row.evaluate(el=>getComputedStyle(el).boxShadow);
+  const baseline=await shadow();
+  await page.getByRole('button',{name:/Tab handles/}).click();
+  const left=page.getByRole('slider',{name:'Left highlight'});await left.press('End');
+  const draft=await shadow();expect(draft).not.toEqual(baseline);
+  await page.locator('.tabrow:not(.selected) .tab-select').first().click();expect(await shadow()).toBe(draft);
+  await page.getByRole('button',{name:'Show original'}).click();expect(await shadow()).toBe(baseline);
+  await page.getByRole('button',{name:'Copy settings'}).click();expect(await page.evaluate(()=>JSON.parse(window.handleJSON))).toMatchObject({material:'bend-tab-handle',leftHighlight:100});
+  await page.reload();await page.getByRole('button',{name:/Tab handles/}).click();await expect(left).toHaveValue('100');
 });
