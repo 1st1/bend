@@ -90,14 +90,6 @@ struct SavedChat: Codable, Identifiable {
 }
 
 extension BrowserStore {
-    func showChatHistory() {
-        guard !isPrivate else { return }
-        for tab in session.workspaces.flatMap(\.tabs) {
-            if let page = tab.pages.first(where: { $0.address == "bend://chats" }) { select(tab.id); focus(page.id); return }
-        }
-        newTab(address: "bend://chats")
-    }
-
     func restoreChat(_ record: SavedChat) {
         guard !isPrivate else { return }
         // New pane identities keep an archived layout independent of every live tab.

@@ -64,7 +64,7 @@ Moving a pane out of a tab uses [[website/src/bend/generated/application.ts#remo
 
 ## Shared actions and address matching
 
-[The generated action catalog](../../website/src/bend/generated/actions.json) supplies tab menus, palette commands, permission choices, and built-in destinations. Browser handlers use native action IDs; a command without a web handler remains visible but disabled.
+[The generated action catalog](../../website/src/bend/generated/actions.json) supplies tab menus, palette commands, permission choices, and built-in destinations. [[website/src/bend/generated/sidebar-policy.ts#commandEnabled]] applies native availability predicates to browser state; commands also require a web handler.
 
 [[website/src/bend/Menus.tsx#SiteMenu]] reads connection and clear-data confirmation labels from the same catalog so edits to the native permissions menu reach the web demo.
 
@@ -100,7 +100,7 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [The mutation check](../../website/scripts/check-application.mjs) changes Swift menu dispatch and focus in scratch sources and executes the result in the reducer. [The desktop test](../../website/tests/desktop.spec.mjs) checks key-window routing, independent restoration and the pinned-window close veto.
 
-[[website/src/bend/generated/application.ts#closeTab]] returns to a surviving opener or neighboring tab. [[website/src/bend/generated/application.ts#reopenClosed]] restores pane or tab identity using the window-local closed stack. [[website/src/bend/generated/application.ts#openLocation]] redirects different-origin address entry from favorites. [The lifecycle replay](../../website/scripts/check-lifecycle.mjs) checks IDs, order, layout, focus, addresses and availability of reopen against the compiled store after each action.
+[[website/src/bend/generated/application.ts#closeTab]] returns to a surviving opener or neighboring tab. [[website/src/bend/generated/application.ts#reopenClosed]] restores pane or tab identity using the window-local closed stack. [[website/src/bend/generated/application.ts#openLocation]] redirects different-origin address entry from favorites. [The lifecycle replay](../../website/scripts/check-lifecycle.mjs) checks IDs, recent-tab ordering, layout, focus, addresses and availability of reopen against the compiled store after each action.
 
 [[website/src/bend/linkTarget.ts#linkHit]] binds publication link menus to the hit URL and source pane. [[website/src/bend/generated/navigation-policy.ts#linkMenuChoices]] reflects native destination order; [[website/src/bend/generated/application.ts#openPane]] splits beside the source. Only the desktop enables the new-window destination.
 

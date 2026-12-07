@@ -4,7 +4,7 @@ import {tearOff} from "./dragPreview";
 import {ContextMenu} from "../macos/ContextMenu";
 import {linkHit,type LinkTarget} from "./linkTarget";
 import {restoreWorkspace} from "./restoreWorkspace";
-import {canNavigateBack} from "./sessionHost";
+import {mayFavorite,pinnedReturn,canNavigateBack} from "./sessionHost";
 import {hostsControls,linkOptions,linkMenuChoices} from "./generated/navigation-policy";
 import "./app.css";
 import { BrowserShell } from "./generated/BrowserChrome";
@@ -58,7 +58,7 @@ import { PaneOverflow } from "./PaneOverflow";
 import { tabActions } from "./Menus";
 import native from "./generated/actions.json";
 import { addressModel } from "./address";
-import { alternateCommand } from "./generated/sidebar-policy";
+import { alternateCommand,commandEnabled } from "./generated/sidebar-policy";
 import { fits } from "./searchMatch";
 import type { TabDragSurface } from "./tabTracking";
 import { MacWindow } from "../macos/MacWindow";
@@ -248,39 +248,42 @@ export default function Bend({
     send(a);
     close();
   };
-  const recentTabs = recent(s);
-  const tabBindings = tabActions(t, sidebarTabs(s), s, send);
-  const commandRuns: Record<string, (() => void) | undefined> = Object.fromEntries(tabBindings.map(item => [item.id,item.run]));
-  Object.assign(commandRuns, {
-    chat: () => { if (!t.chat) send({type:"chat"}); },
-    sidebar: () => send({type:"sidebar"}),
-    pinPane: () => send({type:"pinPane",id:p.id}),
-    back: canNavigateBack(s,p) ? () => send({type:"back"}) : undefined,
-    forward: nav.cursor+1 < nav.history.length && url!=="bend://start" ? () => send({type:"forward"}) : undefined,
-    changelog: () => send({type:"navigate",url:"bend://log"}),
-    history: () => send({type:"navigate",url:"bend://history"}),
-    "chat-history": () => send({type:"navigate",url:"bend://chats"}),
-    copyPageURL: navigator.clipboard ? () => void navigator.clipboard.writeText(url).catch(()=>{}) : undefined,
-  });
-  const commandState = {tabPinned:tabPinned(t),panePinned:p.isPinned,favorite:!!favorite,sidebarVisible:s.sidebar};
-  const commands: Item[] = (mode === "commands" ? native.commands : []).map(row => {
-    const perform = commandRuns[row.id], Icon = symbols[row.icon] ?? Command;
-    return {...row, ...(alternateCommand(row.id,commandState) ? native.variants[row.id as keyof typeof native.variants] : {}),
-      icon: <Icon/>, disabled:!perform, run: () => { if (perform) { perform(); close(); } }};
-  });
-  // The playground also exposes these real main-menu actions through its palette.
-  const main: Record<string, () => void> = {openLocation:()=>open("address"), newTab:run({type:"new",url:"bend://start"}),
-    splitRight:run({type:"split",axis:"horizontal",url:atlas.url}), splitBelow:run({type:"split",axis:"vertical",url:atlas.url})};
-  if(s.closedItems?.length) main.reopenClosed=run({type:"reopenClosed"});
-  if(onNewWindow) main.newWindow=onNewWindow;
-  const mainIcons: Record<string,typeof Globe> = {openLocation:Search,newTab:Plus,splitRight:SquareSplitHorizontal,splitBelow:RectangleVertical};
-  for (const {id,title,menu} of native.main) if (main[id]) {
-    const Icon = mainIcons[id] ?? Command;
-    commands.push({id,title,detail:menu,icon:<Icon/>,run:main[id]});
+  function paletteCommands() {
+    const tabBindings = tabActions(t, sidebarTabs(s), s, send);
+    const commandRuns: Record<string, (() => void) | undefined> = Object.fromEntries(tabBindings.map(item => [item.id,item.run]));
+    Object.assign(commandRuns, {
+      chat: () => { if (!t.chat) send({type:"chat"}); },
+      sidebar: () => send({type:"sidebar"}),
+      pinPane: () => send({type:"pinPane",id:p.id}),
+      back: () => send({type:"back"}),
+      forward: () => send({type:"forward"}),
+      returnPinned: () => send({type:"returnPinned",id:p.id}),
+      changelog: () => send({type:"showChangelog"}),
+      history: () => send({type:"showHistory"}),
+      "chat-history": () => send({type:"showChatHistory"}),
+      copyPageURL: navigator.clipboard ? () => void navigator.clipboard.writeText(url).catch(()=>{}) : undefined,
+    });
+    const commandState = {canFavorite:mayFavorite(s,t.id),canReturn:!!pinnedReturn(s,p),canBack:canNavigateBack(s,p),canForward:nav.cursor+1<nav.history.length,isBuiltin:documentFor(url).kind==="native",hasAddress:!!url,tabPinned:tabPinned(t),panePinned:p.isPinned,favorite:!!favorite,sidebarVisible:s.sidebar};
+    const commands: Item[] = native.commands.map(row => {
+      const perform = commandEnabled(row.id,commandState) ? commandRuns[row.id] : undefined, Icon = symbols[row.icon] ?? Command;
+      return {...row, ...(alternateCommand(row.id,commandState) ? native.variants[row.id as keyof typeof native.variants] : {}),
+        icon: <Icon/>, disabled:!perform, run: () => { if (perform) { perform(); close(); } }};
+    });
+    // The playground also exposes these real main-menu actions through its palette.
+    const main: Record<string, () => void> = {openLocation:()=>open("address"), newTab:run({type:"new",url:"bend://start"}),
+      splitRight:run({type:"split",axis:"horizontal",url:atlas.url}), splitBelow:run({type:"split",axis:"vertical",url:atlas.url})};
+    if(s.closedItems?.length) main.reopenClosed=run({type:"reopenClosed"});
+    if(onNewWindow) main.newWindow=onNewWindow;
+    const mainIcons: Record<string,typeof Globe> = {openLocation:Search,newTab:Plus,splitRight:SquareSplitHorizontal,splitBelow:RectangleVertical};
+    for (const {id,title,menu} of native.main) if (main[id]) {
+      const Icon = mainIcons[id] ?? Command;
+      commands.push({id,title,detail:menu,icon:<Icon/>,run:main[id]});
+    }
+    commands.push({id:"recent",title:"Recent Tabs",detail:"Switch in most-recently-used order",icon:<Layers/>,run:()=>open("recent")},
+      {id:"film",title:"Open Screening Room",detail:"Play the demo film in the mini-player",icon:<ArrowUpRight/>,run:run({type:"openFavorite",url:film.url})});
+    if (leaves(t.layout).length > 1) commands.push({id:"detach",title:"Move Pane to New Tab",detail:"Separate the focused pane",icon:<ExternalLink/>,run:run({type:"detach",id:p.id})});
+    return commands;
   }
-  commands.push({id:"recent",title:"Recent Tabs",detail:"Switch in most-recently-used order",icon:<Layers/>,run:()=>open("recent")},
-    {id:"film",title:"Open Screening Room",detail:"Play the demo film in the mini-player",icon:<ArrowUpRight/>,run:run({type:"openFavorite",url:film.url})});
-  if (leaves(t.layout).length > 1) commands.push({id:"detach",title:"Move Pane to New Tab",detail:"Separate the focused pane",icon:<ExternalLink/>,run:run({type:"detach",id:p.id})});
   const address = useMemo(()=>mode === "address" ? addressModel(q,s.history,allowAutofill,Date.now()/1000,docs) : null,
     [mode,q,s.history,allowAutofill]);
   const addressItems: Item[] = (address?.rows ?? []).map((row,i)=>({
@@ -289,7 +292,7 @@ export default function Bend({
   }));
   const items: Item[] =
     mode === "recent"
-      ? recentTabs.map((tab) => ({
+      ? recent(s).map((tab) => ({
           id: tab.id,
           title: tabTitle(tab),
           detail:
@@ -310,7 +313,7 @@ export default function Bend({
           },
         }))
       : mode === "commands"
-        ? commands.filter((i) => fits(q, i.title + " " + i.detail))
+        ? paletteCommands().filter((i) => fits(q, i.title + " " + i.detail))
         : addressItems;
   const preferredIndex = index ?? address?.selected ?? 0;
   const selectedIndex = items[preferredIndex]?.disabled ? items.findIndex(i=>!i.disabled) : preferredIndex;
@@ -438,7 +441,7 @@ export default function Bend({
             <Pane
               dropPane={(frame,point,owner,id)=>tearOff(frame,point,s,owner,send,id)}
               option={option} canForward={navigationFor(s,pane).cursor+1<navigationFor(s,pane).history.length}
-              canBack={canNavigateBack(s,pane)}
+              canBack={canNavigateBack(s,pane)} returnAddress={pinnedReturn(s,pane)}
               hostsControls={hostsControls(sidebarVisible,false,pane.id,zoomed?p.id:null,leaves(t.layout)[0].id)}
               pane={pane}
               active={pane.id === p.id}

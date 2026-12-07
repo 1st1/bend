@@ -69,6 +69,7 @@ export type PendingEntry = {
 };
 export type LifecycleHost = Omit<StoreHost, "existingController"> &
   NavigationRead & {
+    isPrivate:boolean;
     host: SessionHost;
     closedItems: ClosedItem[];
     session: NativeSession;
@@ -87,7 +88,7 @@ export type LifecycleHost = Omit<StoreHost, "existingController"> &
     requestAddress: () => void;
     saveSoon: () => void;
     blocked: (target: readonly [string, null]) => void;
-    controller: (page: PageHandle) => PageHandle;
+    controller: FavoriteHost["controller"];
     canonicalAddress: (url: string) => string;
     nativePageTitle: (url: string) => string | undefined;
   };

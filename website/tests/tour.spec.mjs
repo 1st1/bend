@@ -889,6 +889,19 @@ test("address Enter follows native selection and respects deletion of an inline 
   await expect(page.locator(".pane.active .pane-name")).toContainText("Ridge survey");
 });
 
+test("palette and toolbar disable Forward on a built-in page with forward history",async({page})=>{
+  await page.goto('/');
+  const commands=page.getByRole('button',{name:'Commands',exact:true});
+  async function command(query){await commands.click();await page.getByLabel('Filter commands').fill(query);return page.getByRole('option').first()}
+  await (await command('What’s New')).click();
+  await page.getByRole('button',{name:'Address',exact:true}).click();
+  await page.getByLabel('Address or search').fill('bend://history');await page.keyboard.press('Enter');
+  await page.locator('.pane.active').getByRole('button',{name:/^Back/}).click();
+  await expect(page.locator('.pane.active .pane-name')).toContainText('What’s New');
+  await expect(page.locator('.pane.active').getByRole('button',{name:/^Forward/})).toBeDisabled();
+  await expect(await command('Forward')).toBeDisabled();
+});
+
 test("panel arrows stop at the list edge and can restore the typed address", async ({page}) => {
   await page.goto("/");
   await page.getByRole("button",{name:"Commands",exact:true}).click();

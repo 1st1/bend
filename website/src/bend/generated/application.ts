@@ -1,5 +1,5 @@
 // Generated from unchanged native application, session and favorite declarations. Run npm run application:generate.
-import { firstIndex, removeWhere, zip, equalSets } from "../../macos/swiftCollections";
+import { firstIndex, removeWhere, zip, equalSets, insertNew } from "../../macos/swiftCollections";
 import type { WindowContext, DesktopHost, MenuTarget, LaunchHost, RestoreTarget } from "../windowHost";
 import type { NativeSession, NativeTab, SessionHost, StoreHost, LifecycleHost, ClosedItem, PageHandle, Favorite, NavigationRead, FavoriteRead, FavoriteHost, FavoriteTarget } from "../sessionBindings";
 import { optionalMap } from "../../macos/swiftCollections";
@@ -379,6 +379,69 @@ export function closeOnBack(self: LifecycleHost, pageID: string): void {
       }
     }
   }
+}
+
+export function showChangelog(self: LifecycleHost): void {
+  showPageOrNewTab(self, "bend://log");
+}
+
+export function showHistory(self: LifecycleHost): void {
+  showPageOrNewTab(self, "bend://history");
+}
+
+export function showChatHistory(self: LifecycleHost): void {
+  if (!(!(self.isPrivate))) { return; }
+  showPageOrNewTab(self, "bend://chats");
+}
+
+export function showPageOrNewTab(self: LifecycleHost, address: string): void {
+  for (const tab of self.session.workspaces.flatMap(v => v.tabs)) {
+    {
+      const page = tab.pages.find(($0) => $0.address === address);
+      if (page != null) {
+        self.select(tab.id);
+        focus(self, page.id);
+        return;
+      }
+    }
+  }
+  newTab(self, undefined, address);
+}
+
+export function recentTabOrder(self: Pick<StoreHost,"session"|"existingController"> & {recentTabs:string[]}): string[] {
+  const tabs = self.session.workspaces.flatMap(v => v.tabs);
+  const byID = Object.fromEntries(tabs.map(($0) => [$0.id,$0] as const));
+  const selected = self.session.selectedTab;
+  let seenTabs = new Set<string>();
+  let seenAddresses = new Set<string>();
+  return ([selected].concat(self.recentTabs, tabs.map(v => v.id))).filter((id) => {
+    if (!(insertNew(seenTabs, id))) { return false; }
+    const tab = byID[id];
+    if (!(tab != null)) { return false; }
+    const page = tab.pages.find(($0) => $0.id === tab.focusedPane);
+    if (!(page != null)) { return false; }
+    const address = self.existingController(page.id)?.address ?? page.address;
+    return insertNew(seenAddresses, address);
+  });
+}
+
+export function pinnedReturnAddress(self: Pick<StoreHost,"session"|"existingController">, id: string): string | null {
+  const page = self.session.workspaces.flatMap(v => v.tabs).flatMap(v => v.pages).find(($0) => $0.id === id);
+  if (!(page != null)) { return null; }
+  if (!(page.isPinned)) { return null; }
+  const address = page.pinnedAddress;
+  if (!(address != null)) { return null; }
+  if (!((self.existingController(id)?.address ?? page.address) !== address)) { return null; }
+  return address;
+}
+
+export function returnToPinnedURL(self: LifecycleHost, id: string): void {
+  const address = pinnedReturnAddress(self, id);
+  if (!(address != null)) { return; }
+  const page = self.selectedTab.pages.find(($0) => $0.id === id);
+  if (!(page != null)) { return; }
+  focus(self, id);
+  self.controller(page).navigate(address);
 }
 
 export function openPane(self: LifecycleHost, address: string, source: string, fromMainFrame: boolean = true): void {

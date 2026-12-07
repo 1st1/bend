@@ -6,7 +6,7 @@ This is an audit of **product decisions maintained in both Swift and TypeScript*
 
 At `d6e0cff`, `wc -l website/src/bend/*.tsx` counts 2,735 handwritten React lines; including sibling `.ts` files gives 4,465. These baselines exclude `generated/`, CSS and tooling. Halving React alone would require removing about 1,368 lines. `Chrome.tsx` and `Bend.tsx` together contain 1,499, including browser focus, pointer and window integration that a shared native declaration would still need to bind.
 
-Candidate slices are palette row presentation and command availability, pane header composition, and sidebar/player control composition. Assess each against a native interaction or rendering test. Count changes in handwritten generator and host code as well as JSX: moving a component into a generator template is not a saving. Sample publications and material editors are website features, not duplicate implementations of Swift views.
+Candidate slices are palette row presentation, pane header composition, and sidebar/player control composition. Assess each against a native interaction or rendering test. Count changes in handwritten generator and host code as well as JSX: moving a component into a generator template is not a saving. Sample publications and material editors are website features, not duplicate implementations of Swift views.
 
 ## Measured: address ranking
 
@@ -14,13 +14,9 @@ Candidate slices are palette row presentation and command availability, pane hea
 
 [The exporter](scripts/swift-history-match.mjs) lowers the ordered-component scoring loop and match tiers from `History.swift`, and the opaque-token predicate from `OpaqueURLText.swift`. Browser URL decomposition and Unicode folding remain adapters. Parity checks cover the listed fixtures, not every difference between Foundation and browser URL parsing.
 
-## Source audit: other rules still maintained twice
-
-| Priority | Native / web source | What is still separate | Smallest useful comparison |
-|---|---|---|---|
-| Medium: recent tabs | [`cycleRecentTabs`, `reorderTab`](../Sources/Browse/BrowserStore.swift), [`moveFavorite`](../Sources/Browse/BrowserFavorites.swift) / [`recent`, `reorder`](src/bend/workspace.ts) | Both build an MRU list and deduplicate by focused URL. Tab and favorite reorders now use reflected mutations. | Same URL in two tabs; reorder in both directions with and without an explicit “after” anchor. Keep actual keyboard and pointer handling local. |
-
 ## Shared decisions
+
+Command availability is generated from `AppDelegate.popupCommands()`; the browser supplies page/navigation facts and requires an executable host action. The [native store projection](src/bend/generated/application.ts) owns recent-tab ordering and URL deduplication, validation and navigation for pinned returns, and focusing an existing changelog/history/chat-history page or opening a new tab. The lifecycle comparison includes the ordered MRU result after every action.
 
 Tab duplication and fresh pane IDs, close/reopen selection, and favorite routing run the [generated native declarations](src/bend/generated/application.ts). The [lifecycle trace](scripts/check-lifecycle.mjs) compares the reducer with compiled BrowserStore after each action, including returning to an opener or neighbor, restoring a pane after a later split and opening a different origin from a favorite.
 

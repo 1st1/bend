@@ -17,3 +17,7 @@ export function zip<A,B>(left:A[],right:B[]):[A,B][] {
 export function equalSets<T>(left:Set<T>,right:Set<T>) {
   return left.size===right.size && [...left].every(v=>right.has(v));
 }
+export function insertNew<T>(set:Set<T>,value:T) {
+  const size=set.size;
+  return set.add(value).size!==size;
+}

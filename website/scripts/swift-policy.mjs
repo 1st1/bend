@@ -93,6 +93,22 @@ const variantCases=Object.entries(catalog.variants).map(([id,fields])=>{
   const yes=JSON.parse(m[2]), no=JSON.parse(m[3]); assert([yes,no].includes(fields[field]));
   return `    case ${JSON.stringify(id)}: return ${fields[field]===yes?states[m[1]]:`!(${states[m[1]]})`};`;
 });
+// Bind native inputs, not per-command outcomes. The host cannot provide a
+// private window, WK print surface, selected AI text, or developer inspector.
+const facts={
+  'store.isPrivate':'false','canSummarizePage':'false','selection != nil':'false',
+  'favorite != nil':'s.favorite','store.canFavorite(tab)':'s.canFavorite','tab.isPinned':'s.tabPinned',
+  'store.pinnedReturnAddress(tab.focusedPane) != nil':'s.canReturn','store.canGoBack(from: tab.focusedPane)':'s.canBack',
+  'page?.canGoForward':'s.canForward','page?.isStartPage':'s.isBuiltin','currentPageAddress != nil':'s.hasAddress',
+  'printablePage != nil':'false','activeWebPage != nil':'false',
+};
+const commandCases=[...palette.split('] + BrowserStore.SidebarCloseGroup')[0].matchAll(/PopupCommand\(id: "([^"]+)",([\s\S]*?)\) \{/g)].map(([,id,args])=>{
+  let expr=args.match(/\bisEnabled: (.*?)(?:, menuAction:|$)/s)?.[1]??'true';
+  for(const [input,binding] of Object.entries(facts))expr=expr.replaceAll(input,binding);
+  assert(/^(?:s\.\w+|true|false|[ !&|=()])+$/.test(expr),`Unsupported availability: ${id}: ${expr}`);
+  return `    case ${JSON.stringify(id)}: return ${expression(expr)};`;
+});
+assert.equal(commandCases.length,catalog.commands.filter(c=>!Object.values(ids).includes(c.id)).length);
 output('sidebar-policy',`
 export const tabThreshold = ${take(tab,/hypot\(point.x[^\n]+? >= (\d+)/)}, paneThreshold = ${take(pane,/hypot\(event.locationInWindow.x[^\n]+? >= (\d+)/)};
 export const tabHover = ${hover}, tabReturn = ${back}, paneHover = ${take(pane,/Task.sleep\(for: \.milliseconds\((\d+)\)\)/)};
@@ -106,6 +122,12 @@ ${cases.map(m=>`    case ${JSON.stringify(ids[m[1]])}: return ${expression(m[2])
   }
 }
 export const favoriteSchemes = ${take(src('BrowseCore/SidebarFavorite'),/guard let url = URL\(string: address\), (\[[^\]]+\]).contains/)};
+export function commandEnabled(id:string,s:{favorite:boolean;canFavorite:boolean;tabPinned:boolean;canReturn:boolean;canBack:boolean;canForward:boolean;isBuiltin:boolean;hasAddress:boolean}) {
+  switch(id) {
+${commandCases.join('\n')}
+    default: return (closeGroupIDs as readonly string[]).includes(id); // Group bindings require nonempty native close targets.
+  }
+}
 export function alternateCommand(id:string,state:{favorite:boolean;tabPinned:boolean;panePinned:boolean;sidebarVisible:boolean}) {
   switch(id) {
 ${variantCases.join('\n')}

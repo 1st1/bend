@@ -13,6 +13,32 @@ export function closeMember(group:typeof closeGroupIDs[number],index:number,posi
   }
 }
 export const favoriteSchemes = ["https", "http"];
+export function commandEnabled(id:string,s:{favorite:boolean;canFavorite:boolean;tabPinned:boolean;canReturn:boolean;canBack:boolean;canForward:boolean;isBuiltin:boolean;hasAddress:boolean}) {
+  switch(id) {
+    case "chat": return !false;
+    case "summarize": return false;
+    case "explainSelection": return false && false;
+    case "summarizeSelection": return false && false;
+    case "favorite": return s.favorite || s.canFavorite;
+    case "duplicate": return true;
+    case "close": return !s.tabPinned;
+    case "pinTab": return true;
+    case "returnPinned": return s.canReturn;
+    case "pinPane": return true;
+    case "sidebar": return true;
+    case "settings": return true;
+    case "back": return s.canBack;
+    case "forward": return s.canForward === true && s.isBuiltin === false;
+    case "reload": return s.isBuiltin === false;
+    case "copyPageURL": return s.hasAddress;
+    case "print": return false;
+    case "changelog": return true;
+    case "history": return true;
+    case "chat-history": return !false;
+    case "devTools": return false;
+    default: return (closeGroupIDs as readonly string[]).includes(id); // Group bindings require nonempty native close targets.
+  }
+}
 export function alternateCommand(id:string,state:{favorite:boolean;tabPinned:boolean;panePinned:boolean;sidebarVisible:boolean}) {
   switch(id) {
     case "close": return state.tabPinned;

@@ -29,7 +29,7 @@ import BrowseCore
             let id = key(tab.id), layout = shape(tab.layout)
             return ["id":id,"layout":layout,"focus":key(tab.focusedPane),"urls":tab.layout.paneIDs.map { id in tab.pages.first { $0.id == id }!.address },"pinned":tab.isPinned]
         }
-        steps.append(["action":action,"arg":arg,"tabs":tabs,"active":key(store.selectedTab.id),"reopen":store.canReopenClosed])
+        steps.append(["action":action,"arg":arg,"tabs":tabs,"active":key(store.selectedTab.id),"reopen":store.canReopenClosed,"recent":store.recentTabOrder().map(key)])
     }
     record("initial")
     store.newTab(); record("new","bend://start")
@@ -56,5 +56,10 @@ import BrowseCore
     store.openFavorite(favorite.id); record("openFavorite",favorite.address)
     for tab in store.session.workspaces[0].tabs { store.closeTab(tab.id); record("closeTab",key(tab.id)) }
     store.reopenClosed(); record("reopenClosed") // remove the untouched blank replacement
+    store.showChangelog(); record("showChangelog")
+    store.split(.horizontal); record("split","horizontal")
+    store.showHistory(); record("showHistory")
+    store.showChatHistory(); record("showChatHistory")
+    store.showChangelog(); record("showChangelog") // focus the existing page inside its split
     try JSONSerialization.data(withJSONObject:steps).write(to:URL(fileURLWithPath:url))
 }

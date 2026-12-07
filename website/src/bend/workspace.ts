@@ -66,17 +66,7 @@ export const favoriteTarget=findFavorite;
 export const paneTitle=(url:string)=>url==='bend://start'?'New tab':documentFor(url).title;
 export const tabTitle=(tab:Tab)=>paneTitle(pageIn(tab,leaves(tab.layout)[0].id).address);
 export const favoriteRecord=(url:string,title=paneTitle(url)):Favorite=>({id:url,address:url,launchAddress:url,title});
-export function recent(s: Workspace) {
-  const seen = new Set<string>();
-  return [s.selectedTab, ...s.mru, ...windowTabs(s).map((t) => t.id)].flatMap((id) => {
-    const t = windowTabs(s).find((t) => t.id === id);
-    if (!t) return [];
-    const u = urlOf(focused(t));
-    if (seen.has(u)) return [];
-    seen.add(u);
-    return [t];
-  });
-}
+export {recent} from './sessionHost';
 export function makeTab(id:string,p:Leaf,title=paneTitle(p.address)):Tab {
   return {id,title,pages:[p],layout:{id:p.id},focusedPane:p.id,commandClickPaneID:null,chat:false,messages:[]};
 }
@@ -150,10 +140,11 @@ export type Action =
   | {type:"didTearOff";id:string;pane?:string}
   | { type: "reset"; chapter: Chapter }
   | {
-      type: "select" | "closeTab" | "focus" | "closePane" | "pin" | "pinPane";
+      type: "select" | "closeTab" | "focus" | "closePane" | "pin" | "pinPane" | "returnPinned";
       id: string;
     }
   | { type:"new";url:string;originPageID?:string;afterCurrent?:boolean;inBackground?:boolean }
+  | {type:"showChangelog"|"showHistory"|"showChatHistory"}
   | {type:"reopenClosed"}|{type:"cancelEntry"}|{type:"clearZoom"}|{type:"toggleZoom";id:string}
   | {type:"openLocation";url:string;chosenQuery?:string}
   | { type: "openFavorite" | "clearSite"; url: string }
@@ -199,7 +190,7 @@ export function reducer(s: Workspace, a: Action & {at?:number}): Workspace {
   if(a.at===undefined || next===s) return next;
   if(a.type==='new' && a.inBackground){const page=windowTabs(next).find(t=>!windowTabs(s).some(old=>old.id===t.id));return page?{...next,history:recordVisit(next.history,a.url,paneTitle(a.url),a.at)}:next}
   const page=focused(activeTab(next));
-  if(a.type==="openLocation" || a.type==="navigate" || a.type==="split" || a.type==="linkPane" || a.type==="new" ||
+  if(a.type==="openLocation" || a.type==="navigate" || a.type==="returnPinned" || a.type==="split" || a.type==="linkPane" || a.type==="new" ||
      (a.type==="openFavorite" && windowTabs(next).length>windowTabs(s).length) ||
      ((a.type==="back" || a.type==="forward") && page.id===focused(activeTab(s)).id && navigationFor(next,page).cursor!==navigationFor(s,focused(activeTab(s))).cursor)) {
     const url=urlOf(page);
@@ -221,9 +212,10 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
       return initial(a.chapter);
     case "select":
       return windowTabs(s).some((t) => t.id === a.id) ? select(s, a.id) : s;
+    case "showHistory": case "showChatHistory": case "showChangelog":
     case "new": case "duplicate": case "reopenClosed": case "cancelEntry": case "openLocation":
     case "linkPane": case "navigate": case "forward": case "back": case "closeTab": case "closePane": case "split":
-    case "focus": case "toggleZoom": case "pin": case "pinPane": case "favorite": case "joinTabs": case "reorder":
+    case "focus": case "toggleZoom": case "pin": case "pinPane": case "returnPinned": case "favorite": case "joinTabs": case "reorder":
       return sessionTransaction(s,a);
     case "clearSite": {
       return {...s,history:clearSiteHistory(s.history,a.url)};

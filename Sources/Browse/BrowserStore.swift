@@ -521,6 +521,19 @@ final class BrowserStore: ObservableObject {
         recentTabs.insert(session.selectedTab, at: 0)
     }
 
+    func recentTabOrder() -> [UUID] {
+        let tabs = session.workspaces.flatMap(\.tabs)
+        let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        let selected = session.selectedTab
+        var seenTabs = Set<UUID>(), seenAddresses = Set<String>()
+        return ([selected] + recentTabs + tabs.map(\.id)).filter { id in
+            guard seenTabs.insert(id).inserted, let tab = byID[id],
+                  let page = tab.pages.first(where: { $0.id == tab.focusedPane }) else { return false }
+            let address = existingController(for: page.id)?.address ?? page.address
+            return seenAddresses.insert(address).inserted
+        }
+    }
+
     /// Moves the highlight through tabs in most-recently-used order without selecting them.
     /// The order is frozen for the cycle so repeated presses reach older tabs.
     func cycleRecentTabs(backward: Bool = false) {
@@ -528,17 +541,7 @@ final class BrowserStore: ObservableObject {
         if let current = tabCycle {
             cycle = current
         } else {
-            let tabs = session.workspaces.flatMap(\.tabs)
-            let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
-            let selected = session.selectedTab
-            var seenTabs = Set<UUID>(), seenAddresses = Set<String>()
-            let order = ([selected] + recentTabs + tabs.map(\.id)).filter { id in
-                guard seenTabs.insert(id).inserted, let tab = byID[id],
-                      let page = tab.pages.first(where: { $0.id == tab.focusedPane }) else { return false }
-                let address = existingController(for: page.id)?.address ?? page.address
-                return seenAddresses.insert(address).inserted
-            }
-            cycle = TabCycle(order: order, index: 0)
+            cycle = TabCycle(order: recentTabOrder(), index: 0)
         }
         guard cycle.order.count > 1 else { tabCycle = nil; return }
         cycle.index = (cycle.index + (backward ? -1 : 1) + cycle.order.count) % cycle.order.count
@@ -888,24 +891,20 @@ final class BrowserStore: ObservableObject {
         return true
     }
 
-    func showChangelog() {
-        for workspace in session.workspaces {
-            if let tab = workspace.tabs.first(where: { $0.pages.contains { $0.address == "bend://log" } }),
-               let page = tab.pages.first(where: { $0.address == "bend://log" }) {
-                select(tab.id); focus(page.id); return
-            }
-        }
-        newTab(address: "bend://log")
+    func showChangelog() { showPageOrNewTab("bend://log") }
+    func showHistory() { showPageOrNewTab("bend://history") }
+    func showChatHistory() {
+        guard !isPrivate else { return }
+        showPageOrNewTab("bend://chats")
     }
 
-    func showHistory() {
-        for workspace in session.workspaces {
-            if let tab = workspace.tabs.first(where: { $0.pages.contains { $0.address == "bend://history" } }),
-               let page = tab.pages.first(where: { $0.address == "bend://history" }) {
+    private func showPageOrNewTab(_ address: String) {
+        for tab in session.workspaces.flatMap(\.tabs) {
+            if let page = tab.pages.first(where: { $0.address == address }) {
                 select(tab.id); focus(page.id); return
             }
         }
-        newTab(address: "bend://history")
+        newTab(address: address)
     }
 
     // Opening SQLite also restores visits and prepares the suggestion index.

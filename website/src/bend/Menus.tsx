@@ -1,4 +1,4 @@
-import {mayFavorite} from "./sessionHost";
+import {mayFavorite,pinnedReturn} from "./sessionHost";
 import { closeGroupIDs, closeMember } from "./generated/sidebar-policy";
 import { useState, useRef } from "react";
 import { ContextMenu, type Point } from "../macos/ContextMenu";
@@ -23,8 +23,8 @@ export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action
       ? () => send({type:"favorite",url:saved ?? url,pane:pane.id,add:!saved}) : undefined,
     pinTab: () => send({type:"pin",id:tab.id}),
     close: pinned ? undefined : () => send({type:"closeTab",id:tab.id}),
-    returnPinned: pane.pinnedAddress && pane.pinnedAddress !== url ? () => {
-      send({type:"select",id:tab.id}); send({type:"navigate",url:pane.pinnedAddress!});
+    returnPinned: pinnedReturn(s,pane) ? () => {
+      send({type:"select",id:tab.id}); send({type:"returnPinned",id:pane.id});
     } : undefined,
   };
   for (const id of closeGroupIDs) {

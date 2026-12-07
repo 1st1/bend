@@ -20,7 +20,7 @@ try {
     optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false, watch: null },
   });
-  const { initial, favoriteRecord, makeTab, leaf, activeTab, leaves, urlOf, tabPinned, reducer } =
+  const { initial, favoriteRecord, makeTab, leaf, activeTab, leaves, urlOf, tabPinned, recent, reducer } =
     await server.ssrLoadModule("/src/bend/workspace.ts");
   let s = {
     ...initial(),
@@ -62,7 +62,7 @@ try {
       pinned: tabPinned(t),
     }));
     assert.deepEqual(
-      { tabs, active: key(s.selectedTab), reopen: !!s.closedItems?.length },
+      { tabs, active: key(s.selectedTab), reopen: !!s.closedItems?.length, recent:recent(s).map(t=>key(t.id)) },
       expected,
       `${type} ${arg}`,
     );

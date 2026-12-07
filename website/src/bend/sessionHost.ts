@@ -78,6 +78,11 @@ function controller(s: Workspace, p: Leaf) {
     navigate: (url: string) => move(nav.cursor + 1, [...nav.history.slice(0, nav.cursor + 1), url]),
   };
 }
+export function recent(s:Workspace){
+  const byID=new Map(windowTabs(s).map(tab=>[tab.id,tab]));
+  return native.recentTabOrder({session:s,recentTabs:s.mru,existingController:()=>undefined}).map(id=>byID.get(id)!);
+}
+export const pinnedReturn=(s:Workspace,p:Leaf)=>native.pinnedReturnAddress({session:s,existingController:()=>p},p.id);
 const backSettings = { closeLinkTabOnBack: linkTabBack, closeLinkPaneOnBack: linkPaneBack };
 export function canNavigateBack(s: Workspace, p: Leaf) {
   return native.canGoBack({ ...backSettings, session: s, existingController: () => controller(s, p) }, p.id);
@@ -114,6 +119,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
       remapping: (tree, ids) => remappingPanes(tree, ids, host.uuid),
     };
     const store: LifecycleHost = {
+      isPrivate:false,
       host,
       session: s,
       ...backSettings,
@@ -143,7 +149,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         return Object.fromEntries(tabs.flatMap((t) => t.pages.map((p) => [p.id, p])));
       },
       sleepingPanes: s.navigation,
-      controller: (p) => p,
+      controller: (p) => controller(s,p),
       existingController: (id) => {
         const p = page(id);
         return p && controller(s, p);
@@ -187,7 +193,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
       existingController: store.existingController,
       resolve: URL.parse.bind(URL),
       sameOrigin: (a, b) => !!a && originSchemes.includes(a.protocol.slice(0, -1)) && a.origin === b.origin,
-      controller: (p) => controller(s, p),
+      controller: store.controller,
       finishInitialAddressEntry: (id) => native.finishInitialAddressEntry(store, id),
       newTab: (url, after) => native.newTab(store, null, url, null, null, false, after),
       refreshFavoriteIcon() {},
@@ -228,6 +234,12 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         break;
       case "pin":
         native.toggleTabPinned(store, a.id);
+        break;
+      case "showHistory": case "showChatHistory": case "showChangelog":
+        native[a.type](store);
+        break;
+      case "returnPinned":
+        native.returnToPinnedURL(store,a.id);
         break;
       case "pinPane":
         native.setPanePinned(store, a.id, !native.isPanePinned(store, a.id));

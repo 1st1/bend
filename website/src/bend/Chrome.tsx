@@ -487,7 +487,7 @@ export function Pane({
   pageCount,
   zoomed,
   toggleZoom,
-  hostsControls,canBack,canForward,dropPane,
+  hostsControls,canBack,canForward,returnAddress,dropPane,
   send,
   openAddress,
   children,
@@ -499,7 +499,7 @@ export function Pane({
   zoomed: boolean;
   toggleZoom: () => void;
   dropPane:(frame:HTMLIFrameElement,point:{x:number;y:number},owner:string,id:string)=>void;
-  hostsControls: boolean;canBack:boolean;canForward:boolean;
+  hostsControls: boolean;canBack:boolean;canForward:boolean;returnAddress:string|null;
   send: Send;
   openAddress: () => void;
   children: ReactNode;
@@ -564,16 +564,14 @@ export function Pane({
         </button>
         <PaneTools focused={active} hovered={hovered} pinned={pane.isPinned} back={canBack} forward={canForward}
           start={d.kind === "native"} loading={false} zoomed={zoomed} pageCount={pageCount}
-          returnAddress={pane.isPinned && pane.pinnedAddress !== d.url ? pane.pinnedAddress ?? undefined : undefined}
+          returnAddress={returnAddress ?? undefined}
           act={action => {
             switch (action) {
               case "focus": return send({type: "focus", id: pane.id});
               case "back": case "forward": return send({type: action});
               case "reload": return setReload(n => n + 1);
               case "zoom": return toggleZoom();
-              case "returnPinned":
-                if (pane.pinnedAddress) { send({type: "focus", id: pane.id}); send({type: "navigate", url: pane.pinnedAddress}); }
-                return;
+              case "returnPinned": return send({type:action,id:pane.id});
               case "stop": return; // Embedded documents expose no WebKit loading controller.
             }
           }}
