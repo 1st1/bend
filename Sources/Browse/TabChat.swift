@@ -113,6 +113,11 @@ struct ChatBubble: Identifiable, Codable {
             let isLocal = baseModel.id == LocalAIProvider.modelID
             let paneTools = PaneChatTools(store: store, tabID: tabID, settings: settings, compactReads: isLocal, approve: { [weak self] request in
                 guard let self, self.running else { return false }
+                if let site = request.siteGrant, self.settings.toolSites[request.action.rawValue]?.contains(site.origin) == true,
+                   store.selectedTab.id == self.tabID, store.openChats.contains(self.tabID) {
+                    site.usedSavedGrant = true
+                    return true
+                }
                 if let bubble = self.bubbles.last(where: { $0.toolID == request.callID && $0.state == "Running" }) {
                     self.approvalBubbleID = bubble.id
                 } else {
@@ -444,9 +449,13 @@ struct ChatBubble: Identifiable, Codable {
         history = bubbles.filter { $0.kind == .text }.map { $0.isUser ? .user($0.text) : .assistant($0.text) }
     }
 
-    func approveAction(_ id: UUID) {
+    func approveAction(_ id: UUID, rememberSite: Bool = false) {
         guard running, let store, !store.isPrivate, store.selectedTab.id == tabID,
-              store.openChats.contains(tabID) else { return }
+              store.openChats.contains(tabID), let request = actionApproval.pending, request.id == id else { return }
+        if rememberSite {
+            guard let site = request.siteGrant else { return }
+            site.remember = true
+        }
         actionApproval.resolve(id, approved: true)
     }
 
@@ -618,11 +627,24 @@ final class PaneChatTools {
                 throw AIError.configuration("The pane or its permissions changed. Read it again before retrying.")
             }
         }
-        func confirm(_ request: AIActionApproval.Request) async throws {
+        var siteGrant: AIActionApproval.SiteGrant?
+        func confirm(_ proposed: AIActionApproval.Request) async throws {
+            var request = proposed
+            if !controller.isStartPage, let source, let origin = WebsitePermission.origin(for: source) {
+                siteGrant = .init(origin: origin)
+                request.siteGrant = siteGrant
+            }
             guard await approve(request) else {
                 throw AIError.configuration("The browser action was not approved. Do not retry unless the user asks.")
             }
             try revalidate()
+            if let grant = siteGrant, grant.usedSavedGrant {
+                guard settings.toolSites[name]?.contains(grant.origin) == true, store.selectedTab.id == tabID, store.openChats.contains(tabID)
+                else { throw AIError.configuration("The site's permission or active chat changed.") }
+            }
+        }
+        func rememberIfRequested() {
+            if let grant = siteGrant, grant.remember { settings.remember(name, origin: grant.origin, enabled: true) }
         }
         if name == "navigate_pane" || name == "create_pane" {
             guard let address = input.url, let url = URL(string: address),
@@ -638,11 +660,13 @@ final class PaneChatTools {
                     throw AIError.configuration("The new pane could not be opened.")
                 }
                 _ = store.controller(for: created)
+                rememberIfRequested()
                 return .object(["pane": .string(created.id.uuidString), "url": .string(address),
                                 "citation": .string(ChatPageLinks.citation(pane: created.id, address: address)),
                                 "status": .string("Navigation started. Read this pane to check the loaded page.")])
             }
             controller.navigate(address)
+            rememberIfRequested()
             return .string("Navigation started. Read the pane to check the loaded page.")
         }
         if name == "read_pane", controller.address == "bend://log" {
@@ -681,6 +705,7 @@ final class PaneChatTools {
             }
             try revalidate()
             guard store.selectedTab.id == tabID else { throw AIError.configuration("The selected tab changed.") }
+            rememberIfRequested()
             return result
         }
         let script: String
@@ -714,6 +739,7 @@ final class PaneChatTools {
             throw AIError.configuration("Pane moved out of this tab.")
         }
         // Clicks may themselves navigate, but reads must not return a different document's data.
+        rememberIfRequested()
         if name == "read_pane" { try revalidate() }
         return .string(result as? String ?? "Done")
     }

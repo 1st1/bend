@@ -207,15 +207,16 @@ private struct WebMCPChatProvider: Provider {
 
 private struct ApprovalChatProvider: Provider {
     let pane: UUID
+    var click = false
     func stream(_ request: ModelRequest) -> AI.Stream<ModelResponse> {
         AI.Stream { emit in
             let call: ToolCall
             switch request.messages.last?.toolResults.first?.name {
             case "read_pane":
-                call = ToolCall(id: "fill", name: "fill_element", arguments: try JSONValue.object([
+                call = ToolCall(id: "fill", name: click ? "click_element" : "fill_element", arguments: try JSONValue.object([
                     "pane": .string(pane.uuidString), "selector": .string("#field"), "text": .string("approved")
                 ]).jsonString())
-            case "fill_element":
+            case "fill_element", "click_element":
                 emit(.textDelta("Done"))
                 return ModelResponse(message: .assistant("Done"))
             default:
@@ -225,6 +226,42 @@ private struct ApprovalChatProvider: Provider {
             return ModelResponse(message: .assistant("", toolCalls: [call]), finishReason: "tool_calls")
         }
     }
+}
+
+@Test(arguments: [true, false]) @MainActor func aiRememberSiteActions(click: Bool) async throws {
+    let fixture = SecurityFixture(); defer { fixture.clean() }
+    try await fixture.load("<input id='field' onclick='window.n=(window.n||0)+1'>")
+    let tool = click ? "click_element" : "fill_element"
+    let domain = "RememberClicks-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let settings = AISettings(defaults: defaults)
+    let chat = TabChat(store: fixture.store, tabID: fixture.tab.id, settings: settings)
+    fixture.store.chats[fixture.tab.id] = chat
+    fixture.store.openChats.insert(fixture.tab.id)
+    func send() async throws {
+        chat.clear()
+        chat.input = "Click"
+        chat.send(model: Model("test", provider: ApprovalChatProvider(pane: fixture.page.id, click: click)))
+        for _ in 0..<200 where chat.running && chat.actionApproval.pending == nil { try await Task.sleep(for: .milliseconds(10)) }
+    }
+    try await send()
+    let request = try #require(chat.actionApproval.pending)
+    let origin = try #require(request.siteGrant?.origin)
+    chat.approveAction(UUID(), rememberSite: true)
+    #expect(settings.toolSites[tool, default: []].isEmpty && chat.actionApproval.pending?.id == request.id)
+    chat.approveAction(request.id, rememberSite: true)
+    for _ in 0..<200 where chat.running { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(AISettings(defaults: defaults).toolSites[tool] == [origin])
+    #expect(settings.toolSites[click ? "fill_element" : "click_element", default: []].isEmpty)
+    try await send()
+    #expect(!chat.running && chat.actionApproval.pending == nil)
+    if click { #expect(try await fixture.controller.webView.evaluateJavaScript("window.n") as? Int == 2) }
+    else { #expect(try await fixture.controller.webView.evaluateJavaScript("document.querySelector('#field').value") as? String == "approved") }
+    settings.remember(tool, origin: origin, enabled: false)
+    try await send()
+    #expect(chat.actionApproval.pending?.action.rawValue == tool)
+    chat.stop()
 }
 
 // @lat: [[lat.md/tests/ai-tests#Chat approval lifecycle]]

@@ -83,7 +83,8 @@ struct ChatSidebar: View {
                                 if bubble.kind != .text {
                                     ChatActivityRow(bubble: bubble, streaming: chat.running,
                                         approval: chat.approvalBubbleID == bubble.id ? chat.actionApproval.pending : nil,
-                                        approve: { chat.approveAction($0) }, decline: { chat.declineAction($0) })
+                                        approve: { chat.approveAction($0) }, alwaysAllow: { chat.approveAction($0, rememberSite: true) },
+                                        decline: { chat.declineAction($0) })
                                 } else if bubble.isUser {
                                     ChatInlineText(text: AttributedString(bubble.text))
                                         .frame(width: promptWidth(bubble.text))
@@ -276,6 +277,7 @@ struct ChatActivityRow: View {
     var streaming = false
     var approval: AIActionApproval.Request? = nil
     var approve: (UUID) -> Void = { _ in }
+    var alwaysAllow: (UUID) -> Void = { _ in }
     var decline: (UUID) -> Void = { _ in }
     @ViewState var expanded = false
     @ViewState private var detailsHeight: CGFloat = 1
@@ -326,11 +328,16 @@ struct ChatActivityRow: View {
             }
             if let approval {
                 Divider().padding(.horizontal, 9)
-                HStack(spacing: 10) {
-                    Button(approval.action.buttonTitle) { approve(approval.id) }
-                        .buttonStyle(.borderedProminent)
-                    Button("Skip") { decline(approval.id) }.buttonStyle(.bordered)
-                    Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        approvalOptions(approval).fixedSize()
+                        Spacer(minLength: 0)
+                        primaryAction(approval).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        approvalOptions(approval)
+                        primaryAction(approval).frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
                 .controlSize(.small)
                 .padding(10)
@@ -342,6 +349,19 @@ struct ChatActivityRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { if approval != nil { expanded = true } }
         .onChange(of: approval?.id) { _, id in if id != nil { expanded = true } }
+    }
+
+    @ViewBuilder private func approvalOptions(_ request: AIActionApproval.Request) -> some View {
+        Button("Skip") { decline(request.id) }.buttonStyle(.bordered)
+        if let site = request.siteGrant {
+            Button("Always allow on this site") { alwaysAllow(request.id) }
+                .buttonStyle(.bordered)
+                .help("\(request.action.buttonTitle): always allow on \(site.origin)")
+        }
+    }
+
+    private func primaryAction(_ request: AIActionApproval.Request) -> some View {
+        Button(request.action.buttonTitle) { approve(request.id) }.buttonStyle(.borderedProminent)
     }
 
     @ViewBuilder private var details: some View {

@@ -26,6 +26,12 @@ import Combine
         var href: String?
         var type: String?
     }
+    @MainActor final class SiteGrant {
+        let origin: String
+        var remember = false
+        var usedSavedGrant = false
+        init(origin: String) { self.origin = origin }
+    }
     struct Request: Identifiable {
         let id = UUID()
         let callID: String
@@ -36,6 +42,7 @@ import Combine
         var text: String?
         var target: Target?
         var screenshot: Data?
+        var siteGrant: SiteGrant?
 
         var fields: [ChatArgumentField] {
             if action == .systemInfo || action == .location {

@@ -162,6 +162,8 @@ Revoking the grant blocks the call. A same-origin route change or tool re-regist
 
 [[Tests/BrowseTests/AISecurityTests.swift#aiInlineActionConfirmation]] verifies actions wait for explicit approval, Skip and cancellation leave the page unchanged, and duplicate or stale request IDs cannot release another action.
 
+[[Tests/BrowseTests/AISecurityTests.swift#aiRememberSiteActions]] checks that a remembered click or fill persists for the approved tool, does not authorize the other tool, and prompts again after revocation.
+
 ## Page read field privacy
 
 [[Tests/BrowseTests/AISecurityTests.swift#aiPageReadFieldPrivacy]] excludes password values, textarea drafts, editable content, and select contents from page text and ancestor labels without modifying the live page.

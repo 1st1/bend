@@ -54,7 +54,9 @@ The location tool asks to share coordinates and accuracy with the AI provider be
 
 ## Action approval
 
-[[Sources/Browse/AIActionApproval.swift#AIActionApproval]] suspends each proposed system/location disclosure, pane creation, navigation, click, or fill until the user presses its action button inside the chat. Model output cannot approve a request.
+[[Sources/Browse/AIActionApproval.swift#AIActionApproval]] presents built-in tool requests for approval inside chat. Page actions can also use a user-granted site permission.
+
+Always allow on this site remembers the specific tool for the source page’s exact HTTP(S) origin after the approved action succeeds. Grants for selection, screenshot, navigation, pane creation, clicks, and fills are independent. Settings → AI → Tools offers Ask Again per tool and origin. System info and location have no page origin and remain one-time disclosures.
 
 [[Sources/Browse/ChatSidebar.swift#ChatActivityRow]] expands the pending tool card with its current page, destination or observed target, selector, and proposed text. Open in new pane, Open page, Click element, and Fill field approve exactly the displayed request; Skip declines it. No modal dialog or keyboard default grants approval. The controls remain outside the card's bounded scrolling detail area.
 

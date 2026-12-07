@@ -92,6 +92,12 @@ struct GatewayModel: Decodable, Identifiable, Sendable {
     @Published private(set) var disabledTools: Set<String>
     private let defaults: UserDefaults
     @Published private(set) var webMCPSites: Set<String>
+    @Published private(set) var toolSites: [String: Set<String>]
+
+    func remember(_ tool: String, origin: String, enabled: Bool) {
+        if enabled { toolSites[tool, default: []].insert(origin) } else { toolSites[tool]?.remove(origin) }
+        defaults.set(toolSites.mapValues { $0.sorted() }, forKey: "ai.toolSites")
+    }
 
     func rememberWebMCP(_ origin: String, enabled: Bool) {
         if enabled { webMCPSites.insert(origin) } else { webMCPSites.remove(origin) }
@@ -119,6 +125,11 @@ struct GatewayModel: Decodable, Identifiable, Sendable {
         ]
         self.defaults = defaults
         webMCPSites = Set(defaults.stringArray(forKey: "ai.webMCPSites") ?? [])
+        if let saved = defaults.dictionary(forKey: "ai.toolSites") as? [String: [String]] {
+            toolSites = saved.mapValues { Set($0) }
+        } else {
+            toolSites = ["click_element": Set(defaults.stringArray(forKey: "ai.clickSites") ?? [])]
+        }
         inputKeys = defaults.dictionary(forKey: "ai.inputKeys") as? [String: Bool] ?? [:]
         self.accounts = accounts ?? AIOAuthAccounts(transport: transport, defaults: defaults)
         activeConnection = AIConnection(rawValue: defaults.string(forKey: "ai.connection") ?? "")?.rawValue ?? "gateway"
@@ -696,6 +707,13 @@ struct AISettingsView: View {
                             Text(tool.summary).font(.caption).foregroundStyle(.secondary)
                         }
                     }.toggleStyle(.switch)
+                        ForEach((settings.toolSites[tool.rawValue] ?? []).sorted(), id: \.self) { origin in
+                            HStack {
+                                Text(origin).font(.caption)
+                                Spacer()
+                                Button("Ask Again") { settings.remember(tool.rawValue, origin: origin, enabled: false) }
+                            }
+                        }
                 }
                 Text("Applies to every chat. Disabled tools cannot execute, including in a running conversation.")
                     .font(.callout).foregroundStyle(.secondary)
