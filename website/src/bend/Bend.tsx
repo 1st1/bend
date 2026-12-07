@@ -1,3 +1,4 @@
+import type {DesktopHistory} from "./desktopHistory";
 import {defaultHandleShadow} from "./tabHandleMaterial";
 import {glassStyle} from "./titlebarGlass";
 import {tearOff} from "./dragPreview";
@@ -10,7 +11,7 @@ import "./app.css";
 import { BrowserShell } from "./generated/BrowserChrome";
 import { ResizeStrip } from "../macos/ResizeStrip";
 import { useWindowFocus } from "../macos/useWindowFocus";
-import { lazy,Suspense,useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { lazy,Suspense,useCallback, useEffect, useMemo, useSyncExternalStore, useRef, useState } from "react";
 import {
   SlidersHorizontal,ArrowUp,
   SquarePen,
@@ -90,10 +91,13 @@ export type WorkspaceControls = {
 const titlebarEditor=new URLSearchParams(location.search).has("titlebarGlass");
 const HandleEditor=lazy(()=>import("./TabHandleLab"));
 const GlassLab=lazy(()=>import("./GlassLab"));
+const noSubscription=()=>()=>{};
+const noHistory=()=>null;
 export default function Bend({
-  children, windowStorage, initialURL, windowKey=true, glassTools=true, onNewWindow, onWindowMove,
+  children, windowStorage, historyOwner, initialURL, windowKey=true, glassTools=true, onNewWindow, onWindowMove,
 }: {
   windowStorage?:string;
+  historyOwner?:DesktopHistory;
   initialURL?:string;
   windowKey?:boolean;
   glassTools?:boolean;
@@ -108,7 +112,8 @@ export default function Bend({
 }) {
   const replay = useRef<TabDragSurface | null>(null);
   const [chapter, setChapter] = useState<Chapter>("workspace");
-  const [s, reduce] = useReducer(reducer, windowStorage, key => {
+  const [local,setLocal]=useState(()=>{
+    const key=windowStorage;
     const state=initial();
     if (!key) return state;
     try {
@@ -118,10 +123,15 @@ export default function Bend({
     const tab=makeTab("main",leaf("page",initialURL??"bend://start"));
     return {...state,workspaces:[{id:"workspace",tabs:[tab]}],selectedTab:tab.id,mru:[tab.id],favorites:[]};
   });
-  const liveSession=useRef(s);
-  useLayoutEffect(()=>{liveSession.current=s},[s]);
-  useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,serializeWorkspace(s))}catch{/* The live window remains usable. */}},[s,windowStorage]);
-  const dispatch = useCallback((action:Action)=>reduce({...action,at:Date.now()/1000}),[]);
+  const liveSession=useRef(local);
+  useSyncExternalStore(historyOwner?.subscribe??noSubscription,historyOwner?.snapshot??noHistory);
+  const s=historyOwner?.view(local)??local;
+  useEffect(()=>{if(windowStorage)try{sessionStorage.setItem(windowStorage,serializeWorkspace(local,!!historyOwner))}catch{/* The live window remains usable. */}},[local,windowStorage,historyOwner]);
+  const dispatch=useCallback((action:Action)=>{
+    const event={...action,at:Date.now()/1000};
+    const next=historyOwner?historyOwner.apply(liveSession.current,event):reducer(liveSession.current,event);
+    liveSession.current=next;setLocal(next);
+  },[historyOwner]);
   const [requestedMode, setMode] = useState<Mode>(null),
     [q, setQ] = useState(""),
     [index, setIndex] = useState<number | null>(null),

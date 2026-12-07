@@ -11,9 +11,10 @@ let server;
 try {
   const trace = path.join(tmp, "trace.json");
   const visitTrace=path.join(tmp,"visits.json");
-  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace|websiteVisitsTrace"], {
+  const sharedVisits=path.join(tmp,"shared-visits.json");
+  execFileSync(path.join(root, "../scripts/test.sh"), ["--filter", "websiteLifecycleTrace|websiteVisitsTrace|websiteSharedVisitsTrace"], {
     stdio: "inherit",
-    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace, BEND_VISITS_TRACE: visitTrace },
+    env: { ...process.env, BEND_LIFECYCLE_TRACE: trace, BEND_VISITS_TRACE: visitTrace, BEND_SHARED_VISITS:sharedVisits },
   });
   server = await createServer({
     root,
@@ -31,7 +32,25 @@ try {
     favorites: [favoriteRecord("https://example.test/home")],
   };
   // An existing desktop window can still go Back after migration and reload.
-  const {restoreWorkspace}=await server.ssrLoadModule('/src/bend/restoreWorkspace.ts');
+  const {restoreWorkspace,serializeWorkspace}=await server.ssrLoadModule('/src/bend/restoreWorkspace.ts');
+  const {DesktopHistory,parentHistory}=await server.ssrLoadModule('/src/bend/desktopHistory.ts');
+  const {partitionWindow}=await server.ssrLoadModule('/src/bend/sessionHost.ts');
+  const disk=new Map(),storage={getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,v)};
+  let profile=new DesktopHistory(storage),windows=[s];
+  for(const {event,url,views} of JSON.parse(fs.readFileSync(sharedVisits))){
+    if(event==='detach'){
+      const split=profile.apply(windows[0],{type:'split',axis:'horizontal',url:'bend://start'});
+      const plan=partitionWindow(split,split.selectedTab,activeTab(split).focusedPane);
+      assert.equal(plan.kind,'transfer');windows=[plan.source,plan.detached];
+    }else if(event==='reload'){
+      windows=windows.map(w=>restoreWorkspace(serializeWorkspace(w,true)));profile=new DesktopHistory(storage);
+    }else{
+      const i=event==='destination'?1:0;
+      windows[i]=parentHistory(profile).apply(windows[i],{type:'navigate',url,at:views[i][0].date});
+    }
+    assert.deepEqual(windows.map(w=>parentHistory(profile).view(w).history.visits),views,event);
+    console.log(`Shared WebKit visits: ${event} → ${views.map(v=>v.length).join('/')}`);
+  }
   const url='https://example.test/home', tree={id:'old-page',cursor:1,history:['bend://start',url],pinned:true,pinnedURL:url};
   const migrated=restoreWorkspace(JSON.stringify({...initial(),navigation:undefined,workspaces:undefined,
     tabs:[{id:'old',tree,focus:tree.id,chat:false,messages:[]}],active:'old',mru:['old'],favorites:[url],favoritePanes:{[url]:tree.id}}));

@@ -1,3 +1,5 @@
+import {DesktopHistory,parentHistory} from "./desktopHistory";
+type GuestFrame=HTMLIFrameElement & {historyParent?:DesktopHistory};
 import {permitsTearOff} from "./generated/sidebar-drag";
 import {containsPoint} from "./geometry-primitives";
 import {serializeWorkspace} from "./restoreWorkspace";
@@ -20,6 +22,7 @@ const prefix='bend.desktop.v1.';
 export const guestStorageKey=(id:string)=>prefix+'window.'+id;
 
 export function Desktop(){
+  const [history]=useState(()=>new DesktopHistory(sessionStorage));
   const [server]=useState(()=>{
     const s=new WindowServer(prefix+'windows');
     const restore={browserWindowsReady:false,browserWindows:{restore(show:boolean){
@@ -46,14 +49,14 @@ export function Desktop(){
       }}>{server.windows.map((w,i)=><option key={w.id} value={w.id}>Window {i+1}</option>)}</select>}
     </nav>
     {notice && <output role="status">{notice}</output>}
-    <div className="desktop-space">{server.windows.map((w,i)=><Frame key={w.id} w={w} index={i} server={server} create={create} close={()=>close(w)}/>)}</div>
+    <div className="desktop-space">{server.windows.map((w,i)=><Frame history={history} key={w.id} w={w} index={i} server={server} create={create} close={()=>close(w)}/>)}</div>
   </main>;
 }
-function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:WindowServer;create:()=>void;close:()=>void}){
+function Frame({w,index,server,create,close,history}:{history:DesktopHistory;w:FrameWindow;index:number;server:WindowServer;create:()=>void;close:()=>void}){
   const frame=useRef<HTMLIFrameElement>(null),box=useRef<HTMLDivElement>(null);
   const callbacks=useRef({create,close});callbacks.current={create,close};
   useLayoutEffect(()=>{
-    const f=frame.current!;
+    const f=frame.current! as GuestFrame;f.historyParent=history;
     function message(e:Event){const msg=(e as CustomEvent).detail;
       if(msg==='activate')server.activate(w);
       else if(msg?.tearOff){
@@ -64,13 +67,13 @@ function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:
         const y=Math.max(0,Math.min(drop.y-space.top-124,space.height-el.offsetHeight));
         if(drop.transfer.kind==='transfer'){
           const id=server.uuid();
-          if(!server.persistTransfer(id,guestStorageKey(w.id),serializeWorkspace(drop.transfer.source),
-              guestStorageKey(id),serializeWorkspace(drop.transfer.detached)))return;
+          if(!server.persistTransfer(id,guestStorageKey(w.id),serializeWorkspace(drop.transfer.source,!!parentHistory(history)),
+              guestStorageKey(id),serializeWorkspace(drop.transfer.detached,!!parentHistory(history))))return;
           const next=server.create({id,fresh:true,show:false});next.x=x;next.y=y;next.width=el.offsetWidth;next.height=el.offsetHeight;
           server.activate(next);
         }else{
           // Reuse the last frame but install the same destination session as native.
-          try{sessionStorage.setItem(guestStorageKey(w.id),serializeWorkspace(drop.transfer.detached))}catch{return}
+          try{sessionStorage.setItem(guestStorageKey(w.id),serializeWorkspace(drop.transfer.detached,!!parentHistory(history)))}catch{return}
           const r=el.getBoundingClientRect();w.x+=x-(r.left-space.left);w.y+=y-(r.top-space.top);server.place(w);
         }
         drop.accepted=true;
@@ -86,7 +89,7 @@ function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:
       }
     }
     f.addEventListener(windowEvent,message);return()=>f.removeEventListener(windowEvent,message);
-  },[server,w]);
+  },[server,w,history]);
   return <div ref={box} className="desktop-window" data-key={w.window.isKeyWindow} style={{left:w.x,top:w.y,width:w.width,height:w.height,zIndex:w.layer}}>
     <iframe data-bend-window="" title={`Bend window ${index+1}`} ref={frame} src={`?app-window=${encodeURIComponent(w.id)}${w.initialURL?`&link=${encodeURIComponent(w.initialURL)}`:''}`} />
   </div>;
@@ -94,7 +97,7 @@ function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:
 function notify(detail:unknown){window.frameElement?.dispatchEvent(new CustomEvent(windowEvent,{detail}))}
 export function Guest({id}:{id:string}){
   const [key,setKey]=useState(()=>window.frameElement?.parentElement?.dataset.key!=='false');
-  return <CloseWindow.Provider value={()=>notify('close')}><Bend windowKey={key} windowStorage={guestStorageKey(id)} initialURL={webLink(new URLSearchParams(location.search).get('link'))??undefined} onNewWindow={url=>notify(url?{openLink:url}:'newWindow')} onWindowMove={translate=>notify({translate})}>
+  return <CloseWindow.Provider value={()=>notify('close')}><Bend historyOwner={parentHistory((window.frameElement as GuestFrame|null)?.historyParent)} windowKey={key} windowStorage={guestStorageKey(id)} initialURL={webLink(new URLSearchParams(location.search).get('link'))??undefined} onNewWindow={url=>notify(url?{openLink:url}:'newWindow')} onWindowMove={translate=>notify({translate})}>
     {(surface,controls,state,zoom)=><GuestContent setKey={setKey} controls={controls} state={state} zoom={zoom}>{surface}</GuestContent>}
   </Bend></CloseWindow.Provider>;
 }

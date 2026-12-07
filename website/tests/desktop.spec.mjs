@@ -167,4 +167,20 @@ test('pane thumbnail and source split survive crossing the desktop window edge',
   await lift();await page.mouse.up();await expect(windows).toHaveCount(2);
   await expect(source.locator('.canvas .pane')).toHaveCount(1);await expect(source.locator('.pane.active h2')).toContainText('Reading');
   await expect(frame(1).locator('.canvas .pane')).toHaveCount(1);await expect(frame(1).locator('.pane.active h2')).toContainText('North traverse');
+  async function visit(i,url){
+    await page.getByLabel('Active window').selectOption({label:`Window ${i+1}`});
+    await page.getByRole('button',{name:'Open Location…'}).click();
+    const address=frame(i).getByLabel('Address or search');await address.fill(url);await address.press('Enter');
+    await expect(address).toHaveCount(0);
+  }
+  const history=i=>frame(i).locator('.nativepage .bookmarks [data-link-url]');
+  const ordered=async(i,urls)=>await expect.poll(()=>history(i).evaluateAll(els=>els.map(el=>el.dataset.linkUrl))).toEqual(urls);
+  let urls=['https://atlas.example/ridge','https://field.example/notes'];
+  for(const i of [0,1]){await visit(i,'bend://history');await ordered(i,urls)}
+  for(const [i,url] of [[0,'https://hacker-notes.example/'],[1,'https://field.example/library']]){
+    await visit(i,url);urls=[url,...urls];await ordered(1-i,urls);
+    await visit(i,'bend://history');await ordered(i,urls);
+  }
+  await page.reload();
+  for(const i of [0,1])await ordered(i,urls);
 });

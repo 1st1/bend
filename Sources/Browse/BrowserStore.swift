@@ -94,7 +94,10 @@ final class BrowserStore: ObservableObject {
     let isPrivate: Bool
     private var privateWebsiteDataStore: WKWebsiteDataStore?
     private var windowStopped = false
-    var historyOwner: BrowserStore { isPrivate ? self : (sharedStore?.historyOwner ?? self) }
+    private var historyParent: BrowserStore? {
+        BrowsingHistory.inheritsHistory(isPrivate: isPrivate, hasParent: sharedStore != nil) ? sharedStore : nil
+    }
+    var historyOwner: BrowserStore { historyParent?.historyOwner ?? self }
     let sharedStore: BrowserStore?
     let websiteSettings: WebsiteSettingsStore
     let faviconCache: FaviconCache?
@@ -102,14 +105,14 @@ final class BrowserStore: ObservableObject {
     private var sharedObservation: AnyCancellable?
     var preferencesStore: BrowserStore { sharedStore?.preferencesStore ?? self }
     var historyPublisher: AnyPublisher<BrowsingHistory, Never> {
-        isPrivate ? $localHistory.eraseToAnyPublisher() : (sharedStore?.historyPublisher ?? $localHistory.eraseToAnyPublisher())
+        historyParent?.historyPublisher ?? $localHistory.eraseToAnyPublisher()
     }
     private(set) var history: BrowsingHistory {
-        get { isPrivate ? localHistory : (sharedStore?.history ?? localHistory) }
+        get { historyParent?.history ?? localHistory }
         set { localHistory = newValue }
     }
     private(set) var historyError: String? {
-        get { isPrivate ? localHistoryError : (sharedStore?.historyError ?? localHistoryError) }
+        get { historyParent?.historyError ?? localHistoryError }
         set { localHistoryError = newValue }
     }
     private var browsers: [UUID: PageController] = [:]

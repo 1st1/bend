@@ -181,6 +181,10 @@ public struct BrowsingHistory: Codable, Equatable, Sendable {
                 && $0.date.timeIntervalSince1970.isFinite }
     }
 
+    public static func inheritsHistory(isPrivate: Bool, hasParent: Bool) -> Bool {
+        return !isPrivate && hasParent
+    }
+
     public static func acceptsCompletedVisit(internalPage: Bool, failed: Bool, webAddress: Bool) -> Bool {
         return !internalPage && !failed && webAddress
     }

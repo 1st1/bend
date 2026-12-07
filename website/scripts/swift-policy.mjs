@@ -142,6 +142,7 @@ const fields = take(history,/return Array\(ranked.sorted \{([\s\S]+?)\}.prefix/)
 const mergeWindow=test(history,/if let first = visits.first, first.url == url,\s*([^\n]+?) \{/)
   .replaceAll('date.timeIntervalSince(first.date)','elapsed').replace(', ',' && ');
 output('history-policy',`
+export const inheritsHistory=(isPrivate:boolean,hasParent:boolean)=>${test(history,/func inheritsHistory[^\n]+\n\s*return ([^\n]+)/)};
 export const acceptsCompletedVisit=(internalPage:boolean,failed:boolean,webAddress:boolean)=>${test(history,/func acceptsCompletedVisit[^\n]+\n\s*return ([^\n]+)/)};
 export const webSchemes:string[]=${take(history,/func webAddress[\s\S]+?(\[[^\n]+?\])\.contains\(url\.scheme/)};
 export type Choice = {url:string;query:string;weight:number;date:number};

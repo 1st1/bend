@@ -26,6 +26,8 @@ The lifted row retains the grab offset and neighboring rows slide into preview s
 
 In desktop mode the guest captures the pointer while [[website/src/bend/dragPreview.ts#dragLayer]] paints tab and pane miniatures beyond the iframe. [[website/src/bend/sessionHost.ts#partitionWindow]] stages source and destination using generated Swift session operations. [[website/src/macos/windowServer.ts#WindowServer#persistTransfer]] writes both snapshots and the window list before acknowledging the drop so a reload restores the new owners.
 
+Pane Back and Forward entries move with their pane. Browsing history belongs to the desktop: [[website/src/bend/desktopHistory.ts#parentHistory]] binds each regular guest to the same owner using the generated Swift inheritance rule. [[website/src/bend/desktopHistory.ts#DesktopHistory#apply]] publishes edits to all windows and persists the shared history separately from layout snapshots.
+
 The DOM supplies viewport dimensions to [[website/src/bend/generated/preview-geometry.ts#sidebarOverflow]] and [[website/src/bend/generated/preview-geometry.ts#dragSize]]. Hover previews and detached cards scale the source canvas rather than assuming a fixed thumbnail aspect ratio.
 
 Tabs, panes, favorites, dividers and window nudges share [[website/src/macos/drag.ts#followPointer|one pointer tracker]]. It coalesces moves per frame, delivers the release position before committing, and cancels on Escape or lost capture. Each gesture owns its preview and drop rules.

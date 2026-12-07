@@ -1,3 +1,4 @@
+import {emptyHistory} from "./history";
 import {validWindowSession} from "./sessionHost";
 import {
   favoriteRecord,
@@ -8,8 +9,8 @@ import {
   type Navigation,
 } from "./workspace";
 
-export function serializeWorkspace(state:Workspace){
-  return JSON.stringify({...state,cycle:undefined,closedItems:undefined,addressRequest:undefined,pendingEntry:undefined});
+export function serializeWorkspace(state:Workspace,sharedHistory=false){
+  return JSON.stringify({...state,history:sharedHistory?undefined:state.history,cycle:undefined,closedItems:undefined,addressRequest:undefined,pendingEntry:undefined});
 }
 
 // Desktop v1 embedded navigation and pin state in layout leaves. Upgrade the
@@ -18,7 +19,7 @@ export function restoreWorkspace(raw: string): Workspace {
   const saved = JSON.parse(raw);
   if (saved.workspaces) {
     if (!saved.navigation || !validWindowSession(saved)) throw Error('Invalid saved window session');
-    return saved;
+    return {...saved,history:saved.history??emptyHistory()};
   }
   const { tabs: old, active: selectedTab, favoritePanes, favorites, ...rest } = saved;
   type LegacyTree =

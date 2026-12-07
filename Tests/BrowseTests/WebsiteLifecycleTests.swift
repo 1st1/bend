@@ -3,6 +3,52 @@ import Testing
 import BrowseCore
 @testable import Browse
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_SHARED_VISITS"] != nil))
+@MainActor func websiteSharedVisitsTrace() async throws {
+    _ = NSApplication.shared
+    let path = try #require(ProcessInfo.processInfo.environment["BEND_SHARED_VISITS"])
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let fixture = try await ExtensionHTTPFixture.start()
+    defer { fixture.listener.cancel() }
+    var windows = BrowserWindows(root: root, persistentExtensions: false)
+    windows.restore(show: false)
+    let source = try #require(windows.active)
+    await source.store.historyLoad?.value
+    var steps: [[String:Any]] = []
+    func record(_ event: String, _ url: String = "") {
+        let views = windows.windows.map { context in context.store.history.visits.map {
+            ["url":$0.url,"title":$0.title,"date":$0.date.timeIntervalSince1970] as [String:Any]
+        } }
+        steps.append(["event":event,"url":url,"views":views])
+    }
+    func navigate(_ store: BrowserStore, _ route: String) async throws {
+        let page = try #require(store.selectedTab.pages.first { $0.id == store.selectedTab.focusedPane })
+        let url = "http://127.0.0.1:\(fixture.port)/\(route)"
+        store.controller(for:page).navigate(url)
+        for _ in 0..<200 where store.history.visits.first?.url != url { try await Task.sleep(for:.milliseconds(50)) }
+        try #require(store.history.visits.first?.url == url)
+        record(route,url)
+    }
+    try await navigate(source.store,"before")
+    source.store.split(.horizontal)
+    let dest = try #require(windows.detach(tab:source.store.selectedTab.id,pane:source.store.selectedTab.focusedPane,
+        from:source.store,at:.zero))
+    record("detach")
+    try await navigate(source.store,"source")
+    try await navigate(dest.store,"destination")
+    // Display history on restore rather than issuing fresh WebKit network loads.
+    for w in windows.windows { w.store.controller(for:w.store.selectedTab.pages[0]).navigate("bend://history") }
+    windows.prepareToQuit(); for w in windows.windows { w.window.close() }
+    windows = BrowserWindows(root:root,persistentExtensions:false)
+    windows.restore(show:false)
+    defer { windows.prepareToQuit(); for w in windows.windows { w.window.close() } }
+    try #require(windows.windows.count == 2)
+    await windows.windows[0].store.historyOwner.historyLoad?.value
+    record("reload")
+    try JSONSerialization.data(withJSONObject:steps).write(to:URL(fileURLWithPath:path))
+}
+
 // Wait on the store's actual WebKit completion, not the requested address.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["BEND_VISITS_TRACE"] != nil))
 @MainActor func websiteVisitsTrace() async throws {
