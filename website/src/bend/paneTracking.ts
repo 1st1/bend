@@ -1,10 +1,10 @@
 import {dragAnchor} from './generated/preview-geometry';
-import {panePlacement,paneHoverDelay,acceptsPaneHover,type SidebarDragHit} from "./generated/sidebar-drag";
+import {panePlacement,paneHoverDelay,acceptsPaneHover,acceptsPaneCanvas,type SidebarDragHit} from "./generated/sidebar-drag";
 import { paneThreshold } from "./generated/sidebar-policy";
 import { followPointer } from "../macos/drag";
 import {expandDragCard,sizeDragCard,desktopFrame,desktopPoint,dragLayer,floatDragPreview} from "./dragPreview";
 import { hitEdge, paintPlacement } from "./dropPlacement";
-import type { Action } from "./workspace";
+import {activeTab,windowTabs,type Action,type Workspace} from "./workspace";
 
 export function trackPane(
   e: React.PointerEvent<HTMLButtonElement>,
@@ -12,6 +12,7 @@ export function trackPane(
   title: string,
   send: (a: Action) => void,
   miniature: () => HTMLElement,
+  session:()=>Workspace,
   dropPane:(frame:HTMLIFrameElement,point:{x:number;y:number},owner:string,id:string)=>void,
 ) {
   if (e.button !== 0 || !e.isPrimary) return;
@@ -150,11 +151,10 @@ export function trackPane(
         wasBorrowed ? document.elementFromPoint(x, y) : hit
       )?.closest<HTMLElement>(".canvas .tree-leaf");
       const edge = pane && hitEdge(pane,x,y);
-      if (
-        pane && edge &&
-        pane.dataset.pane !== id &&
-        !shell.querySelector(".pane[data-zoomed]")
-      ) {
+      const state=session(),target=pane?.dataset.pane;
+      if (pane && edge && target && acceptsPaneCanvas(id,target,shell.dataset.tab===state.selectedTab,
+          !!state.zooms?.[state.selectedTab],windowTabs(state).some(t=>t.id===owner&&t.pages.some(p=>p.id===id)),
+          activeTab(state).pages.some(p=>p.id===target))) {
         action = { type: "movePane", from: id, to: pane.dataset.pane!, edge };
         marker ??= document.createElement("div");
         const host = pane.querySelector<HTMLElement>(".pane");

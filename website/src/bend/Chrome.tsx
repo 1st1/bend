@@ -478,7 +478,7 @@ export function Pane({
   pageCount,
   zoomed,
   toggleZoom,
-  hostsControls,canBack,canForward,returnAddress,dropPane,
+  hostsControls,canBack,canForward,returnAddress,dropPane,session,
   send,
   openAddress,
   children,
@@ -490,6 +490,7 @@ export function Pane({
   zoomed: boolean;
   toggleZoom: () => void;
   dropPane:(frame:HTMLIFrameElement,point:{x:number;y:number},owner:string,id:string)=>void;
+  session:()=>Workspace;
   hostsControls: boolean;canBack:boolean;canForward:boolean;returnAddress:string|null;
   send: Send;
   openAddress: () => void;
@@ -536,7 +537,7 @@ export function Pane({
           aria-label={"Address for " + title}
           onPointerDown={(e) => {
             const el = e.currentTarget.closest<HTMLElement>(".pane")!;
-            trackPane(e, pane.id, title, send, () => paneDragImage(el, title),dropPane);
+            trackPane(e, pane.id, title, send, () => paneDragImage(el, title),session,dropPane);
           }}
           onClick={() => {
             send({ type: "focus", id: pane.id });

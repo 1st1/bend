@@ -249,10 +249,10 @@ class PaneDropHost: NSView {
         guard let store, let sourceStore = source.store, sourceStore.preferencesStore === store.preferencesStore,
               sourceStore === store || (!sourceStore.isPrivate && !store.isPrivate),
               let tabID, let sourceTabID = source.tabID,
-              store.selectedTab.id == tabID, store.zoomedPane == nil,
-              let sourceID = source.pageID, let pageID, sourceID != pageID,
-              sourceStore.session.workspaces.flatMap(\.tabs).contains(where: { $0.id == sourceTabID && $0.pages.contains { $0.id == sourceID } }),
-              store.selectedTab.pages.contains(where: { $0.id == pageID }),
+              let sourceID = source.pageID, let pageID,
+              SidebarDragPolicy.acceptsPaneCanvas(source:sourceID, target:pageID, selectedHost:store.selectedTab.id == tabID,
+                zoomed:store.zoomedPane != nil, sourceExists:sourceStore.session.workspaces.flatMap(\.tabs).contains(where: { $0.id == sourceTabID && $0.pages.contains { $0.id == sourceID } }),
+                targetExists:store.selectedTab.pages.contains(where: { $0.id == pageID })),
               !isHiddenOrHasHiddenAncestor else { return nil }
         return sourceID
     }

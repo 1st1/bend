@@ -2,6 +2,9 @@
 import {intersection,emptyRect,containsPoint,offsetRect,insetRect,swiftSorted,type Rect} from "../geometry-primitives";
 type SidebarDragRow={id:string;frame:Rect;clip:Rect;offset:number};
 export type SidebarDragHit={kind:"before"|"after"|"join";id:string;frame:Rect};
+export function acceptsPaneCanvas(source:string,target:string,selectedHost:boolean,zoomed:boolean,sourceExists:boolean,targetExists:boolean):boolean {
+  return (source !== target && selectedHost && !(zoomed) && sourceExists && targetExists);
+}
 export function panePlacement(rows:SidebarDragRow[],point:{x:number;y:number},spacing:number,stride:number,held:SidebarDragHit|null):SidebarDragHit|null {
   const visible = swiftSorted(rows.filter((row) => (!(emptyRect(intersection(row.frame, row.clip))))), (a, b) => (((a.frame.y + a.frame.height/2) < (b.frame.y + b.frame.height/2))));
   if (held != null) {

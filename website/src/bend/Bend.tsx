@@ -420,6 +420,7 @@ export default function Bend({
           resize={resize}
           render={(id) => {const pane=pageIn(t,id);return (
             <Pane
+              session={()=>liveSession.current}
               dropPane={(frame,point,owner,id)=>tearOff(frame,point,liveSession.current,owner,send,id)}
               option={option} canForward={navigationFor(s,pane).cursor+1<navigationFor(s,pane).history.length}
               canBack={canNavigateBack(s,pane)} returnAddress={pinnedReturn(s,pane)}

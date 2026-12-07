@@ -70,6 +70,10 @@ public enum SidebarDragPolicy {
         return nil
     }
 
+    public static func acceptsPaneCanvas(source: UUID, target: UUID, selectedHost: Bool, zoomed: Bool, sourceExists: Bool, targetExists: Bool) -> Bool {
+        return source != target && selectedHost && !zoomed && sourceExists && targetExists
+    }
+
     public static func paneHoverDelay(target: UUID, source: UUID?, selected: UUID, sameWindow: Bool) -> Int? {
         if target == selected { return nil }
         return sameWindow && target == source ? 0 : 400

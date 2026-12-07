@@ -25,6 +25,9 @@ try {
   for(const row of rows) {
     const {op,edge,target}=row; counts[op]=(counts[op]??0)+1;
     const [width,height]=row.size??[], size={width,height};
+    if(op==='paneCanvas'){
+      const [same,...facts]=row.flags;assert.equal(drag.acceptsPaneCanvas('source',same?'source':'target',...facts),row.ok);continue;
+    }
     if(op==='paneHover'){const [a,b,c]=row.flags;assert.equal(drag.paneHoverDelay('target',a?'target':'source',b?'target':'other',c),row.delay);assert.equal(drag.acceptsPaneHover(a,b,c),row.accept);continue}
     if(op==='paneSequence'){
       let held=null;for(const e of row.events){const [x,y]=e.point;

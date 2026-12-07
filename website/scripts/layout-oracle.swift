@@ -50,6 +50,11 @@ import Foundation
             }
             samples.append(["op":"paneSequence","events":events])
         }
+        for mask in 0..<32 {
+            let flags=(0..<5).map { mask & (1 << $0) != 0 }
+            samples.append(["op":"paneCanvas","flags":flags,"ok":SidebarDragPolicy.acceptsPaneCanvas(
+                source:sourceID,target:flags[0] ? sourceID : rowA,selectedHost:flags[1],zoomed:flags[2],sourceExists:flags[3],targetExists:flags[4])])
+        }
         for mask in 0..<8 {
             let a=mask&1 != 0, b=mask&2 != 0, c=mask&4 != 0
             let delay=SidebarDragPolicy.paneHoverDelay(target:rowA, source:a ? rowA : sourceID, selected:b ? rowA : rowB, sameWindow:c)
