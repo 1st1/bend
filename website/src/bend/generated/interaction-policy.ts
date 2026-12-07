@@ -6,8 +6,3 @@ export function commandArrow(results:readonly {disabled?:boolean}[],selectedResu
   return selectedResult;
 }
 export const addressArrow=(results:readonly unknown[],selectedResult:number,delta:number)=>Math.min(results.length - 1, Math.max(-1, selectedResult + delta));
-export function tabDropSlot<T>(candidates:T[],y:number,midY:(item:T)=>number){
-  const before=candidates.find(row=>y < midY(row));
-  const last=candidates.at(-1),target=before ?? last;
-  return target===undefined?null:{target,after:before === undefined};
-}

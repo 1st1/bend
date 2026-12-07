@@ -599,7 +599,7 @@ export function Sidebar({
   children: ReactNode;
   editorToggle: ReactNode;
   select: (id: string) => void;
-  previewTab: (id: string) => void;
+  previewTab: (id: string,clearZoom?:boolean) => void;
   replay: React.RefObject<TabDragSurface | null>;
   small: boolean;
   option: boolean;

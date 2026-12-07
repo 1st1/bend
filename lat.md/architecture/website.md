@@ -22,6 +22,8 @@ Tabs own split trees and conversations; panes own navigation stacks. Local publi
 
 The lifted row retains the grab offset and neighboring rows slide into preview slots. Hovering a join target reveals its panes and previews a right-side join. A direct drag from a background tab into the visible page targets that page instead. Its blue rectangle follows the chosen pane edge until release or cancellation.
 
+[[website/src/bend/generated/sidebar-drag.ts#tabPlacement]] clips rows before calculating join zones; displaced frames govern joins and stationary midpoints govern reorder. [[website/src/bend/generated/sidebar-drag.ts#acceptsHover]] revalidates the drag, target and selection when a delayed preview or return fires. Both functions are generated from the policy used by AppKit.
+
 In desktop mode the guest captures the pointer while [[website/src/bend/dragPreview.ts#dragLayer]] paints tab and pane miniatures beyond the iframe. [[website/src/bend/workspace.ts#partitionWindow]] uses the native detach operation for a pane in a split tab; ownership changes after the destination snapshot is saved.
 
 The DOM supplies viewport dimensions to [[website/src/bend/generated/preview-geometry.ts#sidebarOverflow]] and [[website/src/bend/generated/preview-geometry.ts#dragSize]]. Hover previews and detached cards scale the source canvas rather than assuming a fixed thumbnail aspect ratio.
@@ -84,7 +86,7 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [[website/src/bend/history.ts#recordVisit]] and [[website/src/bend/history.ts#recordChoice]] store timestamped session activity; sample documents have no invented visits. [[website/src/bend/address.ts#rankedHits]] uses [[website/src/bend/generated/history-match.ts#historyMatcher]] for eligibility and match tiers. [[website/src/bend/generated/history-match.ts#componentScore]] runs the Swift path-scoring loop before usage and recency break ties. The fixed-clock comparison checks which destination wins after revisits, selections and aging.
 
-[The address comparison](../../website/scripts/check-address.mjs) exercises the same queries and visits in both implementations, including default Enter and deletion-suppressed completion. [[website/src/bend/generated/interaction-policy.ts#commandArrow]] skips disabled rows and stops at the list ends; [[website/src/bend/generated/interaction-policy.ts#addressArrow]] can return to the typed query. [[website/src/bend/generated/interaction-policy.ts#tabDropSlot]] uses DOM-measured midpoints for the native reorder decision.
+[The address comparison](../../website/scripts/check-address.mjs) exercises the same queries and visits in both implementations, including default Enter and deletion-suppressed completion. [[website/src/bend/generated/interaction-policy.ts#commandArrow]] skips disabled rows and stops at the list ends; [[website/src/bend/generated/interaction-policy.ts#addressArrow]] can return to the typed query.
 
 ## Reflected SwiftUI views
 

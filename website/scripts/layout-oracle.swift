@@ -18,6 +18,37 @@ import Foundation
                 }
             }
         }
+        let sourceID = UUID(), rowA = UUID(), rowB = UUID()
+        for offset: CGFloat in [0, -41, 41] {
+            let clip = CGRect(x: 10, y: 22, width: 200, height: 80)
+            let rows = [rowA, sourceID, rowB].enumerated().map { i, id in
+                SidebarDragRow(id: id, frame: CGRect(x: 10,y: i*41,width: 200,height: 34),clip: clip,offset: id == rowA ? offset : 0)
+            }
+            let input = try rows.map { r -> [String:Any] in ["id":r.id.uuidString,"frame":try json(r.frame),"clip":try json(r.clip),"offset":r.offset] }
+            for x:CGFloat in [9,10,205,210] {
+                for y:CGFloat in [0,22,24,25,31,34,40,66,81,86,95,101,120] {
+                    let point = CGPoint(x:x,y:y), hit = SidebarDragPolicy.tabPlacement(rows:rows,point:point,source:sourceID)
+                    samples.append(["op":"tabPlacement","source":sourceID.uuidString,"point":try json(point),"rows":input,
+                                    "kind":try json(hit?.kind.rawValue),"id":try json(hit?.id),"frame":try json(hit?.frame)])
+                }
+            }
+        }
+        for from in -1..<4 { for target in -1..<4 { for after in [false,true] {
+            let offsets=(0..<4).map { SidebarDragPolicy.slotOffset(index:$0,source:from,target:target,after:after) }
+            samples.append(["op":"tabOffsets","sourceIndex":from,"targetIndex":target,"after":after,"offsets":offsets])
+        } } }
+        samples.append(["op":"tabPlacement","source":sourceID.uuidString,"point":[0,0],"rows":[],"kind":NSNull(),"id":NSNull(),"frame":NSNull()])
+        for returning in [false,true] {
+            let target = returning ? sourceID : rowA
+            for mask in 0..<128 {
+                let yes:(Int)->Bool = { mask & (1 << $0) != 0 }
+                let pending: UUID? = yes(0) ? target : nil, selected = yes(4) ? rowA : rowB, join:UUID? = yes(5) ? rowA : nil
+                let accept = SidebarDragPolicy.acceptsHover(target:target,pending:pending,source:sourceID,tracking:yes(1),sourceExists:yes(2),
+                    sameWindow:yes(3),selected:selected,previewed:rowA,join:join,targetExists:yes(6))
+                let args:[Any] = [target.uuidString,try json(pending),sourceID.uuidString,yes(1),yes(2),yes(3),selected.uuidString,rowA.uuidString,try json(join),yes(6)]
+                samples.append(["op":"tabHover","args":args,"accept":accept,"armed":try json(SidebarDragPolicy.hoverTarget(join:join,source:sourceID,sameWindow:yes(3),selected:selected,previewed:rowA))])
+            }
+        }
         let a = Page(), b = Page(), c = Page(), d = Page(), e = Page()
         var dest = BrowserTab(pages: [a,b,c])
         dest.layout = .split(id: UUID(), axis: .horizontal, fraction: 0.61,

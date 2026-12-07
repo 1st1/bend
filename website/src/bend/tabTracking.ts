@@ -1,7 +1,7 @@
 import {dragAnchor} from "./generated/preview-geometry";
 import {sizeDragCard,expandDragCard,previewViewport,desktopFrame,desktopPoint,dragLayer,floatDragPreview,tearOff} from "./dragPreview";
-import { tabDropSlot } from "./generated/interaction-policy";
-import { tabThreshold, rowInset, tabHover, tabReturn } from "./generated/sidebar-policy";
+import {canJoinCanvas,slotOffset,tabPlacement,hoverTarget,hoverDelay,acceptsHover} from "./generated/sidebar-drag";
+import { tabThreshold } from "./generated/sidebar-policy";
 import { revealRow } from "../macos/scrollList";
 import { followPointer } from "../macos/drag";
 import type { RefObject } from "react";
@@ -9,7 +9,6 @@ import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import {
   tabPinned,
-  reorder,
   tabTitle,
   type Action,
   type Tab,
@@ -37,7 +36,7 @@ export function useTabTracking(
   list: RefObject<HTMLDivElement | null>,
   s: Workspace,
   send: (a: Action) => void,
-  previewTab: (id: string) => void,
+  previewTab: (id: string,clearZoom?:boolean) => void,
   cancelTooltip: () => void,
   replay: RefObject<TabDragSurface | null>,
   preview: (v:{tab:Tab;host:HTMLElement}|null)=>void,
@@ -69,21 +68,21 @@ export function useTabTracking(
       let thumb:{tab:Tab;host:HTMLElement}|undefined,shown=false;
       let paneMarker: HTMLElement | undefined, joinRow: HTMLElement | undefined;
       let action: Action | null = null,
-        hover = "",
+        hover:string|null = null,
         timer = 0,
-        previewed = "",
-        returned = false;
-      function arm(key: string, delay = 0) {
-        if (key === hover) return;
-        clearTimeout(timer);
-        hover = key;
-        if (key)
-          timer = window.setTimeout(() => {
-            const target = key === "return" ? id : key;
-            flushSync(() => live.current.previewTab(target));
-            previewed = key === "return" ? "" : target;
-            if (previewed) mark(shell!.querySelector(".canvas .pane-layout"), "right");
-          }, delay);
+        previewed:string|null = null;
+      function arm(target:string|null){
+        if(target===hover)return;
+        clearTimeout(timer);hover=target;
+        if(target===null)return;
+        timer=window.setTimeout(()=>{
+          const state=live.current.s,exists=(key:string)=>state.workspaces.some(w=>w.tabs.some(t=>t.id===key));
+          const join=action?.type==='joinTabs'&&!action.pane?action.to:null;
+          if(!acceptsHover(target,hover,id,row.isConnected&&shell!.dataset.dragId===id,exists(id),true,state.selectedTab,previewed,join,exists(target)))return;
+          flushSync(()=>live.current.previewTab(target,target!==id));
+          previewed=target===id?null:target;
+          if(previewed)mark(shell!.querySelector('.canvas .pane-layout'),'right');
+        },hoverDelay(target===id));
       }
       function mark(host: HTMLElement | null, edge: Edge) {
         if (!host) { paneMarker?.remove(); return; }
@@ -99,7 +98,7 @@ export function useTabTracking(
           );
       }
       function finish() {
-        clearTimeout(timer);
+        clearTimeout(timer);hover=null;
         stop = undefined;
         if (!floating) return;
         floating.remove();
@@ -183,7 +182,6 @@ export function useTabTracking(
         joinRow?.removeAttribute("data-placement");
         joinRow = undefined;
         action = null;
-        returned = false;
         const side = sidebar.getBoundingClientRect();
         if (inside && x >= side.left && x < side.right) {
           const all = slots(),
@@ -192,55 +190,28 @@ export function useTabTracking(
             if (y - viewport.top < 14) rows!.scrollTop -= 8;
             else if (viewport.bottom - y < 14) rows!.scrollTop += 8;
           }
-          const visible = all.filter((slot) => {
-            const r = slot.getBoundingClientRect();
-            return (
-              r.bottom > viewport.top &&
-              r.top < viewport.bottom &&
-              slot.dataset.tabSlot !== id
-            );
-          });
-          const stride =
-            box.height + parseFloat(getComputedStyle(rows!).rowGap);
-          const center = visible.find((slot) => {
-            const r = slot.getBoundingClientRect(),
-              dy =
-                Number(
-                  (
-                    slot.firstElementChild as HTMLElement
-                  ).style.getPropertyValue("--slots"),
-                ) * stride;
-            return (
-              x >= r.left &&
-              x <= r.right &&
-              y >= Math.max(viewport.top, r.top + dy + rowInset(r.height)) &&
-              y <= Math.min(viewport.bottom, r.bottom + dy - rowInset(r.height))
-            );
-          });
-          if (center) {
-            const target = center.dataset.tabSlot!;
-            joinRow = center.firstElementChild as HTMLElement;
-            joinRow.dataset.placement = "join";
-            badge!.hidden = false;
-            action = { type: "joinTabs", from: id, to: target };
-            mark(previewed === target ? shell!.querySelector(".canvas .pane-layout") : null, "right");
-            arm(target, tabHover);
+          const stride=box.height+parseFloat(getComputedStyle(rows!).rowGap);
+          const hit=tabPlacement(all.map(slot=>({id:slot.dataset.tabSlot!,frame:slot.getBoundingClientRect(),clip:viewport,
+            offset:Number((slot.firstElementChild as HTMLElement).style.getPropertyValue('--slots'))*stride})),{x,y},id);
+          arm(hoverTarget(hit?.kind==='join'?hit.id:null,id,true,live.current.s.selectedTab,previewed));
+          if(hit?.kind==='join'){
+            const target=hit.id;
+            joinRow=all.find(slot=>slot.dataset.tabSlot===target)!.firstElementChild as HTMLElement;
+            joinRow.dataset.placement='join';badge!.hidden=false;
+            action={type:'joinTabs',from:id,to:target};
+            mark(previewed===target?shell!.querySelector('.canvas .pane-layout'):null,'right');
             return;
           }
           paneMarker?.remove();
-          const placement = tabDropSlot(visible,y,(slot) => {
-            const r = slot.getBoundingClientRect();
-            return r.top + r.height / 2;
-          });
-          const to = placement?.target.dataset.tabSlot;
-          if (to && placement) {
+          if(hit){
+            const to=hit.id,after=hit.kind==='after';
             const ids = all.map((slot) => slot.dataset.tabSlot!),
-              order = reorder(ids, id, to, placement.after);
+              sourceIndex=ids.indexOf(id),targetIndex=ids.indexOf(to);
             all.forEach((slot, i) =>
               (slot.firstElementChild as HTMLElement).style.setProperty(
                 "--slots",
                 String(
-                  slot.dataset.tabSlot === id ? 0 : order.indexOf(ids[i]) - i,
+                  slot.dataset.tabSlot === id ? 0 : slotOffset(i,sourceIndex,targetIndex,after),
                 ),
               ),
             );
@@ -249,24 +220,23 @@ export function useTabTracking(
               kind: "tab",
               from: id,
               to,
-              after: placement.after,
+              after,
             };
           }
-          returned = !!previewed;
-          arm(returned ? "return" : "", tabReturn);
           return;
         }
         resetSlots();
-        arm("");
+        arm(null);
         const hit = () => document.elementFromPoint(x, y)?.closest<HTMLElement>(".canvas .tree-leaf:not([data-clipped])");
         if (inside && !previewed && original !== id && live.current.s.selectedTab === id && hit())
           flushSync(() => live.current.previewTab(original));
         const pane =
           inside &&
           (replayPane ?? hit());
-        if (pane && shell!.contains(pane) && live.current.s.selectedTab !== id) {
+        if (pane && shell!.contains(pane) && canJoinCanvas(id,live.current.s.selectedTab,live.current.s.zooms?.[live.current.s.selectedTab]??null)) {
           const edge = hitEdge(pane,x,y);
           if (!edge) { paneMarker?.remove(); return; }
+          previewed=live.current.s.selectedTab;
           action = {
             type: "joinTabs",
             from: id,
@@ -279,6 +249,7 @@ export function useTabTracking(
         } else paneMarker?.remove();
       }
       const end = (canceled = false) => {
+        const returning=hover===id && action?.type==='reorder';
         finish();
         if(!canceled && frame && drop){
           tearOff(frame,drop,live.current.s,id,live.current.send);
@@ -286,8 +257,8 @@ export function useTabTracking(
         }
         if(canceled && frame && floating && original!==live.current.s.selectedTab)live.current.previewTab(original);
         if (!canceled) {
-          if (returned) live.current.send({ type: "select", id });
           if (action) live.current.send(action);
+          if (returning) live.current.send({ type:"select", id });
         }
       };
       stop = () => end(true);

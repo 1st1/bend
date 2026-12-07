@@ -275,6 +275,23 @@ test("dragging a pane over itself supplies a miniature but never offers a split"
   await page.mouse.up();
   await expect(page.locator(".pane")).toHaveCount(1);
 });
+test("leaving a join row or cancelling the drag prevents delayed tab selection", async ({page})=>{
+  await page.goto('/');
+  const win=page.locator('.browser'),source=page.locator('[data-tab-slot="field"]'),target=page.locator('[data-tab-slot="reading"]');
+  await source.scrollIntoViewIfNeeded();
+  for(const cancel of [false,true]){
+    const a=await source.boundingBox(),b=await target.boundingBox();
+    await page.mouse.move(a.x+45,a.y+a.height/2);await page.mouse.down();
+    await page.mouse.move(b.x+45,b.y+b.height/2);
+    await expect(target.locator('.tabrow')).toHaveAttribute('data-placement','join');
+    if(cancel)await page.keyboard.press('Escape');
+    else await page.mouse.move(b.x+45,b.y-2);
+    await page.waitForTimeout(550);
+    await expect(win).toHaveAttribute('data-tab','field');
+    await page.keyboard.press('Escape');await page.mouse.up();
+  }
+});
+
 test("row edges reorder in both directions; joining a split tab keeps its entire tree", async ({
   page,
 }) => {

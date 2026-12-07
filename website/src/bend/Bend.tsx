@@ -354,9 +354,9 @@ export default function Bend({
             send={send}
             small={small}
             select={showTab}
-            previewTab={(id) => {
-              dispatch({type:"clearZoom"});
+            previewTab={(id,clearZoom=false) => {
               dispatch({ type: "select", id });
+              if(clearZoom)dispatch({type:"clearZoom"});
             }}
             floating={panelMode === "float"}
             onEnter={cancelDismiss}

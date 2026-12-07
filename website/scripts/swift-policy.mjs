@@ -72,7 +72,6 @@ export const directCopy = (visit:boolean,query:string) => visit ? {title:${label
 `);
 
 const tab=src('Browse/TabReordering'), pane=src('Browse/PaneDragging');
-const [back,hover]=take(tab,/target == \.returnToSource \? (\.milliseconds\(\d+\) : \.milliseconds\(\d+\))/).match(/\d+/g);
 const store=src('Browse/BrowserStore');
 const closeGroups=take(store,/enum SidebarCloseGroup[\s\S]+?var commandID: String \{\s*switch self \{([^}]+)/);
 const ids=Object.fromEntries([...closeGroups.matchAll(/case \.(\w+): "([^"]+)"/g)].map(m=>m.slice(1)));
@@ -114,8 +113,8 @@ export function recentRow(title:string,page:{address:string},controller:{isStart
   return {title:${take(switcher,/hasFavicon: [^\n]+?title: (.+),/).replace('tab.title','title')},detail:${rowDetail},badge:favorite?${take(switcher,/label.stringValue = ("[^"]+")/)}:undefined};
 }
 export const tabThreshold = ${take(tab,/hypot\(point.x[^\n]+? >= (\d+)/)}, paneThreshold = ${take(pane,/hypot\(event.locationInWindow.x[^\n]+? >= (\d+)/)};
-export const tabHover = ${hover}, tabReturn = ${back}, paneHover = ${take(pane,/Task.sleep\(for: \.milliseconds\((\d+)\)\)/)};
-export const rowInset = (height:number) => height * ${take(tab,/\$0.1.height \* ([\d.]+)\).contains\(point\)/)};
+export const paneHover = ${take(pane,/Task.sleep\(for: \.milliseconds\((\d+)\)\)/)};
+export const rowInset = (height:number) => height * ${take(src('BrowseCore/SidebarDragPolicy'),/frame.height \* ([\d.]+)/)};
 export const insertionTolerance = (height:number,spacing:number) => spacing + height * ${take(pane,/abs\(point.y - boundary\) <= Chrome.sidebarTabSpacing \+ row.1.height \* ([\d.]+)/)};
 export const closeGroups = ${JSON.stringify(ids)} as const;
 export const closeGroupIDs = Object.values(closeGroups);
@@ -186,11 +185,7 @@ export function commandArrow(results:readonly {disabled?:boolean}[],selectedResu
   return selectedResult;
 }
 export const addressArrow=(results:readonly unknown[],selectedResult:number,delta:number)=>${panelExpr(take(panel,/selectedResult = (min\(results.count[^\n]+)/))};
-export function tabDropSlot<T>(candidates:T[],y:number,midY:(item:T)=>number){
-  const before=candidates.find(row=>${take(tab,/let before = candidates.first \{ ([^}]+) \}/).replace('point.y','y').replace('$0.1.midY','midY(row)')});
-  const last=candidates.at(-1),target=${take(tab,/let target = (before [^\n]+)/)};
-  return target===undefined?null:{target,after:${test(tab,/let next = Placement.reorder\(tabID: target.0, after: ([^)]+)/).replace('=== null','=== undefined')}};
-}
+
 `);
 const header=test(src('Browse/BrowserView'),/var hostsWindowControls: Bool \{\s*let zoomed = store.zoomedPanes\[tab.id\]\s*return ([^\n]+)/)
   .replaceAll('store.sidebarVisible','visible').replace('store.sidebarSide === .right','right').replace('tab.layout.paneIDs.first','first');

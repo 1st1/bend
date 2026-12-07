@@ -40,6 +40,7 @@ function expr(n) {
     case 'unresolved_decl_ref_expr':
       if(n.name === 'self') return 'layout';
       if(n.name === 'usesAutomaticSizing') return 'usesAutomaticSizing(layout)';
+      if(n.name === '>=' || n.name === '<=') return n.name;
       if(n.name === '!=') return '!==';
       if(n.name === '==') return '===';
       if(n.name === 'paneIDs') return 'paneIDs(layout)';
@@ -54,6 +55,8 @@ function expr(n) {
       if(n.field==='paneIDs' && ['next','source','first','second'].includes(n.base.name)) return `paneIDs(${expr(n.base)})`;
       if(n.base.name==='CGRect' && n.field==='null') return 'nullRect';
       if(n.field==='nodeIDs')return `nodeIDs(${expr(n.base)})`;
+      if(n.field==='midY')return `(${expr(n.base)}.y + ${expr(n.base)}.height/2)`;
+      if(n.field==='last')return `(${expr(n.base)}.at(-1) ?? null)`;
       if(n.field==='count') return `${expr(n.base)}.length`;
       if(n.field==='isNull') return `(${expr(n.base)}.x === Infinity)`;
       if(n.field==='isEmpty') return n.base.field==='frame' ? `emptyRect(${expr(n.base)})` : `(!${expr(n.base)}.length)`;
@@ -82,6 +85,10 @@ function expr(n) {
     case 'call_expr': {
       const fn = n.fn, args = n.args.args ?? [], values = args.map(a=>expr(a.expr));
       const receiver=fn.base && expr(fn.base);
+      if(fn.field==='offsetBy')return `offsetRect(${receiver}, ${values.join(', ')})`;
+      if(fn.field==='insetBy')return `insetRect(${receiver}, ${values.join(', ')})`;
+      if(fn.field==='sorted')return `swiftSorted(${receiver}, ${only(values)})`;
+      if(fn.field==='contains' && fn.base.name==='zone')return `containsPoint(${receiver}, ${only(values)})`;
       if(fn.field==='remappingPanes')return `remappingPanes(${receiver}, ${only(values)}, uuid)`;
       if(fn.field==='map' && values[0]==='Self.pane')return `(${receiver} == null ? null : {id:${receiver}!})`;
       if(fn.field==='contains') return fn.base.fn?.name==='CGRect' ? `containsPoint(${receiver}, ${only(values)})` : `${receiver}.includes(${only(values)})`;
@@ -110,7 +117,7 @@ function expr(n) {
         assert.deepEqual(args.map(a=>a.label),['origin','size']); assert.equal(values[0],'"zero"');
         return `{ x: 0, y: 0, ...${values[1]} }`;
       }
-      if (['CGSize','DividerPlacement','PanePlacement','OverflowRegion','"split"'].includes(f)) {
+      if (['SidebarDragRow','SidebarDragHit','CGSize','DividerPlacement','PanePlacement','OverflowRegion','"split"'].includes(f)) {
         const labels = args.map(a=>a.label);
         if(f === '"split"') {
           assert(labels.length===5 || labels.length===6);
@@ -263,3 +270,20 @@ const ops=[
 ];
 emit(output,lines);
 emit(new URL('pane-ops.ts',output),ops);
+
+const dragPolicy=member(ast('SidebarDragPolicy.swift'),'SidebarDragPolicy').members;
+const dragSignatures={
+  canJoinCanvas:'(source:string|null,selected:string,zoomed:string|null):boolean',
+  slotOffset:'(index:number,source:number,target:number,after:boolean):number',
+  tabPlacement:'(rows:SidebarDragRow[],point:{x:number;y:number},source:string):SidebarDragHit|null',
+  hoverTarget:'(join:string|null,source:string,sameWindow:boolean,selected:string,previewed:string|null):string|null',
+  hoverDelay:'(returning:boolean):number',
+  acceptsHover:'(target:string,pending:string|null,source:string,tracking:boolean,sourceExists:boolean,sameWindow:boolean,selected:string,previewed:string|null,join:string|null,targetExists:boolean):boolean',
+};
+emit(new URL('sidebar-drag.ts',output),[
+  '// Generated from BrowseCore/SidebarDragPolicy.swift by npm run layout:generate.',
+  'import {intersection,emptyRect,containsPoint,offsetRect,insetRect,swiftSorted,type Rect} from "../geometry-primitives";',
+  'type SidebarDragRow={id:string;frame:Rect;clip:Rect;offset:number};',
+  'type SidebarDragHit={kind:"before"|"after"|"join";id:string;frame:Rect};',
+  ...Object.entries(dragSignatures).flatMap(([key,sig])=>[`export function ${key}${sig} {`,...body(member(dragPolicy,key)),'}']),
+]);

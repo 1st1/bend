@@ -12,14 +12,11 @@ final class TabReorderPreview: ObservableObject {
     }
 
     func show(ids: [UUID], source: UUID, target: UUID, after: Bool) {
-        var order = ids
-        order.removeAll { $0 == source }
-        guard let index = order.firstIndex(of: target) else { clear(); return }
-        order.insert(source, at: index + (after ? 1 : 0))
-        let original = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        let from = ids.firstIndex(of: source) ?? -1, to = ids.firstIndex(of: target) ?? -1
         var next: [UUID: Int] = [:]
-        for (index, id) in order.enumerated() {
-            if let previous = original[id], index != previous { next[id] = index - previous }
+        for (index,id) in ids.enumerated() {
+            let delta = SidebarDragPolicy.slotOffset(index: index, source: from, target: to, after: after)
+            if delta != 0 { next[id] = delta }
         }
         if offsets != next { offsets = next }
     }
@@ -242,12 +239,8 @@ final class TabDragSurface: NSView {
     }
     private(set) var paneTarget: PaneDropHost?
     private weak var previewStore: BrowserStore?
-    private enum HoverTarget: Equatable {
-        case destination(UUID)
-        case returnToSource
-    }
-    private var hoverTarget: HoverTarget?
-    var isReturningToSource: Bool { hoverTarget == .returnToSource }
+    private var hoverTarget: UUID?
+    var isReturningToSource: Bool { hoverTarget != nil && hoverTarget == source?.tabID }
     private var hoverTask: Task<Void, Never>?
     private var previewedSourceWindowTab: UUID?
     var destinationStore: BrowserStore? { (window as? BrowseWindow)?.browserStore ?? source?.store }
@@ -318,80 +311,69 @@ final class TabDragSurface: NSView {
             return
         }
         setPaneTarget(nil)
-        let rows: [(UUID, NSRect)] = targets.compactMap { view in
-            guard case .tab(let id) = view.destination,
-                  !view.bounds.intersection(view.visibleRect).isEmpty else { return nil }
-            return (id, convert(view.bounds.intersection(view.visibleRect), from: view))
-        }.sorted { $0.1.midY < $1.1.midY }
-        guard !rows.isEmpty else { clearPlacement(); return }
-        // Reorder boundaries stay fixed, but a join belongs to the row the user sees.
+        guard let sourceID = source.tabID else { clearPlacement(); return }
         let stride = Chrome.sidebarTabHeight + Chrome.sidebarTabSpacing
-        let joinRows = rows.map { id, bounds in
-            (id, bounds.offsetBy(dx: 0, dy: CGFloat(store.tabReorderPreview.offsets[id, default: 0]) * stride))
+        let rows = targets.compactMap { view -> SidebarDragRow? in
+            guard case .tab(let id) = view.destination, !view.visibleRect.isEmpty else { return nil }
+            return SidebarDragRow(id: id, frame: convert(view.bounds, from: view), clip: convert(view.visibleRect, from: view),
+                                  offset: CGFloat(store.tabReorderPreview.offsets[id, default: 0]) * stride)
         }
-        let center = joinRows.first { $0.0 != source.tabID && $0.1.insetBy(dx: 0, dy: $0.1.height * 0.2).contains(point) }
-        if let center {
-            updateHover(.destination(center.0))
-        } else if store === sourceStore, previewedSourceWindowTab == store.session.selectedTab {
-            updateHover(.returnToSource)
-        } else {
-            updateHover(nil)
-        }
-        if let row = center {
-            placement = .join(tabID: row.0)
+        guard !rows.isEmpty else { clearPlacement(); return }
+        let hit = SidebarDragPolicy.tabPlacement(rows: rows, point: point, source: sourceID)
+        updateHover(SidebarDragPolicy.hoverTarget(join: hit?.kind == .join ? hit?.id : nil, source: sourceID,
+                    sameWindow: store === sourceStore, selected: store.session.selectedTab, previewed: previewedSourceWindowTab))
+        if let hit, hit.kind == .join {
+            placement = .join(tabID: hit.id)
             badge.isHidden = window !== sourceWindow
             badge.stringValue = "Join tabs"
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            marker.path = PaneSidebarTargetView.joinOutline(in: row.1)
+            marker.path = PaneSidebarTargetView.joinOutline(in: hit.frame)
             marker.isHidden = false
             CATransaction.commit()
             return
         }
-        guard let sourceID = source.tabID else { clearPlacement(); return }
         marker.isHidden = true
         badge.isHidden = true
-        let candidates = rows.filter { $0.0 != sourceID }
-        guard let last = candidates.last else { placement = nil; return }
-        let before = candidates.first { point.y < $0.1.midY }
-        let target = before ?? last
-        let next = Placement.reorder(tabID: target.0, after: before == nil)
+        guard let hit else { placement = nil; return }
+        let next = Placement.reorder(tabID: hit.id, after: hit.kind == .after)
         if placement != next {
-            store.tabReorderPreview.show(tabs: store.sidebarTabs, source: sourceID, target: target.0, after: before == nil)
+            store.tabReorderPreview.show(tabs: store.sidebarTabs, source: sourceID, target: hit.id, after: hit.kind == .after)
         }
         placement = next
         badge.stringValue = source.title
     }
 
-    private func updateHover(_ target: HoverTarget?) {
+    private func updateHover(_ target: UUID?) {
         guard target != hoverTarget else { return }
         hoverTask?.cancel(); hoverTask = nil
         hoverTarget = target
-        guard let target, let store = destinationStore else { return }
+        guard let target, let sourceID = source?.tabID, let store = destinationStore else { return }
         hoverTask = Task { @MainActor [weak self, weak store] in
-            let delay: Duration = target == .returnToSource ? .milliseconds(500) : .milliseconds(400)
-            do { try await Task.sleep(for: delay) } catch { return }
-            guard let self, let store, self.hoverTarget == target, self.source?.dragSurface === self,
-                  let sourceID = self.source?.tabID,
-                  self.source?.store?.session.workspaces.flatMap(\.tabs).contains(where: { $0.id == sourceID }) == true else { return }
-            guard case .destination(let id) = target else {
-                guard store === self.source?.store, store.session.selectedTab == self.previewedSourceWindowTab else { return }
+            do { try await Task.sleep(for: .milliseconds(SidebarDragPolicy.hoverDelay(returning: target == sourceID))) } catch { return }
+            guard let self, let store, let source = self.source, let sourceStore = source.store else { return }
+            let join: UUID? = if case .join(let id) = self.placement { id } else { nil }
+            let sameWindow = store === sourceStore
+            guard SidebarDragPolicy.acceptsHover(target: target, pending: self.hoverTarget, source: sourceID,
+                tracking: source.dragSurface === self && self.destinationStore === store,
+                sourceExists: sourceStore.session.workspaces.contains { $0.tabs.contains { $0.id == sourceID } },
+                sameWindow: sameWindow, selected: store.session.selectedTab, previewed: self.previewedSourceWindowTab,
+                join: join, targetExists: store.session.workspaces.contains { $0.tabs.contains { $0.id == target } }) else { return }
+            if target == sourceID {
                 self.previewedSourceWindowTab = nil
                 store.select(sourceID)
-                return
+            } else {
+                if store.session.selectedTab != target {
+                    InputDiagnostics.transition(.tabHoverSelection, .changed, view: source, tabID: target)
+                    store.select(target)
+                }
+                if sameWindow { self.previewedSourceWindowTab = target }
+                store.zoomedPane = nil
             }
-            guard store.session.workspaces.flatMap(\.tabs).contains(where: { $0.id == id }) else { return }
-            guard self.placement == .join(tabID: id) else { return }
-            if store.session.selectedTab != id {
-                InputDiagnostics.transition(.tabHoverSelection, .changed, view: self.source, tabID: id)
-                store.select(id)
-            }
-            if self.source?.store === store { self.previewedSourceWindowTab = id }
-            store.zoomedPane = nil
         }
     }
 
     private func updatePaneTarget(at point: NSPoint, content: NSView, store: BrowserStore, sourceID: UUID?) {
-        guard store.zoomedPane == nil, store.selectedTab.id != sourceID else { clearPlacement(); return }
+        guard SidebarDragPolicy.canJoinCanvas(source: sourceID, selected: store.selectedTab.id, zoomed: store.zoomedPane) else { clearPlacement(); return }
         for candidate in descendants(of: PaneDropHost.self, in: content) {
             guard candidate.store === store, candidate.window === window, !candidate.isHiddenOrHasHiddenAncestor,
                   candidate.tabID == store.selectedTab.id, let pane = candidate.pageID,

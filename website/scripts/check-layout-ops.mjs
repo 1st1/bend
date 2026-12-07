@@ -11,6 +11,7 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"bend-layout-ops-"));
 const server=await createServer({root:site,server:{middlewareMode:true,hmr:false,watch:null}});
 try {
   const ops=await server.ssrLoadModule("/src/bend/generated/pane-ops.ts");
+  const drag=await server.ssrLoadModule("/src/bend/generated/sidebar-drag.ts");
   const {paneGeometry}=await server.ssrLoadModule("/src/bend/generated/pane-layout.ts");
   const {reducer,initial,makeTab,leaves}=await server.ssrLoadModule("/src/bend/workspace.ts");
   const exe=path.join(tmp,"oracle");
@@ -22,6 +23,16 @@ try {
   for(const row of rows) {
     const {op,edge,target}=row; counts[op]=(counts[op]??0)+1;
     const [width,height]=row.size??[], size={width,height};
+    if(op==='tabPlacement'){
+      const [x,y]=row.point,hit=drag.tabPlacement(row.rows.map(r=>({...r,frame:rect(r.frame),clip:rect(r.clip)})),{x,y},row.source);
+      assert.deepEqual(hit,row.kind?{kind:row.kind,id:row.id,frame:rect(row.frame)}:null);continue;
+    }
+    if(op==='tabOffsets'){assert.deepEqual(row.offsets.map((_,i)=>drag.slotOffset(i,row.sourceIndex,row.targetIndex,row.after)),row.offsets);continue}
+    if(op==='tabHover'){
+      const [, ,source, , ,sameWindow,selected,previewed,join]=row.args;
+      assert.equal(drag.acceptsHover(...row.args),row.accept);
+      assert.equal(drag.hoverTarget(join,source,sameWindow,selected,previewed),row.armed);continue;
+    }
     if(op==="edge") {
       const [x,y]=row.point;
       assert.equal(ops.edgeAt({x,y},size),edge);
