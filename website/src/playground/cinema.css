@@ -15,6 +15,17 @@
 /* One matte silhouette under projection; the flat desktop keeps its glass and SVG rim. */
 .cinema-window .window-frame {display:none;}
 .cinema-window .browser {background:linear-gradient(128deg,#252c29,#313532 60%,#282d2b);backdrop-filter:none;-webkit-backdrop-filter:none;}
+.cinema-window .browser[data-key="true"]:not(.opaque) .pane-head {box-shadow:none;}
+@media not (prefers-reduced-motion:reduce) {
+  /* Apply coverage to the silhouette, not its shadow or the moving camera.
+     Compensate for the stage fit so a small window still gets a soft pixel. */
+  .cinema-window .browser {
+    --edge:clamp(1.5px,calc(1.6px / var(--fit,1)),4px);
+    mask-image:linear-gradient(to bottom,transparent,#000 var(--edge),#000 calc(100% - var(--edge)),transparent),
+               linear-gradient(to right,transparent,#000 var(--edge),#000 calc(100% - var(--edge)),transparent);
+    mask-composite:intersect;
+  }
+}
 .cinema-window .window-seat {box-shadow:0 32px 80px #030a08bb;}
 .cinema-window .window-seat,.cinema-window .browser {width:100%;height:100%;max-width:none;}
 .cinema-cursor {position:absolute;left:50%;top:50%;display:grid;justify-items:start;pointer-events:none;color:#112318;filter:drop-shadow(0 2px 5px #0006);}
