@@ -72,7 +72,7 @@ struct ChatHistoryView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(bubble.isUser ? "You" : "Assistant").font(.caption).foregroundStyle(.secondary)
                                 if bubble.isUser {
-                                    Text(bubble.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                                    ChatInlineText(text: AttributedString(bubble.text)).frame(maxWidth: .infinity, alignment: .leading)
                                 } else { ChatMarkdown(source: bubble.text) }
                             }.padding(14).background(.primary.opacity(bubble.isUser ? 0.08 : 0.04), in: RoundedRectangle(cornerRadius: 12))
                         }

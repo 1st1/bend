@@ -273,7 +273,7 @@ private struct ChatResizeFixture: View {
     for delta: CGFloat in [40, 40, -300, 500, 120, 120] {
         handle.mouseDragged(with: try event(.leftMouseDragged, delta: delta))
         try await settle()
-        #expect(store.chatWidth == min(600, max(200, 360 + delta)))
+        #expect(store.chatWidth == min(750, max(200, 360 + delta)))
     }
     handle.mouseUp(with: try event(.leftMouseUp, delta: 120))
     #expect(store.chatWidth == 480)
@@ -284,7 +284,7 @@ private struct ChatResizeFixture: View {
     let restored = BrowserStore(sessionFile: file, persistentExtensions: false)
     defer { restored.stopWindow() }
     #expect(restored.chatWidth == 480)
-    restored.session.chatWidth = 900; #expect(restored.chatWidth == 600)
+    restored.session.chatWidth = 900; #expect(restored.chatWidth == 750)
     restored.session.chatWidth = 0; #expect(restored.chatWidth == 200)
     restored.session.chatWidth = .infinity; #expect(restored.chatWidth == 360)
 }

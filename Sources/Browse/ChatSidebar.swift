@@ -36,7 +36,6 @@ struct ChatSidebar: View {
         }
         .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
-        .simultaneousGesture(TapGesture().onEnded { focusInput() })
         .environment(\.openURL, OpenURLAction { url in
             Task { await chat.openLink(url) }
             return .handled
@@ -86,7 +85,8 @@ struct ChatSidebar: View {
                                         approval: chat.approvalBubbleID == bubble.id ? chat.actionApproval.pending : nil,
                                         approve: { chat.approveAction($0) }, decline: { chat.declineAction($0) })
                                 } else if bubble.isUser {
-                                    Text(bubble.text).textSelection(.enabled).font(.system(size: 13))
+                                    ChatInlineText(text: AttributedString(bubble.text))
+                                        .frame(width: promptWidth(bubble.text))
                                 } else {
                                     ChatMarkdown(source: bubble.text, streaming: chat.running)
                                 }
@@ -119,6 +119,7 @@ struct ChatSidebar: View {
                     Color.clear.frame(height: composerHeight).id("bottom")
                 }.padding(.horizontal, 16).padding(.bottom, 16)
                     .padding(.top, headerHeight + ToolbarScrollFade.contentInset)
+                    .background { Color.clear.contentShape(Rectangle()).onTapGesture { focusInput() } }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in
                         if scrollFollow.shouldFollow { proxy.scrollTo("bottom", anchor: .bottom) }
                     }
@@ -131,9 +132,10 @@ struct ChatSidebar: View {
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentSize.height - geometry.visibleRect.maxY < 40
             } action: { _, nearBottom in
-                scrollFollow.geometry(nearBottom: nearBottom)
+                if !chat.bubbles.isEmpty { scrollFollow.geometry(nearBottom: nearBottom) }
             }
             .onScrollPhaseChange { _, phase in
+                guard !chat.bubbles.isEmpty else { return }
                 if phase == .interacting || phase == .tracking || phase == .decelerating {
                     scrollFollow.interaction(true)
                 } else if phase == .idle, scrollFollow.interacting {
@@ -146,7 +148,8 @@ struct ChatSidebar: View {
             .onChange(of: chat.thinkingSummary) { _, _ in
                 if scrollFollow.shouldFollow { proxy.scrollTo("bottom", anchor: .bottom) }
             }
-            .onChange(of: chat.bubbles.count) { _, _ in
+            .onChange(of: chat.bubbles.count) { _, count in
+                if count == 0 { scrollFollow = ChatScrollFollow() }
                 if scrollFollow.shouldFollow { proxy.scrollTo("bottom", anchor: .bottom) }
             }
             .onChange(of: chat.running) { _, _ in
@@ -156,7 +159,7 @@ struct ChatSidebar: View {
                 if scrollFollow.shouldFollow { proxy.scrollTo("bottom", anchor: .bottom) }
             }
             .overlay(alignment: .bottom) {
-                if !scrollFollow.following {
+                if !chat.bubbles.isEmpty && !scrollFollow.following {
                     Button("Latest", systemImage: "arrow.down") {
                         scrollFollow.resume()
                         proxy.scrollTo("bottom", anchor: .bottom)
@@ -171,6 +174,15 @@ struct ChatSidebar: View {
             }
         }
     }
+    private func promptWidth(_ text: String) -> CGFloat {
+        let available = max(1, (panelWidth - 32) * 0.9 - 24)
+        let bounds = (text as NSString).boundingRect(
+            with: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: NSFont.systemFont(ofSize: 13)])
+        return min(available, max(1, ceil(bounds.width)))
+    }
+
     private var canSend: Bool {
         !chat.running && !chat.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chat.modelID.isEmpty
     }

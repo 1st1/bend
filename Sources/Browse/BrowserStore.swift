@@ -410,7 +410,7 @@ final class BrowserStore: ObservableObject {
     static let sidebarWidthRange: ClosedRange<CGFloat> = 200...400
 
     static let defaultChatWidth: CGFloat = 360
-    static let chatWidthRange = sidebarWidthRange.lowerBound...(sidebarWidthRange.upperBound * 1.5)
+    static let chatWidthRange = sidebarWidthRange.lowerBound...CGFloat(750)
     var chatWidth: CGFloat {
         let width = session.chatWidth.map { CGFloat($0) } ?? Self.defaultChatWidth
         return width.isFinite ? min(Self.chatWidthRange.upperBound, max(Self.chatWidthRange.lowerBound, width)) : Self.defaultChatWidth

@@ -65,13 +65,42 @@ struct ChatMarkdown: View {
             case let code as CodeBlock:
                 paragraph(NSAttributedString(string: code.code.trimmingCharacters(in: .newlines), attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor, .backgroundColor: codeBlockBackground]), indent: indent, marker: marker)
             case let table as Markdown.Table:
-                for row in [table.head as any Markup] + Array(table.body.children) {
-                    let line = NSMutableAttributedString()
-                    for (index, cell) in row.children.enumerated() {
-                        if index > 0 { line.append(NSAttributedString(string: "\t")) }
-                        line.append(ChatInlineText.render(inline(cell), size: 12, heading: row is Markdown.Table.Head, inlineCodeBackground: inlineCodeBackground))
+                let rows = ([table.head as any Markup] + Array(table.body.children)).map { $0.children.map(inline) }
+                let columns = table.maxColumnCount
+                guard columns > 0 else { break }
+                let grid = NSTextTable()
+                grid.numberOfColumns = columns
+                grid.layoutAlgorithm = .fixedLayoutAlgorithm
+                grid.setValue(100, type: .percentageValueType, for: .width)
+                grid.collapsesBorders = true
+                // Give descriptive columns more room without letting one long cell dominate.
+                let weights = (0..<columns).map { col -> CGFloat in
+                    let length = rows.compactMap { col < $0.count ? $0[col].characters.prefix(80).count : nil }.max() ?? 0
+                    return sqrt(CGFloat(min(80, max(12, length))))
+                }
+                let total = weights.reduce(0, +)
+                for (r, row) in rows.enumerated() {
+                    for col in 0..<columns {
+                        let cell = NSTextTableBlock(table: grid, startingRow: r, rowSpan: 1, startingColumn: col, columnSpan: 1)
+                        cell.setValue(100 * weights[col] / total, type: .percentageValueType, for: .width)
+                        cell.setWidth(5, type: .absoluteValueType, for: .padding)
+                        cell.setWidth(0.5, type: .absoluteValueType, for: .border)
+                        cell.setBorderColor(.separatorColor)
+                        if r == 0 { cell.backgroundColor = .quaternaryLabelColor }
+                        let style = NSMutableParagraphStyle()
+                        style.textBlocks = [cell]
+                        style.lineSpacing = 2
+                        switch table.columnAlignments[col] {
+                        case .right: style.alignment = .right
+                        case .center: style.alignment = .center
+                        default: style.alignment = .left
+                        }
+                        let content = col < row.count ? row[col] : AttributedString()
+                        let value = NSMutableAttributedString(attributedString: ChatInlineText.render(content, size: 12, heading: r == 0, inlineCodeBackground: inlineCodeBackground))
+                        value.append(NSAttributedString(string: "\n"))
+                        value.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: value.length))
+                        output.append(value)
                     }
-                    paragraph(line, indent: indent)
                 }
             case is ThematicBreak: paragraph(NSAttributedString(string: "────────", attributes: [.foregroundColor: NSColor.separatorColor]))
             case let html as HTMLBlock: paragraph(NSAttributedString(string: html.rawHTML, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor]))
@@ -79,7 +108,12 @@ struct ChatMarkdown: View {
             }
         }
         for child in Document(parsing: source).children { block(child) }
-        if output.length > 0 { output.deleteCharacters(in: NSRange(location: output.length - 1, length: 1)) }
+        if output.length > 0 {
+            let last = output.length - 1
+            // The final paragraph terminator can be the only character in an empty table cell.
+            let style = output.attribute(.paragraphStyle, at: last, effectiveRange: nil) as? NSParagraphStyle
+            if style?.textBlocks.isEmpty != false { output.deleteCharacters(in: NSRange(location: last, length: 1)) }
+        }
         return output
     }
 }

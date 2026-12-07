@@ -67,7 +67,8 @@ struct ChatInlineText: NSViewRepresentable {
         guard let container = nsView.textContainer, let layout = nsView.layoutManager else { return nil }
         container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
-        return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
+        let used = layout.usedRect(for: container)
+        return CGSize(width: width, height: ceil(used.height))
     }
     static func render(_ source: AttributedString, size: CGFloat, heading: Bool,
                        inlineCodeBackground: NSColor = NSColor.white.withAlphaComponent(0.08)) -> NSAttributedString {

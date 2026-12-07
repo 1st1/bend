@@ -59,6 +59,31 @@ import Testing
     }
 }
 
+@Test @MainActor func chatTableWrapsInsideColumns() throws {
+    let source = """
+    | Finding | Evidence |
+    | --- | --- |
+    | First | This explanation wraps over several lines. The last word is **distinctive**. |
+    | Second | Done |
+    """
+    let storage = NSTextStorage(attributedString: ChatMarkdownDocument.render(source))
+    let layout = NSLayoutManager()
+    storage.addLayoutManager(layout)
+    let container = NSTextContainer(size: CGSize(width: 240, height: 1200))
+    layout.addTextContainer(container)
+    layout.ensureLayout(for: container)
+    func glyph(_ text: String) -> CGRect {
+        let range = (storage.string as NSString).range(of: text)
+        let first = NSRange(location: range.location, length: 1)
+        return layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: first, actualCharacterRange: nil), in: container)
+    }
+    let first = glyph("First"), secondColumn = glyph("This explanation"), wrapped = glyph("distinctive")
+    #expect(secondColumn.minX > first.minX + 20)
+    #expect(wrapped.minY > secondColumn.minY)
+    #expect(wrapped.minX >= secondColumn.minX - 1)
+    #expect(glyph("Second").minY >= wrapped.maxY - 1)
+}
+
 // @lat: [[lat.md/tests/ai-tests#Progressive Markdown]]
 @Test @MainActor func progressiveChatMarkdown() {
     let source = "Read [this comment](bend-pane://B160C74D-C950-491F-91FD-5997CEB63F1A?url=https%3A%2F%2Fexample.com%23comment)."

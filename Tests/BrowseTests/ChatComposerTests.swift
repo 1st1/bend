@@ -132,6 +132,15 @@ import AI
     #expect(abs(viewport.minY - bounds.minY) <= 1)
     let messages = descendants(host, of: NSTextView.self).filter { !$0.isEditable }
     #expect(!messages.isEmpty)
+    let prompt = try #require(messages.first { $0.string == "Test message" })
+    let naturalWidth = ceil(("Test message" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width)
+    #expect(abs(prompt.bounds.width - naturalWidth) <= 1)
+    #expect(prompt.isSelectable && !prompt.mouseDownCanMoveWindow)
+    prompt.setSelectedRange(NSRange(location: 5, length: 7))
+    let clipboard = NSPasteboard.withUniqueName()
+    defer { clipboard.releaseGlobally() }
+    #expect(prompt.writeSelection(to: clipboard, types: [.string]))
+    #expect(clipboard.string(forType: .string) == "message")
     for message in messages {
         #expect(message.bounds.width + 24 <= (panelWidth - 32) * 0.9 + 1)
     }

@@ -112,6 +112,7 @@ final class ChatHeaderNativeButton: NSButton {
         caption.textColor = color
         caption.isHidden = title.isEmpty
         badge.text = "\(badgeCount ?? 0)" + (badgeChecked ? " ✓" : "")
+        badge.checked = badgeChecked
         badge.isHidden = badgeCount == nil
         wantsLayer = true
         layer?.cornerRadius = 14
@@ -128,6 +129,7 @@ final class ChatToolCountPill: NSView {
         return 12 + ceil(title.width) + 5 + pillWidth("\(count)" + (checked ? " ✓" : "")) + outerInset
     }
     var text = "" { didSet { if text != oldValue { invalidateIntrinsicContentSize(); needsDisplay = true } } }
+    var checked = false { didSet { if checked != oldValue { needsDisplay = true } } }
     private static let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold),
             .foregroundColor: NSColor.labelColor
@@ -139,7 +141,8 @@ final class ChatToolCountPill: NSView {
         NSSize(width: Self.pillWidth(text), height: Self.height)
     }
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.labelColor.withAlphaComponent(0.154).setFill()
+        let fill = checked ? NSColor.systemGreen.withAlphaComponent(0.45) : NSColor.labelColor.withAlphaComponent(0.154)
+        fill.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: bounds.midY, yRadius: bounds.midY).fill()
         let size = (text as NSString).size(withAttributes: Self.attributes)
         (text as NSString).draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2),
