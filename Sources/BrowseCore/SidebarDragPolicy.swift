@@ -70,6 +70,11 @@ public enum SidebarDragPolicy {
         return nil
     }
 
+    /// An invalid target inside a Bend window is never an empty-desktop drop.
+    public static func permitsTearOff(available: Bool, onDesktop: Bool, overWindow: Bool) -> Bool {
+        return available && onDesktop && !overWindow
+    }
+
     public static func acceptsPaneCanvas(source: UUID, target: UUID, selectedHost: Bool, zoomed: Bool, sourceExists: Bool, targetExists: Bool) -> Bool {
         return source != target && selectedHost && !zoomed && sourceExists && targetExists
     }

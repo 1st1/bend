@@ -104,6 +104,38 @@ test('desktop tab tear-off crosses the frame, cancels, then moves the split tab 
   await page.reload();await expect(frame(1).locator('.pane')).toHaveCount(2);await expect(first.locator('.tabrow')).toHaveCount(1);
 });
 
+test('tear-off distinguishes a second window from empty desktop',async({page})=>{
+  await page.setViewportSize({width:2300,height:920});await page.goto('/?app');
+  const windows=page.locator('.desktop-window'),frame=i=>page.frameLocator('.desktop-window iframe').nth(i);
+  const source=frame(0),other=frame(1);
+  await source.getByLabel('Address or search').press('Escape');
+  await page.getByRole('button',{name:'Split Right'}).click();
+  await source.getByLabel('Address or search').fill('https://atlas.example/ridge');
+  await source.getByLabel('Address or search').press('Enter');
+  await page.getByRole('button',{name:'New Window',exact:true}).click();
+  await other.getByLabel('Address or search').press('Escape');
+  await windows.nth(1).evaluate(el=>el.style.translate='1030px 0');
+  const handle=source.locator('.pane.active .pane-name');
+  const owners=async()=>Promise.all(Array.from({length:await windows.count()},(_,i)=>
+    frame(i).locator('.canvas .tree-leaf').evaluateAll(nodes=>nodes.map(n=>n.dataset.pane))));
+  const initial=await owners(),moving=await handle.locator('xpath=ancestor::*[@data-pane][1]').getAttribute('data-pane');
+  async function release(x,y){
+    const r=await handle.boundingBox();await page.mouse.move(r.x+15,r.y+r.height/2);await page.mouse.down();
+    await page.mouse.move(x,y,{steps:12});await expect(page.locator('.desktop-tab-ghost .pane-drag-card')).toBeVisible();
+    await page.mouse.up();await expect(page.locator('.desktop-tab-ghost')).toHaveCount(0);
+  }
+  const pane=await other.locator('.pane').boundingBox(),row=await other.locator('.tab-select').boundingBox();
+  for(const [x,y] of [[pane.x+pane.width-3,pane.y+pane.height/2],[row.x+row.width/2,row.y+row.height/2],[pane.x+pane.width/2,pane.y+pane.height/2]]){
+    await release(x,y);expect(await owners()).toEqual(initial);
+  }
+  await release(2180,790);await expect(windows).toHaveCount(3);
+  await expect(frame(2).locator('.canvas .tree-leaf')).toHaveAttribute('data-pane',moving);
+  const final=[initial[0].filter(id=>id!==moving),initial[1],[moving]];
+  expect(await owners()).toEqual(final);
+  await page.reload();await expect(frame(2).locator('.canvas .tree-leaf')).toHaveAttribute('data-pane',moving);
+  expect(await owners()).toEqual(final);
+});
+
 test('a fast drag out with one tab moves its existing window',async({page})=>{
   await page.setViewportSize({width:1440,height:900});await page.goto('/?app');
   const box=page.locator('.desktop-window'),guest=page.frameLocator('.desktop-window iframe');

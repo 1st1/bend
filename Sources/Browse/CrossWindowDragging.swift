@@ -38,10 +38,9 @@ enum WindowDragTarget {
     }
 
     static func canCreateWindow(at point: NSPoint, store: BrowserStore) -> Bool {
-        guard store.onNewWindowDrop != nil, NSScreen.screens.contains(where: { $0.frame.contains(point) }) else { return false }
-        return !NSApp.orderedWindows.contains { window in
-            window is BrowseWindow && window.isVisible && window.frame.contains(point)
-        }
+        SidebarDragPolicy.permitsTearOff(available: store.onNewWindowDrop != nil,
+            onDesktop: NSScreen.screens.contains { $0.frame.contains(point) },
+            overWindow: NSApp.orderedWindows.contains { $0 is BrowseWindow && $0.isVisible && $0.frame.contains(point) })
     }
 
     static func previewExpanded(at point: NSPoint, store: BrowserStore, wasExpanded: Bool) -> Bool {

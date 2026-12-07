@@ -50,6 +50,10 @@ import Foundation
             }
             samples.append(["op":"paneSequence","events":events])
         }
+        for mask in 0..<8 {
+            let flags=(0..<3).map { mask & (1 << $0) != 0 }
+            samples.append(["op":"tearOffRoute","flags":flags,"ok":SidebarDragPolicy.permitsTearOff(available:flags[0],onDesktop:flags[1],overWindow:flags[2])])
+        }
         for mask in 0..<32 {
             let flags=(0..<5).map { mask & (1 << $0) != 0 }
             samples.append(["op":"paneCanvas","flags":flags,"ok":SidebarDragPolicy.acceptsPaneCanvas(

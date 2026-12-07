@@ -1,3 +1,5 @@
+import {permitsTearOff} from "./generated/sidebar-drag";
+import {containsPoint} from "./geometry-primitives";
 import {serializeWorkspace} from "./restoreWorkspace";
 import {webLink} from "./linkTarget";
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
@@ -56,7 +58,8 @@ function Frame({w,index,server,create,close}:{w:FrameWindow;index:number;server:
       if(msg==='activate')server.activate(w);
       else if(msg?.tearOff){
         const drop=msg.tearOff,el=box.current!,space=el.parentElement!.getBoundingClientRect();
-        if(drop.x<space.left||drop.y<space.top||drop.x>=space.right||drop.y>=space.bottom)return;
+        const overWindow=Array.from(el.parentElement!.querySelectorAll('.desktop-window')).some(other=>containsPoint(other.getBoundingClientRect(),drop));
+        if(!permitsTearOff(true,containsPoint(space,drop),overWindow))return;
         const x=Math.max(0,Math.min(drop.x-space.left-160,space.width-el.offsetWidth));
         const y=Math.max(0,Math.min(drop.y-space.top-124,space.height-el.offsetHeight));
         if(drop.transfer.kind==='transfer'){

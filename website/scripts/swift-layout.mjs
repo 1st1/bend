@@ -274,6 +274,7 @@ emit(new URL('pane-ops.ts',output),ops);
 
 const dragPolicy=member(ast('SidebarDragPolicy.swift'),'SidebarDragPolicy').members;
 const dragSignatures={
+  permitsTearOff:'(available:boolean,onDesktop:boolean,overWindow:boolean):boolean',
   acceptsPaneCanvas:'(source:string,target:string,selectedHost:boolean,zoomed:boolean,sourceExists:boolean,targetExists:boolean):boolean',
   panePlacement:'(rows:SidebarDragRow[],point:{x:number;y:number},spacing:number,stride:number,held:SidebarDragHit|null):SidebarDragHit|null',
   paneHoverDelay:'(target:string,source:string|null,selected:string,sameWindow:boolean):number|null',

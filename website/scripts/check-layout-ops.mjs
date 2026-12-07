@@ -25,6 +25,7 @@ try {
   for(const row of rows) {
     const {op,edge,target}=row; counts[op]=(counts[op]??0)+1;
     const [width,height]=row.size??[], size={width,height};
+    if(op==='tearOffRoute'){assert.equal(drag.permitsTearOff(...row.flags),row.ok);continue}
     if(op==='paneCanvas'){
       const [same,...facts]=row.flags;assert.equal(drag.acceptsPaneCanvas('source',same?'source':'target',...facts),row.ok);continue;
     }

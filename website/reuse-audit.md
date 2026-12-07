@@ -18,6 +18,8 @@ The overflow/thumbnail/recent-row/bulk-close pass reduced handwritten React from
 
 ## Shared decisions
 
+**Existing-window drops:** Both hosts use Swift's `permitsTearOff` rule: a point inside any visible Bend window is never empty desktop. AppKit can transfer a live controller to a pane edge or sidebar target in another window. The demo intentionally keeps each iframe's drop targets local: a release over another iframe leaves both sessions untouched, including at a valid native target. Only an empty-desktop release creates a tear-off. The desktop gesture test compares pane ownership at a second window's edge, row, interior, and after tear-off and reload.
+
 Explicit selection and recent-tab membership use `BrowserSession.selectExistingTab` and `selectionHistory` in both hosts. A compiled session replay selects a tab, requests an unknown tab, reselects the current tab, and returns to its neighbor; it compares selection and ordered IDs after each event.
 
 The recent-tab switcher also uses Swift's cycle transitions. The lifecycle trace compares the frozen row order, highlighted tab and selected tab after each step, including removal of the highlighted tab, cancellation and commit. The browser owns focus, rendering and keyboard delivery: where Control-Tab is reserved by browser chrome, the Recent tabs button exposes the same transitions with arrow keys, Escape and Enter. An in-progress cycle is never saved on reload.
