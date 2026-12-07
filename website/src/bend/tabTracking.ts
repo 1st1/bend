@@ -1,4 +1,5 @@
-import {desktopFrame,desktopPoint,dragLayer,floatDragPreview,tearOff} from "./dragPreview";
+import {dragAnchor} from "./generated/preview-geometry";
+import {sizeDragCard,expandDragCard,previewViewport,desktopFrame,desktopPoint,dragLayer,floatDragPreview,tearOff} from "./dragPreview";
 import { tabDropSlot } from "./generated/interaction-policy";
 import { tabThreshold, rowInset, tabHover, tabReturn } from "./generated/sidebar-policy";
 import { revealRow } from "../macos/scrollList";
@@ -64,6 +65,7 @@ export function useTabTracking(
       let floating: HTMLElement | undefined,
         outside: HTMLElement | undefined,
         badge: HTMLElement | undefined;
+      const viewport=previewViewport(shell!);
       let thumb:{tab:Tab;host:HTMLElement}|undefined,shown=false;
       let paneMarker: HTMLElement | undefined, joinRow: HTMLElement | undefined;
       let action: Action | null = null,
@@ -171,15 +173,10 @@ export function useTabTracking(
           x - win.left + 12,
           y - win.top + Math.max(32, box.height - gy + 12),
         );
-        const nearWindow =
-          x >= win.left - 12 &&
-          x <= win.right + 12 &&
-          y >= win.top - 12 &&
-          y <= win.bottom + 12;
-        outside!.dataset.expanded = String(!nearWindow);
+        sizeDragCard(outside!,viewport,expandDragCard(frame,px,py,outside!.dataset.expanded==='true'));
         outside!.style.left = `${px}px`;
         outside!.style.top = `${py}px`;
-        outside!.style.transform = "translate(-46%,-50%)";
+        outside!.style.transform = dragAnchor;
         floating.hidden = !inside;
         outside!.hidden = inside;
         badge!.hidden = true;

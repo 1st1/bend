@@ -1,3 +1,4 @@
+import type {closeGroups} from "./generated/sidebar-policy";
 import type {ClosedItem,PendingEntry,Favorite,NativeSession} from "./sessionBindings";
 import { sessionTransaction, isTabPinned,visibleTabs,findFavorite } from "./sessionHost";
 import {
@@ -144,6 +145,7 @@ export type Action =
       id: string;
     }
   | { type:"new";url:string;originPageID?:string;afterCurrent?:boolean;inBackground?:boolean }
+  | {type:"closeGroup";group:keyof typeof closeGroups;anchor:string}
   | {type:"showChangelog"|"showHistory"|"showChatHistory"}
   | {type:"reopenClosed"}|{type:"cancelEntry"}|{type:"clearZoom"}|{type:"toggleZoom";id:string}
   | {type:"openLocation";url:string;chosenQuery?:string}
@@ -212,7 +214,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
       return initial(a.chapter);
     case "select":
       return windowTabs(s).some((t) => t.id === a.id) ? select(s, a.id) : s;
-    case "showHistory": case "showChatHistory": case "showChangelog":
+    case "closeGroup": case "showHistory": case "showChatHistory": case "showChangelog":
     case "new": case "duplicate": case "reopenClosed": case "cancelEntry": case "openLocation":
     case "linkPane": case "navigate": case "forward": case "back": case "closeTab": case "closePane": case "split":
     case "focus": case "toggleZoom": case "pin": case "pinPane": case "returnPinned": case "favorite": case "joinTabs": case "reorder":

@@ -4,7 +4,7 @@ import {tearOff} from "./dragPreview";
 import {ContextMenu} from "../macos/ContextMenu";
 import {linkHit,type LinkTarget} from "./linkTarget";
 import {restoreWorkspace} from "./restoreWorkspace";
-import {mayFavorite,pinnedReturn,canNavigateBack} from "./sessionHost";
+import {recentRows,mayFavorite,pinnedReturn,canNavigateBack} from "./sessionHost";
 import {hostsControls,linkOptions,linkMenuChoices} from "./generated/navigation-policy";
 import "./app.css";
 import { BrowserShell } from "./generated/BrowserChrome";
@@ -32,12 +32,10 @@ import {
 import { atlas, docs, documentFor, film } from "./catalog";
 import {
   activeTab,
-  favoriteTarget,
   sidebarTabs,
   focused,
   initial,
   leaves,pageIn,navigationFor,
-  recent,
   reducer,
   tabTitle,
   tabPinned,
@@ -292,26 +290,7 @@ export default function Bend({
   }));
   const items: Item[] =
     mode === "recent"
-      ? recent(s).map((tab) => ({
-          id: tab.id,
-          title: tabTitle(tab),
-          detail:
-            (urlOf(focused(tab)) === "bend://start"
-              ? "Start Page"
-              : urlOf(focused(tab))) +
-            (leaves(tab.layout).length > 1
-              ? ` · ${leaves(tab.layout).length} panes`
-              : ""),
-          badge: s.favorites.some(
-            (url) => favoriteTarget(s, url.id)?.pane.id === tab.focusedPane,
-          )
-            ? "Favorite"
-            : undefined,
-          run: () => {
-            showTab(tab.id);
-            close();
-          },
-        }))
+      ? recentRows(s).map(row=>({...row, run:()=>{showTab(row.id);close()}}))
       : mode === "commands"
         ? paletteCommands().filter((i) => fits(q, i.title + " " + i.detail))
         : addressItems;
@@ -368,6 +347,7 @@ export default function Bend({
       >
         {(panelMode) => (
           <Sidebar
+            editorToggle={glassTools && <button className="chrome-button" title={titlebarEditor?'Titlebar glass':'Tab handles'} aria-label={titlebarEditor?'Titlebar glass':'Tab handles'} aria-expanded={glassOpen} onClick={()=>setGlassOpen(!glassOpen)}><SlidersHorizontal size={14}/></button>}
             replay={replay}
             option={option}
             s={s}
@@ -382,9 +362,8 @@ export default function Bend({
             onEnter={cancelDismiss}
             onLeave={dismissPeek}
           >
-            {glassTools && <div className="glass-lab">
-              <button className="glass-launch" aria-expanded={glassOpen} onClick={()=>setGlassOpen(!glassOpen)}><SlidersHorizontal size={13}/> {titlebarEditor?"Titlebar glass":"Tab handles"} <span>{glassOpen?'−':'+'}</span></button>
-              {glassOpen && <Suspense fallback={<small>Loading controls…</small>}>{titlebarEditor?<GlassLab shell={shell} opaque={opaque} openSample={url=>dispatch({type:'new',url})}/>:<HandleEditor shell={shell} title={tabTitle(t)}/>}</Suspense>}
+            {glassTools && glassOpen && <div className="glass-lab">
+              <Suspense fallback={<small>Loading controls…</small>}>{titlebarEditor?<GlassLab shell={shell} opaque={opaque} openSample={url=>dispatch({type:'new',url})}/>:<HandleEditor shell={shell} title={tabTitle(t)}/>}</Suspense>
             </div>}
             {s.player && (
               <Player

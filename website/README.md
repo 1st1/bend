@@ -28,7 +28,7 @@ Drag a sidebar tab or pane title onto the simulated desktop to tear it off. A ta
 
 **Split study** (`?cinema`) follows a cursor through two splits of the real Bend window. Play the sequence, pick a shot, or move the pointer over the stage to orbit. Escape interrupts playback. Reduced Motion keeps the camera flat.
 
-Open **Tab handles** in the sidebar to tune the selected tab’s edge highlights, shadows, and outer glow. Copy the settings to share your draft. The previous **Titlebar glass** editor is available at `/?titlebarGlass#playground`. Open field notes and scroll its content under the titlebar. Adjust the two full-height blur layers, backdrop saturation and brightness, tint, and bevel gradients. **Show original** compares the baseline; **Copy settings** exports the recipe as JSON. Closing the editor restores the baseline and keeps the draft values locally for next time.
+Click the **Tab handles** sliders button in the sidebar header to tune the selected tab’s edge highlights, shadows, and outer glow. Copy the settings to share your draft. The previous **Titlebar glass** editor is available at `/?titlebarGlass#playground`. Open field notes and scroll its content under the titlebar. Adjust the two full-height blur layers, backdrop saturation and brightness, tint, and bevel gradients. **Show original** compares the baseline; **Copy settings** exports the recipe as JSON. Closing the editor restores the baseline and keeps the draft values locally for next time.
 
 Right-click a publication link (or focus it and press Shift+F10) for Bend’s link destinations. A new tab opens in the background; a new pane opens to the right of its source. **Open Link in New Window** works on the desktop and is disabled in the single-window playground. Third-party iframe contents use their own menus.
 
@@ -92,7 +92,7 @@ The workspace uses CSS backdrop blur over the bridge wallpaper and live page con
 | `BrowserView`, `ChatHeaderButton` | Sidebar/chat slide 200 ms, floating sidebar 180 ms, chat controls fade in 160 ms and slide out 80 ms. Tab switches skip panel interpolation. |
 | `BrowserView` pane canvas and shortcut sheet | Surviving pane frames and axis-specific insertion masks, 180 ms; shortcut groups, labels and chevron, 280 ms. Divider drags stay immediate. |
 | `ChromeButtonStyle`, `SidebarTabIcon`, `PinCloseButton`, `WebSurfaceHost` | 100 ms hover/selection and title-icon crossfades, stacked site glyph reveal (120 ms), blocked pinned-close pulse (120 + 220 ms). Custom native header-tint preferences aren't exposed in the tour. |
-| `TabReordering`, `SidebarFavorites`, `DetachedDragPreview` | Neighbor rows/tiles slide 150 ms; detached tab thumbnail resizes over 140 ms. The pane's browser-managed drag image cannot resize outside the document. |
+| `TabReordering`, `SidebarFavorites`, `DetachedDragPreview` | Neighbor rows/tiles slide 150 ms; detached tab thumbnail resizes over 140 ms. Tab and pane cards preserve the source viewport proportions across the desktop window edge. |
 | `SidebarMediaPlayer` | Title hover (100 ms) and overlay controls (150 ms); media position follows the actual video. |
 
 Native-only surfaces include Settings navigation, download progress/spinner and the macOS download-to-Dock animation. OS window creation and SwiftUI system popovers aren't simulated. Reduce Motion suppresses workspace movement; a blocked pin close uses opacity instead of scale.

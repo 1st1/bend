@@ -75,11 +75,7 @@ const tab=src('Browse/TabReordering'), pane=src('Browse/PaneDragging');
 const [back,hover]=take(tab,/target == \.returnToSource \? (\.milliseconds\(\d+\) : \.milliseconds\(\d+\))/).match(/\d+/g);
 const store=src('Browse/BrowserStore');
 const closeGroups=take(store,/enum SidebarCloseGroup[\s\S]+?var commandID: String \{\s*switch self \{([^}]+)/);
-const closeTargets=take(store,/func closeTargets[^\n]+\{([\s\S]+?)\n    \}/);
-assert.match(closeTargets,/guard !tab.isPinned else \{ return nil \}/);
 const ids=Object.fromEntries([...closeGroups.matchAll(/case \.(\w+): "([^"]+)"/g)].map(m=>m.slice(1)));
-const cases=[...closeTargets.matchAll(/case \.(\w+): return (.+?) \? tab.id : nil/g)];
-assert.deepEqual(cases.map(m=>m[1]).sort(),Object.keys(ids).sort());
 // Bind the evaluated presentation variants to their actual Swift predicates.
 const catalog=JSON.parse(fs.readFileSync(new URL('../src/bend/generated/actions.json',import.meta.url)));
 const palette=src('Browse/BrowseApp').split('func popupCommands()')[1];
@@ -109,18 +105,20 @@ const commandCases=[...palette.split('] + BrowserStore.SidebarCloseGroup')[0].ma
   return `    case ${JSON.stringify(id)}: return ${expression(expr)};`;
 });
 assert.equal(commandCases.length,catalog.commands.filter(c=>!Object.values(ids).includes(c.id)).length);
+const switcher=src('Browse/TabSwitcherPanel');
+const rowDetail=take(switcher,/detail: (tab.pages.count[^\n]+), before: badge/)
+  .replaceAll('tab.pages.count','count').replace(/"([^"\n]*\\\([^"\n]+)"/g,(_,text)=>'`'+text.replace(/\\\((\w+)\)/g,'${$1}')+'`');
 output('sidebar-policy',`
+export function recentRow(title:string,page:{address:string},controller:{isStartPage:boolean;address:string}|undefined,count:number,favorite:{label?:string|null}|null){
+  const address=${expression(take(switcher,/let address = (controller[^\n]+)/))};
+  return {title:${take(switcher,/hasFavicon: [^\n]+?title: (.+),/).replace('tab.title','title')},detail:${rowDetail},badge:favorite?${take(switcher,/label.stringValue = ("[^"]+")/)}:undefined};
+}
 export const tabThreshold = ${take(tab,/hypot\(point.x[^\n]+? >= (\d+)/)}, paneThreshold = ${take(pane,/hypot\(event.locationInWindow.x[^\n]+? >= (\d+)/)};
 export const tabHover = ${hover}, tabReturn = ${back}, paneHover = ${take(pane,/Task.sleep\(for: \.milliseconds\((\d+)\)\)/)};
 export const rowInset = (height:number) => height * ${take(tab,/\$0.1.height \* ([\d.]+)\).contains\(point\)/)};
 export const insertionTolerance = (height:number,spacing:number) => spacing + height * ${take(pane,/abs\(point.y - boundary\) <= Chrome.sidebarTabSpacing \+ row.1.height \* ([\d.]+)/)};
-export const closeGroupIDs = ${JSON.stringify(Object.values(ids))} as const;
-export function closeMember(group:typeof closeGroupIDs[number],index:number,position:number,pinned:boolean) {
-  if (index < 0 || pinned) return false;
-  switch(group) {
-${cases.map(m=>`    case ${JSON.stringify(ids[m[1]])}: return ${expression(m[2])};`).join('\n')}
-  }
-}
+export const closeGroups = ${JSON.stringify(ids)} as const;
+export const closeGroupIDs = Object.values(closeGroups);
 export const favoriteSchemes = ${take(src('BrowseCore/SidebarFavorite'),/guard let url = URL\(string: address\), (\[[^\]]+\]).contains/)};
 export function commandEnabled(id:string,s:{favorite:boolean;canFavorite:boolean;tabPinned:boolean;canReturn:boolean;canBack:boolean;canForward:boolean;isBuiltin:boolean;hasAddress:boolean}) {
   switch(id) {
@@ -209,3 +207,28 @@ export const originSchemes=${take(src('Browse/FaviconLoader'),/static func sameO
 `);
 
 output('history-match',historyMatch(history,src('BrowseCore/OpaqueURLText'),take,expression));
+
+// The DOM supplies the unobscured list rectangle and content viewport. Keep
+// the arithmetic (including rounding and cap order) in the native sources.
+const scroll=src('Browse/SidebarScrollStatus'), detached=src('Browse/DetachedDragPreview'), previews=src('Browse/TabPreviews');
+const math=s=>s.replace(/\b(min|max|floor|ceil)\(/g,'Math.$1(').replace(/\bInt\(/g,'Math.trunc(');
+const scrollExpr=re=>math(take(scroll,re)).replaceAll('Chrome.sidebarTabHeight','rowHeight').replaceAll('Chrome.sidebarTabSpacing','spacing').replaceAll('visibleRect.minY','top').replaceAll('visibleRect.maxY','(top+height)').replaceAll('topOcclusion','0').replaceAll('bottomOcclusion','0');
+const inset=(edge)=>take(detached,new RegExp(`canvas\\.${edge}Anchor.constraint\\(equalTo: card\\.${edge}Anchor, constant: (\\d+)`));
+output('preview-geometry',`
+export function sidebarOverflow(top:number,height:number,tabCount:number,topInset:number,rowHeight:number,spacing:number){
+  if (!(${take(scroll,/guard ([^\n]+?) else/).replace('visibleRect.height','height').replace(', ',' && ')})) return {above:0,below:0};
+  const stride=${scrollExpr(/let stride = (.+)/)};
+  return {above:${scrollExpr(/\n        above = (.+)/)},below:${scrollExpr(/\n        below = (.+)/)}};
+}
+export const previewWarmMs=${take(previews,/crossingGap && showing[^\n]+?milliseconds\((\d+)\)/)}, previewDelayMs=1000*${take(previews,/if !warm \{\s*do \{ try await Task.sleep\(for: .seconds\((\d+)\)/)};
+export const hoverPadding=${take(previews,/\.padding\((\d+)\)\s*\.background\(\.regularMaterial/)};
+export const hoverScale=(viewport:{width:number;height:number})=>${math(take(previews,/let scale = (min\([^\n]+)/))};
+export const windowInset=(wasExpanded:boolean)=>${take(src('Browse/CrossWindowDragging'),/let inset: CGFloat = (wasExpanded[^\n]+)/)};
+export const dragResizeSeconds=${take(detached,/transition.start\) \/ ([\d.]+)/)};
+export const dragInset=${inset('leading')},dragHeader=${inset('top')},dragAnchor="translate(-${100*Number(take(detached,/pointer.x - size.width \* ([\d.]+)/))}%,-${100*Number(take(detached,/pointer.y - size.height \* ([\d.]+)/))}%)";
+export function dragSize(viewport:{width:number;height:number},expanded:boolean){
+  const limit=${take(detached,/let limit: CGFloat = (.+)/)},aspectRatio=viewport.width/viewport.height;
+  const width=${math(take(detached,/let width = (min\(limit[^\n]+)/))};
+  return {width,height:${take(detached,/let target = NSSize\(width: width, height: (.+)\)/)},scale:(width-2*dragInset)/viewport.width};
+}
+`);

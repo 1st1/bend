@@ -6,6 +6,7 @@ export type PageHandle = Leaf;
 export type NativeTab = Tab;
 export type NativeSession = { workspaces: { id: string; tabs: NativeTab[] }[]; selectedTab: string };
 export type Favorite = {
+  label?:string|null;
   googleAccountEmail?: null;
   id: string;
   address: string;
@@ -69,6 +70,7 @@ export type PendingEntry = {
 };
 export type LifecycleHost = Omit<StoreHost, "existingController"> &
   NavigationRead & {
+    readonly sidebarTabs:NativeTab[];
     isPrivate:boolean;
     host: SessionHost;
     closedItems: ClosedItem[];

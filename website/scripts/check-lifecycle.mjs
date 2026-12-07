@@ -50,7 +50,7 @@ try {
   const steps = JSON.parse(fs.readFileSync(trace));
   for (const { action: type, arg, ...expected } of steps) {
     const e =
-      type === "child"
+      type === "closeGroup" ? {type,anchor:ids[arg[0]],group:arg[1]} : type === "child"
         ? { type: "new", url: arg, originPageID: activeTab(s).focusedPane, afterCurrent: true }
         : { type, url: type === "split" ? "bend://start" : arg, id: ids[arg], axis: arg };
     if (type !== "initial") s = reducer(s, e);

@@ -1,6 +1,7 @@
+import {dragAnchor} from './generated/preview-geometry';
 import { paneThreshold, rowInset, insertionTolerance, paneHover } from "./generated/sidebar-policy";
 import { followPointer } from "../macos/drag";
-import {desktopFrame,desktopPoint,dragLayer,floatDragPreview} from "./dragPreview";
+import {expandDragCard,sizeDragCard,desktopFrame,desktopPoint,dragLayer,floatDragPreview} from "./dragPreview";
 import { hitEdge, paintPlacement } from "./dropPlacement";
 import type { Action } from "./workspace";
 
@@ -15,7 +16,7 @@ export function trackPane(
   if (e.button !== 0 || !e.isPrimary) return;
   const shell = e.currentTarget.closest<HTMLElement>(".browser")!,
     owner = shell.dataset.tab!;
-  const guest=desktopFrame();
+  const guest=desktopFrame(), viewport=e.currentTarget.closest<HTMLElement>(".pane")!.getBoundingClientRect();
   if(guest)e.currentTarget.setPointerCapture(e.pointerId);
   let overlay:HTMLElement|undefined,drop:{x:number;y:number}|null=null;
   function mount(el:HTMLElement){if(guest){overlay??=dragLayer(guest);overlay.append(el)}else{shell.append(el);floatDragPreview(el)}}
@@ -81,8 +82,9 @@ export function trackPane(
     let nextJoin: HTMLElement | null = null,
       nextShift: HTMLElement[] = [];
     if (card.hidden !== !!sidebar) card.hidden = !!sidebar;
+    if (!sidebar)sizeDragCard(card,viewport,expandDragCard(guest,pos.x,pos.y,card.dataset.expanded==='true'));
     if (!sidebar)
-      card.style.transform = `translate3d(${pos.x}px,${pos.y}px,0) translate(-46%,-50%)`;
+      card.style.transform = `translate3d(${pos.x}px,${pos.y}px,0) ${dragAnchor}`;
     if (row && row.hidden !== !sidebar) row.hidden = !sidebar;
     if (sidebar && shell.contains(sidebar)) {
       if (marker?.isConnected) marker.remove();

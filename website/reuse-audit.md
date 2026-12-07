@@ -8,6 +8,8 @@ At `d6e0cff`, `wc -l website/src/bend/*.tsx` counts 2,735 handwritten React line
 
 Candidate slices are palette row presentation, pane header composition, and sidebar/player control composition. Assess each against a native interaction or rendering test. Count changes in handwritten generator and host code as well as JSX: moving a component into a generator template is not a saving. Sample publications and material editors are website features, not duplicate implementations of Swift views.
 
+The overflow/thumbnail/recent-row/bulk-close pass reduced handwritten React from 2,736 to 2,703 lines. Counting all handwritten `website/src` (including CSS) and the two changed Swift exporters together, the pass added 17 lines. Its benefit is shared behavior, not a net source-size reduction.
+
 ## Measured: address ranking
 
 `npm run policy:check` in `website/` compares history candidates, tiers, fuzzy and usage scores, ordered popup rows, completion and Enter with compiled BrowseCore. The competing `/jit` and `/jit-lat` fixture is required in both visit orders: an exact component beats a newer prefix. A seven-character commit prefix is excluded, and `10.23` only matches an IPv4 host.

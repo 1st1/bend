@@ -1,5 +1,6 @@
 import {mayFavorite,pinnedReturn} from "./sessionHost";
-import { closeGroupIDs, closeMember } from "./generated/sidebar-policy";
+import {closeTargets} from "./generated/application";
+import { closeGroups } from "./generated/sidebar-policy";
 import { useState, useRef } from "react";
 import { ContextMenu, type Point } from "../macos/ContextMenu";
 import { SlidersHorizontal } from "lucide-react";
@@ -14,7 +15,6 @@ export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action
   const saved = s.favorites.find(f=>f.id===pane.favoriteID)?.id;
   const full = s.favorites.length >= native.favoriteLimit;
   const key = `${+pinned}${+!!saved}${+full}` as keyof typeof native.menus;
-  const anchor = rows.indexOf(tab);
   const canFavorite=mayFavorite(s,tab.id);
   const bindings: Record<string, (() => void) | undefined> = {
     newTab: () => send({type:"new",url:"bend://start"}),
@@ -27,12 +27,9 @@ export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action
       send({type:"select",id:tab.id}); send({type:"returnPinned",id:pane.id});
     } : undefined,
   };
-  for (const id of closeGroupIDs) {
-    const targets = rows.filter((t,i) => closeMember(id,anchor,i,tabPinned(t)));
-    if (targets.length) bindings[id] = () => {
-      if (targets.some(t=>t.id===s.selectedTab)) send({type:"select",id:tab.id});
-      targets.reverse().forEach(t=>send({type:"closeTab",id:t.id}));
-    };
+  for (const group of Object.keys(closeGroups) as (keyof typeof closeGroups)[]) {
+    if (closeTargets({sidebarTabs:rows},group,tab.id).length)
+      bindings[closeGroups[group]] = () => send({type:"closeGroup",group,anchor:tab.id});
   }
   return native.menus[key].map(({id,title,divider}) => ({id,label:title,divider,run:bindings[id],disabled:!bindings[id]}));
 }

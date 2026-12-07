@@ -81,6 +81,8 @@ test('desktop tab tear-off crosses the frame, cancels, then moves the split tab 
   const preview=page.locator('.desktop-tab-ghost .detached-viewport');
   await expect(preview.locator('.preview-page.journal h2')).toContainText('Reading');
   await expect(preview.locator('.preview-page.atlas svg[aria-label="Topographic map of the north traverse"]')).toBeVisible();
+  const canvas=await first.locator('.canvas .pane-layout').boundingBox();
+  await expect.poll(async()=>{const r=await preview.boundingBox();return r.width/r.height}).toBeCloseTo(canvas.width/canvas.height,2);
   await page.keyboard.press('Escape');await page.mouse.up();await expect(windows).toHaveCount(1);await expect(first.locator('.tabrow')).toHaveCount(2);
   await lift();await page.mouse.up();await expect(windows).toHaveCount(2);await expect(page.locator('.desktop-tab-ghost')).toHaveCount(0);
   await expect(first.locator('.tabrow')).toHaveCount(1);await expect(frame(1).locator('.browser')).toHaveAttribute('data-tab',id);await expect(frame(1).locator('.pane')).toHaveCount(2);

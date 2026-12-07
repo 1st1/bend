@@ -459,6 +459,9 @@ test("Hacker Notes favorite opens a local feed and its stories", async ({
   await page.getByRole("button", { name: "New tab", exact: true }).click();
   await favorite.hover();
   await expect(page.locator(".tab-preview .paper.atlas")).toBeVisible();
+  const mini=await page.locator('.tab-preview .preview-viewport').boundingBox(),canvas=await page.locator('.canvas .pane-layout').boundingBox();
+  expect(mini.width/mini.height).toBeCloseTo(canvas.width/canvas.height,2);
+  expect(mini.width).toBeLessThanOrEqual(310.1);expect(mini.height).toBeLessThanOrEqual(225.1);
   await favorite.click();
   await expect(
     page.getByRole("heading", { name: /North traverse/ }),

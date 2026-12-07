@@ -21,3 +21,6 @@ export function insertNew<T>(set:Set<T>,value:T) {
   const size=set.size;
   return set.add(value).size!==size;
 }
+export function compactMapEnumerated<T,U>(items:T[],select:(index:number,item:T)=>U|null):U[]{
+  return items.map((item,index)=>select(index,item)).filter((v):v is U=>v!=null);
+}

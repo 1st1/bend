@@ -1,3 +1,4 @@
+import {dragHeader,dragInset,dragSize,dragResizeSeconds,windowInset} from "./generated/preview-geometry";
 import {windowEvent} from '../macos/windowServer';
 import {partitionWindow,type Action,type Workspace} from './workspace';
 
@@ -15,4 +16,27 @@ export function tearOff(frame:HTMLIFrameElement,point:{x:number;y:number},s:Work
   const parts=partitionWindow(s,id,pane),request={...point,workspace:parts?.detached,accepted:false};
   frame.dispatchEvent(new CustomEvent(windowEvent,{detail:{tearOff:request}}));
   if(request.accepted&&parts)send({type:'didTearOff',id,pane});
+}
+
+// The mounted canvas is the browser counterpart of the native preview host.
+export function previewViewport(shell:HTMLElement){
+  const el=shell.querySelector<HTMLElement>('.canvas .pane-layout')??shell;
+  return {width:Math.max(1,el.clientWidth),height:Math.max(1,el.clientHeight)};
+}
+
+export function sizeDragCard(card:HTMLElement,viewport:{width:number;height:number},expanded:boolean){
+  if(card.dataset.expanded===String(expanded))return;
+  card.dataset.expanded=String(expanded);
+  const {width,height,scale}=dragSize(viewport,expanded);
+  Object.assign(card.style,{width:`${width}px`,height:`${height}px`});
+  for(const [k,v] of Object.entries({width:`${viewport.width}px`,height:`${viewport.height}px`,scale:String(scale),inset:`${dragInset}px`,header:`${dragHeader}px`,duration:`${dragResizeSeconds}s`}))card.style.setProperty(`--thumb-${k}`,v);
+}
+export function expandDragCard(frame:HTMLIFrameElement|null,x:number,y:number,previous:boolean){
+  if(!frame)return false;
+  const doc=frame.ownerDocument,space=doc.querySelector('.desktop-space')?.getBoundingClientRect();
+  if(!space||x<space.left||x>=space.right||y<space.top||y>=space.bottom)return false;
+  const inset=windowInset(previous);
+  return !Array.from(doc.querySelectorAll('.desktop-window')).some(el=>{
+    const r=el.getBoundingClientRect();return x>=r.left+inset&&x<r.right-inset&&y>=r.top+inset&&y<r.bottom-inset;
+  });
 }

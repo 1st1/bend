@@ -1,3 +1,5 @@
+import {sidebarOverflow,hoverPadding,hoverScale,previewWarmMs,previewDelayMs} from './generated/preview-geometry';
+import {previewViewport,sizeDragCard} from './dragPreview';
 import {createPortal} from "react-dom";
 import {Dialog,DialogContent} from "@ui-sdk/react/dialog";
 import {commandArrow,addressArrow} from "./generated/interaction-policy";
@@ -50,13 +52,11 @@ import {
 export type Send = (a: Action) => void;
 function paneDragImage(pane: HTMLElement, title: string) {
   const box = pane.getBoundingClientRect();
-  const scale = Math.min(232 / box.width, 206 / box.height);
   const card = document.createElement("div");
   card.className = "pane-drag-card";
   card.setAttribute("aria-hidden", "true");
   card.inert = true;
-  card.style.width = `${box.width * scale + 8}px`;
-  card.style.height = `${box.height * scale + 34}px`;
+  sizeDragCard(card,box,false);
   const heading = document.createElement("strong");
   heading.textContent = title;
   const miniature = pane.cloneNode(true) as HTMLElement;
@@ -71,15 +71,6 @@ function paneDragImage(pane: HTMLElement, title: string) {
     media.replaceWith(still);
   }
   miniature.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
-  Object.assign(miniature.style, {
-    position: "absolute",
-    left: "4px",
-    top: "30px",
-    width: `${box.width}px`,
-    height: `${box.height}px`,
-    transformOrigin: "top left",
-    transform: `scale(${scale})`,
-  });
   card.append(heading, miniature);
   return card;
 }
@@ -591,7 +582,7 @@ export function Pane({
   );
 }
 export function Sidebar({
-  replay,
+  editorToggle,replay,
   option,
   previewTab,
   s,
@@ -606,6 +597,7 @@ export function Sidebar({
   s: Workspace;
   send: Send;
   children: ReactNode;
+  editorToggle: ReactNode;
   select: (id: string) => void;
   previewTab: (id: string) => void;
   replay: React.RefObject<TabDragSurface | null>;
@@ -630,14 +622,9 @@ export function Sidebar({
   useLayoutEffect(() => {
     const el = list.current!;
     function measure() {
-      const bounds = el.getBoundingClientRect();
-      let above = 0,
-        below = 0;
-      for (const slot of el.children) {
-        const r = slot.getBoundingClientRect();
-        if (r.bottom <= bounds.top) above++;
-        if (r.top >= bounds.bottom) below++;
-      }
+      const style=getComputedStyle(el);
+      const {above,below}=sidebarOverflow(el.scrollTop,el.clientHeight,el.childElementCount,parseFloat(style.paddingTop),
+        parseFloat(style.getPropertyValue('--bend-sidebar-tab-height')),parseFloat(style.rowGap));
       setOverflow((old) =>
         old.above === above && old.below === below ? old : { above, below },
       );
@@ -651,7 +638,7 @@ export function Sidebar({
       ro.disconnect();
     };
   }, [s.workspaces[0].tabs, s.favorites]);
-  const [preview, setPreview] = useState<{ tab: Tab; y: number } | null>(null),
+  const [preview, setPreview] = useState<{ tab: Tab; y: number; viewport:{width:number;height:number} } | null>(null),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     warm = useRef(0);
   const cancel = () => {
@@ -662,7 +649,7 @@ export function Sidebar({
   const [dragThumb,setDragThumb]=useState<{tab:Tab;host:HTMLElement}|null>(null);
   useTabTracking(list, s, send, previewTab, cancel, replay,setDragThumb);
   const hover = (tab: Tab | undefined, el: HTMLElement | null) => {
-    if (preview) warm.current = performance.now() + 1500;
+    if (preview) warm.current = performance.now() + previewWarmMs;
     cancel();
     if (
       menu ||
@@ -675,8 +662,8 @@ export function Sidebar({
       el.getBoundingClientRect().top -
       el.closest(".sidebar")!.getBoundingClientRect().top;
     timer.current = setTimeout(
-      () => setPreview({ tab, y }),
-      performance.now() < warm.current ? 0 : 1000,
+      () => setPreview({ tab, y, viewport:previewViewport(el.closest<HTMLElement>(".browser")!) }),
+      performance.now() < warm.current ? 0 : previewDelayMs,
     );
   };
   useEffect(
@@ -685,6 +672,8 @@ export function Sidebar({
     },
     [],
   );
+  const scale=preview?hoverScale(preview.viewport):0;
+  const height=preview?preview.viewport.height*scale+2*hoverPadding:0;
   return (
     <aside
       className={floating ? "sidebar floating-sidebar" : "sidebar"}
@@ -697,6 +686,7 @@ export function Sidebar({
       <div className="side-head">
         <WindowLights />
         <span className="grow" />
+        {editorToggle}
         <IconButton
           name={floating ? "Keep sidebar open" : "Hide sidebar"}
           onClick={() => send({ type: "sidebar" })}
@@ -796,7 +786,8 @@ export function Sidebar({
           className="tab-preview frost"
           inert
           aria-hidden="true"
-          style={{ top: `clamp(0px,${preview.y}px,100% - 212px)` }}
+          style={{ top: `clamp(0px,${preview.y}px,100% - ${height}px)`, width:preview.viewport.width*scale+2*hoverPadding,height,padding:hoverPadding,
+            '--thumb-width':`${preview.viewport.width}px`,'--thumb-height':`${preview.viewport.height}px`,'--thumb-scale':scale } as React.CSSProperties}
         >
           <TabMiniature tab={preview.tab} history={s.history}/>
         </div>

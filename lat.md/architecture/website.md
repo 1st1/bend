@@ -24,6 +24,8 @@ The lifted row retains the grab offset and neighboring rows slide into preview s
 
 In desktop mode the guest captures the pointer while [[website/src/bend/dragPreview.ts#dragLayer]] paints tab and pane miniatures beyond the iframe. [[website/src/bend/workspace.ts#partitionWindow]] uses the native detach operation for a pane in a split tab; ownership changes after the destination snapshot is saved.
 
+The DOM supplies viewport dimensions to [[website/src/bend/generated/preview-geometry.ts#sidebarOverflow]] and [[website/src/bend/generated/preview-geometry.ts#dragSize]]. Hover previews and detached cards scale the source canvas rather than assuming a fixed thumbnail aspect ratio.
+
 Tabs, panes, favorites, dividers and window nudges share [[website/src/macos/drag.ts#followPointer|one pointer tracker]]. It coalesces moves per frame, delivers the release position before committing, and cancels on Escape or lost capture. Each gesture owns its preview and drop rules.
 
 Browser chrome is non-selectable. [[website/src/macos/drag.ts#useResizeDrag]] temporarily suppresses selection inside page content too. Playground controls accept keyboard focus without drawing focus outlines.
@@ -65,6 +67,8 @@ Moving a pane out of a tab uses [[website/src/bend/generated/application.ts#remo
 ## Shared actions and address matching
 
 [The generated action catalog](../../website/src/bend/generated/actions.json) supplies tab menus, palette commands, permission choices, and built-in destinations. [[website/src/bend/generated/sidebar-policy.ts#commandEnabled]] applies native availability predicates to browser state; commands also require a web handler.
+
+[[website/src/bend/generated/application.ts#closeTabs]] selects the surviving anchor and closes eligible targets in native order. [[website/src/bend/generated/sidebar-policy.ts#recentRow]] supplies recent-tab titles, pane counts and favorite labels.
 
 [[website/src/bend/Menus.tsx#SiteMenu]] reads connection and clear-data confirmation labels from the same catalog so edits to the native permissions menu reach the web demo.
 

@@ -161,7 +161,6 @@
   left: 0;
   z-index: 100;
   pointer-events: none;
-  width: 240px;
   padding: 7px 4px 4px;
   border-radius: 10px;
   background: #393839ed;
@@ -170,13 +169,7 @@
   text-indent: 5px;
   box-shadow: 0 5px 20px #0005;
 }
-.detached-tab-card > div {
-  height: 108px;
-  margin-top: 8px;
-}
-.detached-viewport { overflow:hidden;border-radius:5px;text-indent:0; }
-.detached-viewport .preview-viewport { transform:scale(.232);height:480px; }
-.detached-tab-card[data-expanded="true"] .preview-viewport { transform:scale(.242); }
+.detached-viewport {position:absolute;inset:var(--thumb-header) var(--thumb-inset) var(--thumb-inset);overflow:hidden;border-radius:5px;text-indent:0;}
 .browser .lifted-row[hidden],
 .tab-join-badge[hidden],
 .detached-tab-card[hidden] {
@@ -437,7 +430,8 @@
   font-size: 12px;
   font-weight: 500;
 }
-.pane-drag-card .pane {
+.pane-drag-card > .pane {
+  position:absolute;left:var(--thumb-inset);top:var(--thumb-header);width:var(--thumb-width);height:var(--thumb-height);transform-origin:top left;transform:scale(var(--thumb-scale));
   pointer-events: none;
 }
 .browser:not([data-drag-kind]) .drop-zone {
@@ -472,17 +466,14 @@
   pointer-events: none;
   position: absolute;
   left: calc(100% + 6px);
-  width: 328px;
-  height: 212px;
   overflow: hidden;
-  padding: 9px;
   z-index: 6;
 }
 .preview-viewport {
-  transform: scale(0.31);
+  transform: scale(var(--thumb-scale));
   transform-origin: top left;
-  width: 1000px;
-  height: 626px;
+  width:var(--thumb-width);
+  height:var(--thumb-height);
 }
 .preview-viewport > .tree-leaf {
   height: 100%;
@@ -1078,13 +1069,6 @@
 .favorite-grid[data-moving="true"] button[data-source="true"] {
   opacity: 0;
 }
-.detached-tab-card[data-expanded="true"] {
-  width: 250px;
-}
-.detached-tab-card[data-expanded="true"] > div {
-  height: 113px;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .browser
     :is(
@@ -1116,11 +1100,12 @@
     transition: opacity 0.15s ease-in-out;
   }
   .detached-tab-card,
-  .detached-tab-card > div {
+  .pane-drag-card {
     transition:
-      width 0.14s ease-in-out,
-      height 0.14s ease-in-out;
+      width var(--thumb-duration) ease-in-out,
+      height var(--thumb-duration) ease-in-out;
   }
+  .detached-tab-card .preview-viewport,.pane-drag-card > .pane {transition:transform var(--thumb-duration) ease-in-out;}
   .chat-slot:not([inert]) .chat > header button {
     animation: chat-control-in 0.16s ease-out;
   }
@@ -1908,8 +1893,6 @@
 
 .glass-ridge {position:absolute;pointer-events:none;}
 .glass-lab {flex:none;min-width:0;margin:4px 4px 0;padding-top:3px;border-top:1px solid #ffffff18;}
-.glass-launch {display:flex;align-items:center;gap:7px;width:100%;padding:5px 6px;font-size:11px;color:#c9cccf;}
-.glass-launch:hover {color:white;} .glass-launch span {margin-left:auto;}
 .web-pane .page-body:has(> .night-signal),.preview-page.signal,.night-signal {background:#000;color:#fff;}
 .night-signal {padding:24px clamp(16px,5cqw,48px) 80px;text-align:left;font-family:Helvetica,Arial,sans-serif;}
 .night-signal small {display:block;color:#c3ff46;letter-spacing:.12em;font:700 11px/1.5 monospace;}

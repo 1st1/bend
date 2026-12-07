@@ -1,7 +1,7 @@
 import { current, isDraft, produce } from "immer";
 import { aliases } from "./generated/address-policy";
 import { linkTabBack, linkPaneBack, originSchemes } from "./generated/navigation-policy";
-import { favoriteSchemes } from "./generated/sidebar-policy";
+import { recentRow,favoriteSchemes } from "./generated/sidebar-policy";
 import catalog from "./generated/actions.json";
 import * as native from "./generated/application";
 import {
@@ -20,7 +20,7 @@ import {
   leaves,
   leaf,
   makeTab,
-  paneTitle,
+  paneTitle,tabTitle,
   navigationFor,
   favoriteRecord,
   type Action,
@@ -82,6 +82,11 @@ export function recent(s:Workspace){
   const byID=new Map(windowTabs(s).map(tab=>[tab.id,tab]));
   return native.recentTabOrder({session:s,recentTabs:s.mru,existingController:()=>undefined}).map(id=>byID.get(id)!);
 }
+export function recentRows(s:Workspace){
+  const host=favoriteRead(s);
+  return recent(s).map(tab=>{const p=focused(tab);return {id:tab.id,...recentRow(tabTitle(tab),p,
+    {address:p.address,isStartPage:p.address.startsWith('bend:')},tab.pages.length,native.sidebarFavorite(host,tab))}});
+}
 export const pinnedReturn=(s:Workspace,p:Leaf)=>native.pinnedReturnAddress({session:s,existingController:()=>p},p.id);
 const backSettings = { closeLinkTabOnBack: linkTabBack, closeLinkPaneOnBack: linkPaneBack };
 export function canNavigateBack(s: Workspace, p: Leaf) {
@@ -119,6 +124,7 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
       remapping: (tree, ids) => remappingPanes(tree, ids, host.uuid),
     };
     const store: LifecycleHost = {
+      get sidebarTabs(){return visibleTabs(s)},
       isPrivate:false,
       host,
       session: s,
@@ -225,6 +231,9 @@ export function sessionTransaction(state: Workspace, a: Action): Workspace {
         break;
       case "closePane":
         native.closePage(store, a.id);
+        break;
+      case "closeGroup":
+        native.closeTabs(store,a.group,a.anchor);
         break;
       case "closeTab":
         native.closeTab(store, a.id);

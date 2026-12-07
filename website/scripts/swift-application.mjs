@@ -12,23 +12,23 @@ const only=a=>{assert.equal(a.length,1);return a[0]};
 const onlyIfFlag=(n,key)=>!n.else_stmt && n.conditions.length===1 && n.conditions[0].name===key;
 const indent=s=>s.split('\n').map(x=>'  '+x).join('\n');
 const args=n=>(n.args?.args??[]).map(a=>a.expr);
-const bindings={Favorites:['favorites','session','selectedTab','preferencesStore','isPrivate'],BrowserSession:['workspaces','selectedTab'],BrowserTab:['layout','pages','focusedPane','commandClickPaneID'],BrowserWindows:['windows','lastActive'],BrowserWindowSession:['store'],AppDelegate:['store','browserWindows','browserWindowsReady'],BrowserStore:['isPrivate','recentTabs','session','selectedTab','pendingAddressEntry','zoomedPanes','closedItems','sleepingPanes','browsers','zoomedPane','linkOpeners','closeLinkTabOnBack','closeLinkPaneOnBack']};
+const bindings={Favorites:['favorites','session','selectedTab','preferencesStore','isPrivate'],BrowserSession:['workspaces','selectedTab'],BrowserTab:['layout','pages','focusedPane','commandClickPaneID'],BrowserWindows:['windows','lastActive'],BrowserWindowSession:['store'],AppDelegate:['store','browserWindows','browserWindowsReady'],BrowserStore:['sidebarTabs','isPrivate','recentTabs','session','selectedTab','pendingAddressEntry','zoomedPanes','closedItems','sleepingPanes','browsers','zoomedPane','linkOpeners','closeLinkTabOnBack','closeLinkPaneOnBack']};
 export const entries={Favorites:{sidebarTabs:'NativeTab[]',sidebarFavorite:'Favorite | null',favoritePage:'PageHandle | null',favorite:'Favorite | null',canFavorite:'boolean',addFavorite:'string|null',removeFavorite:'void',favoriteTarget:'FavoriteTarget | null',associateFavorite:'void',openFavorite:'void',moveFavorite:'boolean',openLocation:'boolean'},BrowseApp:{main:'void'},BrowserSession:{transferPane:'boolean',detachPane:'string | null',joinTabs:'boolean',removeTransferredPane:'void'},BrowserStore:{isPanePinned:'boolean',setPanePinned:'void',setTabPinned:'void',toggleTabPinned:'void'},BrowserTab:{hasValidLayout:'boolean',isPinned:'boolean',split:'void',closePane:'void',removePaneForTransfer:'void'},BrowserWindows:{newWindow:'WindowContext',active:'WindowContext | undefined'},BrowserWindowSession:{windowShouldClose:'boolean'},AppDelegate:Object.fromEntries(['newWindow','newTab','openLocation','splitRight','splitBelow','closeTab','zoomPane'].map(key=>[key,'void']))};
 const nav={linkPaneToCloseOnBack:'PageHandle | null',linkTabToCloseOnBack:'NativeTab | null',canCloseOnBack:'boolean',canGoBack:'boolean',goBack:'void',closeOnBack:'void'};
-const lifecycle={...nav,showChangelog:'void',showHistory:'void',showChatHistory:'void',showPageOrNewTab:'void',recentTabOrder:'string[]',pinnedReturnAddress:'string | null',returnToPinnedURL:'void',openPane:'void',duplicateTab:'void',focus:'void',toggleZoom:'void',split:'void',finishInitialAddressEntry:'void',cancelInitialAddressEntry:'boolean',newTab:'void',closeTab:'void',closePage:'void',rememberClosed:'void',reopenClosed:'void',reorderTab:'boolean'};
+const lifecycle={...nav,closeTargets:'string[]',closeTabs:'void',showChangelog:'void',showHistory:'void',showChatHistory:'void',showPageOrNewTab:'void',recentTabOrder:'string[]',pinnedReturnAddress:'string | null',returnToPinnedURL:'void',openPane:'void',duplicateTab:'void',focus:'void',toggleZoom:'void',split:'void',finishInitialAddressEntry:'void',cancelInitialAddressEntry:'boolean',newTab:'void',closeTab:'void',closePage:'void',rememberClosed:'void',reopenClosed:'void',reorderTab:'boolean'};
 Object.assign(entries.BrowserStore,lifecycle);
 entries.AppDelegate.restoreBrowserWindows='void';
-const types={fromMainFrame:'boolean',tab:'NativeTab',item:'ClosedItem',workspace:'string | null',inBackground:'boolean',afterCurrent:'boolean',closeIfDownload:'false',pinned:'boolean',axis:'Axis',show:'boolean',sender:'unknown',edge:'Edge',after:'boolean',anchor:'string | null',target:'string'};
+const types={group:'keyof typeof closeGroups',fromMainFrame:'boolean',tab:'NativeTab',item:'ClosedItem',workspace:'string | null',inBackground:'boolean',afterCurrent:'boolean',closeIfDownload:'false',pinned:'boolean',axis:'Axis',show:'boolean',sender:'unknown',edge:'Edge',after:'boolean',anchor:'string | null',target:'string'};
 export function compileApplication(file=source, appSource=root+'Sources/Browse/BrowseApp.swift', targets=entries){
  const modules={Favorites:root+'Sources/Browse/BrowserFavorites.swift',BrowserSession:file,BrowserTab:file,BrowserStore:root+'Sources/Browse/BrowserStore.swift',BrowserWindows:root+'Sources/Browse/BrowserWindows.swift',BrowserWindowSession:root+'Sources/Browse/BrowserWindows.swift',AppDelegate:appSource,BrowseApp:appSource};
  const parsed=new Map();
  function membersOf(type){const f=modules[type];if(!parsed.has(f))parsed.set(f,JSON.parse(execFileSync('swiftc',['-frontend','-dump-parse','-dump-ast-format','json',f],{maxBuffer:32<<20})));return only(parsed.get(f).items.filter(n=>type==='Favorites'?n._kind==='extension_decl':name(n)===type)).members;}
  const output=['// Generated from unchanged native application, session and favorite declarations. Run npm run application:generate.',
- 'import { firstIndex, removeWhere, zip, equalSets, insertNew } from "../../macos/swiftCollections";',
+ 'import { firstIndex, removeWhere, zip, equalSets, insertNew, compactMapEnumerated } from "../../macos/swiftCollections";',
  'import type { WindowContext, DesktopHost, MenuTarget, LaunchHost, RestoreTarget } from \"../windowHost\";',
  'import type { NativeSession, NativeTab, SessionHost, StoreHost, LifecycleHost, ClosedItem, PageHandle, Favorite, NavigationRead, FavoriteRead, FavoriteHost, FavoriteTarget } from "../sessionBindings";',
  'import { optionalMap } from \"../../macos/swiftCollections\";',
- 'import type { Axis, Tree } from "../workspace";', 'import type { Edge } from "./pane-ops";'];
+ 'import type {closeGroups} from "./sidebar-policy";', 'import type { Axis, Tree } from "../workspace";', 'import type { Edge } from "./pane-ops";'];
  for(const [type,methods] of Object.entries(targets))for(const [method,result] of Object.entries(methods)){
   const members=membersOf(type);
   const fn=only(members.filter(n=>name(n)===method));
@@ -77,7 +77,9 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
       if(type==='Favorites' && n.fn.field==='locationURL'){
         assert.deepEqual(args(n).map(arg=>arg.name),['input','searchEngine','customSearchEngine']);return 'self.resolve(input)';
       }
-      const f=n.fn,a=args(n).map(expr),v=f.base&&expr(f.base),k=f.field??f.name;
+      const f=n.fn;
+      if(f.field==='compactMap' && f.base.fn?.field==='enumerated')return `compactMapEnumerated(${expr(f.base.fn.base)}, ${expr(only(args(n)))})`;
+      const a=args(n).map(expr),v=f.base&&expr(f.base),k=f.field??f.name;
       if(f._kind==='unresolved_specialize_expr' && f.sub_expr.name==='Set'){assert(!a.length && ['UUID','String'].includes(only(f.unresolved_params).id));return 'new Set<string>()';}
       if(method==='hasValidLayout'){if(k==='Set')return `new Set(${only(a)})`;if(k==='map')return `${v}.map(${only(a)})`;if(k==='contains')return `${v}.has(${only(a)})`;}
       if(type==='Favorites'){
@@ -94,6 +96,8 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
         if(k==='navigate'||k==='saveSoon')return `${v}.${k}(${a.join(', ')})`;
       }
       if(type==='BrowserStore' && Object.hasOwn(lifecycle,method)){
+        if(k==='reversed')return `${v}.slice().reverse()`;
+        if(k==='contains' && args(n)[0]._kind!=='closure_expr')return `${v}.includes(${only(a)})`;
         if(k==='filter')return `${v}.filter(${only(a)})`;
         if(k==='zip')return `zip(${a.join(', ')})`;
         if(k==='Dictionary')return `Object.fromEntries(${only(a)})`;
@@ -157,7 +161,8 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
    if(n._kind==='var_decl')return [];
    if(n.fn?.base?.name==='InputDiagnostics' && n.fn.field==='transition')return []; // No native signpost sink.
    if(n._kind==='switch_stmt'){
-     const subject=expr(n.subject_expr);assert.equal(subject,'pending.kind');
+     const subject=expr(n.subject_expr);if(subject==='group')return `switch (group) {\n`+n.cases.map(c=>`case ${expr(only(c.case_label_items).pattern.sub_expr)}: ${block(c.body.elements)}`).join('\n')+'\n}';
+     assert.equal(subject,'pending.kind');
      return `switch (${subject}.type) {\n`+n.cases.map(c=>{
        const pattern=only(c.case_label_items).pattern.sub_expr,kind=pattern.name??pattern.fn?.name;
        assert(['tab','pane'].includes(kind));const [arg]=args(pattern);
@@ -204,8 +209,8 @@ export function compileApplication(file=source, appSource=root+'Sources/Browse/B
    locals.clear();outerLocals.forEach(k=>locals.add(k));aliases.clear();outerAliases.forEach((v,k)=>aliases.set(k,v));
    return lines;
   }
-  const sig=params.map(p=>{const id=name(p);return `${id}: ${id==='googleAccountEmail'?'null':p.expression?._kind==='nil_literal_expr'?'string | null':types[id]??'string'}${p.expression?' = '+expr(p.expression):''}`});
-  const host={Favorites:['favoriteTarget','sidebarTabs','sidebarFavorite','favoritePage','favorite','canFavorite'].includes(method)?'self: FavoriteRead':'self: FavoriteHost',BrowseApp:'self: LaunchHost',BrowserSession:'h: SessionHost, self: NativeSession',BrowserTab:method==='isPinned'?'self: Pick<NativeTab,"pages">':'h: SessionHost, self: NativeTab',BrowserStore:method==='recentTabOrder'?'self: Pick<StoreHost,"session"|"existingController"> & {recentTabs:string[]}':method==='pinnedReturnAddress'?'self: Pick<StoreHost,"session"|"existingController">':Object.hasOwn(nav,method)&&!['goBack','closeOnBack'].includes(method)?'self: NavigationRead':Object.hasOwn(lifecycle,method)?'self: LifecycleHost':'self: StoreHost',BrowserWindows:'self: DesktopHost',BrowserWindowSession:'self: {store:{session:{workspaces:{tabs:{isPinned:boolean}[]}[]}}}',AppDelegate:method==='restoreBrowserWindows'?'self: RestoreTarget':'self: MenuTarget'}[type];
+  const sig=params.map(p=>{const id=name(p);return `${id}: ${id==='googleAccountEmail'?'null':p.expression?._kind==='nil_literal_expr'?'string | null':id==='anchor'&&['closeTabs','closeTargets'].includes(method)?'string':types[id]??'string'}${p.expression?' = '+expr(p.expression):''}`});
+  const host={Favorites:['favoriteTarget','sidebarTabs','sidebarFavorite','favoritePage','favorite','canFavorite'].includes(method)?'self: FavoriteRead':'self: FavoriteHost',BrowseApp:'self: LaunchHost',BrowserSession:'h: SessionHost, self: NativeSession',BrowserTab:method==='isPinned'?'self: Pick<NativeTab,"pages">':'h: SessionHost, self: NativeTab',BrowserStore:method==='closeTargets'?'self: Pick<LifecycleHost,"sidebarTabs">':method==='recentTabOrder'?'self: Pick<StoreHost,"session"|"existingController"> & {recentTabs:string[]}':method==='pinnedReturnAddress'?'self: Pick<StoreHost,"session"|"existingController">':Object.hasOwn(nav,method)&&!['goBack','closeOnBack'].includes(method)?'self: NavigationRead':Object.hasOwn(lifecycle,method)?'self: LifecycleHost':'self: StoreHost',BrowserWindows:'self: DesktopHost',BrowserWindowSession:'self: {store:{session:{workspaces:{tabs:{isPinned:boolean}[]}[]}}}',AppDelegate:method==='restoreBrowserWindows'?'self: RestoreTarget':'self: MenuTarget'}[type];
   const stmts=fn.body?.elements??only(fn.accessors).body.elements;
   const code=method==='favoritePage'?`return ${expr(only(stmts))} ?? null;`:block(stmts),implicit=['active','windowShouldClose','isPanePinned','isPinned','canCloseOnBack','sidebarTabs'].includes(method);
   output.push('',`export function ${type==='BrowserStore'&&method==='split'?'storeSplit':type==='AppDelegate' && method!=='restoreBrowserWindows'?'menu_'+method:type==='Favorites'&&method==='favorite'?'favoriteForTab':method}(${[host,...sig].join(', ')}): ${result} {\n${indent((implicit?'return ':'')+code)}\n}`);

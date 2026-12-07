@@ -1,8 +1,9 @@
 // Generated from unchanged native application, session and favorite declarations. Run npm run application:generate.
-import { firstIndex, removeWhere, zip, equalSets, insertNew } from "../../macos/swiftCollections";
+import { firstIndex, removeWhere, zip, equalSets, insertNew, compactMapEnumerated } from "../../macos/swiftCollections";
 import type { WindowContext, DesktopHost, MenuTarget, LaunchHost, RestoreTarget } from "../windowHost";
 import type { NativeSession, NativeTab, SessionHost, StoreHost, LifecycleHost, ClosedItem, PageHandle, Favorite, NavigationRead, FavoriteRead, FavoriteHost, FavoriteTarget } from "../sessionBindings";
 import { optionalMap } from "../../macos/swiftCollections";
+import type {closeGroups} from "./sidebar-policy";
 import type { Axis, Tree } from "../workspace";
 import type { Edge } from "./pane-ops";
 
@@ -378,6 +379,30 @@ export function closeOnBack(self: LifecycleHost, pageID: string): void {
         }
       }
     }
+  }
+}
+
+export function closeTargets(self: Pick<LifecycleHost,"sidebarTabs">, group: keyof typeof closeGroups, anchor: string): string[] {
+  const tabs = self.sidebarTabs;
+  const index = firstIndex(tabs, ($0) => $0.id === anchor);
+  if (!(index != null)) { return []; }
+  return compactMapEnumerated(tabs, (position,tab) => {
+    if (!(!(isPinned(tab)))) { return null; }
+    switch (group) {
+    case "others": return position !== index ? tab.id : null;
+    case "above": return position < index ? tab.id : null;
+    case "below": return position > index ? tab.id : null;
+    }
+  });
+}
+
+export function closeTabs(self: LifecycleHost, group: keyof typeof closeGroups, anchor: string): void {
+  const targets = closeTargets(self, group, anchor);
+  if (targets.includes(self.session.selectedTab)) {
+    self.select(anchor);
+  }
+  for (const id of targets.slice().reverse()) {
+    closeTab(self, id);
   }
 }
 

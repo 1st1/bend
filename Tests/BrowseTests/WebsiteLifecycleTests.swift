@@ -61,5 +61,11 @@ import BrowseCore
     store.showHistory(); record("showHistory")
     store.showChatHistory(); record("showChatHistory")
     store.showChangelog(); record("showChangelog") // focus the existing page inside its split
+    let anchor = store.selectedTab.id
+    store.newTab(address:"bend://guide"); record("new","bend://guide")
+    store.setTabPinned(store.selectedTab.id,pinned:true); record("pin",key(store.selectedTab.id))
+    store.newTab(address:"bend://history"); record("new","bend://history")
+    store.closeTabs(.below,relativeTo:anchor); record("closeGroup",[key(anchor),"below"] as [Any])
+    store.reopenClosed(); record("reopenClosed")
     try JSONSerialization.data(withJSONObject:steps).write(to:URL(fileURLWithPath:url))
 }
