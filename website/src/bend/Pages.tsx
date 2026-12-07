@@ -73,6 +73,16 @@ export function PageContent({
         }}
       />
     );
+  if (doc.kind === "signal") return <article className="night-signal">
+    <header><small>{doc.eyebrow} · ISSUE 07</small><h1>Night Signal<span>.</span></h1></header>
+    <div className="signal-art" aria-hidden="true"/>
+    <small>01 / FIELD REPORT</small><h2>The city after the last screen goes dark</h2>
+    <p>From the roof of the tram depot, the skyline looks switched off. Then your eyes adjust. A red dot blinks above the water tower. Down on the rails, a pair of green lamps marks the way home.</p>
+    <small>02 / SOUND CHECK</small><h2>A radio for the hour between stations</h2>
+    <p>At two in the morning the repair shop is quiet enough to hear the dial turn. Half a millimeter separates a trumpet solo from a weather report a hundred miles away.</p>
+    <small>03 / DISPLAY DESK</small><h2>What black looks like with the lights out</h2>
+    <p>We put two displays beside an open window and waited for sunset. By midnight, the biggest difference between them was the reflection of a single streetlight.</p>
+  </article>;
   if (doc.kind === "news")
     return (
       <article className="hacker-notes">

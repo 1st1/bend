@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from 'react';
 import {Slider,SliderControl,SliderTrack,SliderIndicator,SliderThumb} from '@ui-sdk/react/slider';
 import {Button} from '@ui-sdk/react/button';
 import './glass-lab.css';
+import {journal,signal} from './catalog';
 
 // The keys are also the CSS variable suffixes and the portable recipe format.
 const knobs = [
@@ -22,7 +23,7 @@ function draft(){
     for(const [key,,,min,max] of knobs)if(Number.isInteger(saved?.[key]))value[key]=Math.max(min,Math.min(max,saved[key]));
   }catch{/* Storage is optional. */}return value;
 }
-export default function GlassLab({shell,openSample,opaque}:{shell:RefObject<HTMLDivElement|null>;openSample:()=>void;opaque:boolean}){
+export default function GlassLab({shell,openSample,opaque}:{shell:RefObject<HTMLDivElement|null>;openSample:(url:string)=>void;opaque:boolean}){
   const [recipe,setRecipe]=useState(draft),[original,setOriginal]=useState(false),[status,setStatus]=useState('');
   const fallback=useRef<HTMLTextAreaElement>(null);
   const text=JSON.stringify({material:'bend-pane-titlebar',version:1,...recipe},null,2);
@@ -37,7 +38,9 @@ export default function GlassLab({shell,openSample,opaque}:{shell:RefObject<HTML
   return <div className="glass-settings">
     <div className="glass-scroll">
     <p>Scroll a page under its titlebar. Strong blur covers the top; light blur reveals detail at the bottom. Saturation and brightness affect the page underneath, before tint and highlights.</p>
-    <div className="glass-actions"><Button onClick={openSample}>Open field notes</Button>
+    <div className="glass-actions"><Button onClick={()=>openSample(journal.url)}>Open field notes</Button>
+      <Button onClick={()=>openSample(signal.url)}>Open Night Signal</Button></div>
+    <div className="glass-actions">
       <Button aria-pressed={original} onClick={()=>setOriginal(!original)}>{original?'Show draft':'Show original'}</Button></div>
     {opaque && <p>Turn off Opaque chrome to preview glass.</p>}
     <p className="glass-reduced">Reduce Transparency is on; the titlebar stays opaque.</p>

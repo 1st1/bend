@@ -27,7 +27,7 @@ import {
   X,
   ChevronLeft, ChevronRight, Copy, Clock, Command, Settings, Printer, Hammer, Sparkles, RotateCw, Undo2,
 } from "lucide-react";
-import { atlas, docs, documentFor, film, journal } from "./catalog";
+import { atlas, docs, documentFor, film } from "./catalog";
 import {
   activeTab,
   favoriteTarget,
@@ -377,7 +377,7 @@ export default function Bend({
           >
             {glassTools && <div className="glass-lab">
               <button className="glass-launch" aria-expanded={glassOpen} onClick={()=>setGlassOpen(!glassOpen)}><SlidersHorizontal size={13}/> Titlebar glass <span>{glassOpen?'−':'+'}</span></button>
-              {glassOpen && <Suspense fallback={<small>Loading controls…</small>}><GlassLab shell={shell} opaque={opaque} openSample={()=>dispatch({type:'new',url:journal.url})}/></Suspense>}
+              {glassOpen && <Suspense fallback={<small>Loading controls…</small>}><GlassLab shell={shell} opaque={opaque} openSample={url=>dispatch({type:'new',url})}/></Suspense>}
             </div>}
             {s.player && (
               <Player

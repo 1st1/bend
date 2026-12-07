@@ -3,7 +3,7 @@ export type Doc = {
   url: string;
   title: string;
   host: string;
-  kind: "journal" | "atlas" | "film" | "index" | "news" | "native" | "external";
+  kind: "journal" | "atlas" | "film" | "index" | "news" | "signal" | "native" | "external";
   eyebrow: string;
   summary: string;
 };
@@ -14,6 +14,10 @@ export const news: Doc = {
   kind: "news",
   eyebrow: "COMMUNITY / TOP STORIES",
   summary: "A local feed of field reports, maps, and moving studies.",
+};
+export const signal: Doc = {
+  url: "https://night-signal.example/", host: "night-signal.example", title: "Night Signal",
+  kind: "signal", eyebrow: "TECHNOLOGY / AFTER DARK", summary: "Dispatches on light, sound, and machines after sunset.",
 };
 export const docs: Doc[] = [
   {
@@ -53,6 +57,7 @@ export const docs: Doc[] = [
       "A small library of notes, maps and moving studies for the north traverse.",
   },
   news,
+  signal,
   ...native.nativePages.map(({url,title}) => ({
     url, title,
     host: "Bend",

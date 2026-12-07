@@ -1911,3 +1911,11 @@
 .glass-lab {flex:none;min-width:0;margin:4px 4px 0;padding-top:3px;border-top:1px solid #ffffff18;}
 .glass-launch {display:flex;align-items:center;gap:7px;width:100%;padding:5px 6px;font-size:11px;color:#c9cccf;}
 .glass-launch:hover {color:white;} .glass-launch span {margin-left:auto;}
+.web-pane .page-body:has(> .night-signal),.night-signal {background:#000;color:#fff;}
+.night-signal {padding:24px clamp(16px,5cqw,48px) 80px;text-align:left;font-family:Helvetica,Arial,sans-serif;}
+.night-signal small {display:block;color:#c3ff46;letter-spacing:.12em;font:700 11px/1.5 monospace;}
+.night-signal h1,.night-signal h2 {margin:.15em 0 .4em;letter-spacing:-.065em;line-height:.96;font-weight:900;}
+.night-signal h1 {font-size:clamp(42px,12cqw,110px);} .night-signal h1 span {color:#ff4eae;}
+.night-signal h2 {font-size:clamp(32px,7cqw,64px);max-width:19ch;}
+.night-signal p {max-width:55ch;font:18px/1.55 Georgia,serif;color:#ddd;margin:0 0 48px;}
+.signal-art {height:clamp(120px,25cqw,210px);margin:0 0 24px;background:linear-gradient(115deg,#824aff,#ff4eae 57%,#c3ff46);}
