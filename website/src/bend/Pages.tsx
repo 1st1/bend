@@ -6,6 +6,13 @@ import { StartPage } from "./generated/StartPage";
 import { visitedURLs, type History } from "./history";
 import readingList from "./reading-list.html?raw";
 import chromeCSS from "./generated/chrome.css?raw";
+// Render the bundled publication without opening a second browsing context or
+// leaking its document-wide styles into the desktop containing the thumbnail.
+export function paintReadingList(host:HTMLElement|null){
+  if(!host || host.shadowRoot)return;
+  const doc=new DOMParser().parseFromString(readingList,'text/html');
+  host.attachShadow({mode:'open'}).append(...doc.querySelectorAll('head style'),doc.body);
+}
 export function PageContent({
   doc,
   go, linkContext,
@@ -28,6 +35,7 @@ export function PageContent({
   history: History;
   preview?: boolean;
 }) {
+  if(preview && doc.kind==="index")return <div ref={paintReadingList}/>;
   if (doc.kind === "index")
     return (
       <iframe

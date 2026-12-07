@@ -174,24 +174,9 @@
   height: 108px;
   margin-top: 8px;
 }
-.mini-split {
-  display: flex;
-  gap: 2px;
-  min-width: 0;
-  min-height: 0;
-}
-.mini-split.vertical {
-  flex-direction: column;
-}
-.mini-page {
-  min-width: 0;
-  flex-basis: 0;
-  overflow: hidden;
-  border-radius: 4px;
-  background: #555353;
-  font: 8px system-ui;
-  padding: 2px;
-}
+.detached-viewport { overflow:hidden;border-radius:5px;text-indent:0; }
+.detached-viewport .preview-viewport { transform:scale(.232);height:480px; }
+.detached-tab-card[data-expanded="true"] .preview-viewport { transform:scale(.242); }
 .browser .lifted-row[hidden],
 .tab-join-badge[hidden],
 .detached-tab-card[hidden] {
@@ -358,11 +343,6 @@
 }
 .pane-window-controls .lights {
   padding-left: 0;
-}
-.pane-window-controls .chrome-button {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
 }
 .sidebar-edge {
   position: absolute;
@@ -908,11 +888,16 @@
 .sidebar {
   padding: 0 4px 6px 10px;
 }
-.side-head .chrome-button {
+.side-head .chrome-button,
+.pane-window-controls .chrome-button {
   width: 28px;
-  margin-left: auto;
-  color: #aaa;
+  height: 28px;
+  border-radius: 50%;
 }
+.side-head .chrome-button {
+  margin-left: auto;
+}
+:is(.side-head,.pane-window-controls) .chrome-button svg {width:14px;height:14px;}
 .sidebar > .favorite-grid {
   margin-top: 3.75px;
 }
@@ -1012,10 +997,17 @@
   height: 24px;
   padding: 5px;
   border-radius: 50%;
-  color: rgb(255 255 255 / 62%);
   background: transparent;
 }
-.pane-tools .chrome-button:is(:hover, :active):enabled,
+/* ChromeButtonStyle: secondary at rest; primary on hover, press, or
+   increased contrast. Only the circular highlight fill fades. */
+:is(.side-head,.pane-window-controls,.pane-tools) .chrome-button {
+  color: rgb(255 255 255 / 62%);
+}
+@media (prefers-contrast: more) {
+  :is(.side-head,.pane-window-controls,.pane-tools) .chrome-button:enabled {color:white;}
+}
+:is(.side-head,.pane-window-controls,.pane-tools) .chrome-button:is(:hover, :active):enabled,
 .pane-head .site-address:hover:enabled {
   background: rgb(255 255 255 / 6%);
   color: white;
@@ -1102,7 +1094,6 @@
   .browser
     :is(
       .pane-name,
-      .chrome-button,
       .favorite-grid button,
       .tabrow,
       .tab-close,
@@ -1113,6 +1104,7 @@
       color 0.1s ease-out,
       opacity 0.1s ease-out;
   }
+  .browser .chrome-button {transition:background-color 0.1s ease-out;}
   .favorite-grid[data-moving="true"] button {
     transition: transform 0.15s ease-out;
   }

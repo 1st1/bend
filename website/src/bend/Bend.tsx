@@ -1,3 +1,4 @@
+import {tearOff} from "./dragPreview";
 import {ContextMenu} from "../macos/ContextMenu";
 import {linkHit,type LinkTarget} from "./linkTarget";
 import {restoreWorkspace} from "./restoreWorkspace";
@@ -424,6 +425,7 @@ export default function Bend({
           resize={resize}
           render={(id) => {const pane=pageIn(t,id);return (
             <Pane
+              dropPane={(frame,point,owner,id)=>tearOff(frame,point,s,owner,send,id)}
               option={option} canForward={navigationFor(s,pane).cursor+1<navigationFor(s,pane).history.length}
               canBack={canNavigateBack(s,pane)}
               hostsControls={hostsControls(sidebarVisible,false,pane.id,zoomed?p.id:null,leaves(t.layout)[0].id)}

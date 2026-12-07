@@ -1,4 +1,4 @@
-import {windowEvent} from "../macos/windowServer";
+import {desktopFrame,desktopPoint,dragLayer,floatDragPreview,tearOff} from "./dragPreview";
 import { tabDropSlot } from "./generated/interaction-policy";
 import { tabThreshold, rowInset, tabHover, tabReturn } from "./generated/sidebar-policy";
 import { revealRow } from "../macos/scrollList";
@@ -7,39 +7,16 @@ import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import {
-  partitionWindow,paneTitle,
   tabPinned,
   reorder,
   tabTitle,
   type Action,
-  type Tree, type Tab,pageIn,
+  type Tab,
   type Workspace,
 } from "./workspace";
 
 import type { Edge } from "./generated/pane-ops";
 import { hitEdge, paintPlacement } from "./dropPlacement";
-export function floatDragPreview(el: HTMLElement) {
-  if (el.showPopover) {
-    el.popover = "manual";
-    el.showPopover();
-  }
-}
-function thumbnail(tree: Tree,tab:Tab): HTMLElement {
-  const node = document.createElement("div");
-  if ("axis" in tree) {
-    node.className = "mini-split " + tree.axis;
-    const first = thumbnail(tree.a,tab),
-      second = thumbnail(tree.b,tab);
-    first.style.flexGrow = String(tree.ratio);
-    second.style.flexGrow = String(1 - tree.ratio);
-    node.append(first, second);
-  } else {
-    node.className = "mini-page";
-    node.textContent = paneTitle(pageIn(tab,tree.id).address);
-  }
-  return node;
-}
-
 export type TabGesture = {
   move(x: number, y: number, replayPane?: HTMLElement): void;
   end(cancel?: boolean): void;
@@ -62,6 +39,7 @@ export function useTabTracking(
   previewTab: (id: string) => void,
   cancelTooltip: () => void,
   replay: RefObject<TabDragSurface | null>,
+  preview: (v:{tab:Tab;host:HTMLElement}|null)=>void,
 ) {
   const live = useRef({ s, send, previewTab, cancelTooltip });
   live.current = { s, send, previewTab, cancelTooltip };
@@ -81,11 +59,12 @@ export function useTabTracking(
         box = row.getBoundingClientRect(),
         gx = startX - box.left,
         gy = startY - box.top;
-      const frame=window.frameElement?.matches('iframe[data-bend-window]')?window.frameElement as HTMLIFrameElement:null;
+      const frame=desktopFrame();
       let overlay:HTMLElement|undefined,drop:{x:number;y:number}|null=null;
       let floating: HTMLElement | undefined,
         outside: HTMLElement | undefined,
         badge: HTMLElement | undefined;
+      let thumb:{tab:Tab;host:HTMLElement}|undefined,shown=false;
       let paneMarker: HTMLElement | undefined, joinRow: HTMLElement | undefined;
       let action: Action | null = null,
         hover = "",
@@ -122,6 +101,7 @@ export function useTabTracking(
         stop = undefined;
         if (!floating) return;
         floating.remove();
+        if(shown)preview(null);
         outside?.remove();
         overlay?.remove();
         badge?.remove();
@@ -162,15 +142,10 @@ export function useTabTracking(
           outside = document.createElement("div");
           outside.className = "detached-tab-card";
           outside.ariaHidden = "true";
-          outside.append(
-            document.createTextNode(tabTitle(source)),
-            thumbnail(source.layout,source),
-          );
+          thumb={tab:source,host:document.createElement('div')};
+          thumb.host.className='detached-viewport';outside.append(document.createTextNode(tabTitle(source)),thumb.host);
           if(frame){
-            // A popover can escape a CSS clip, but not its document's viewport.
-            // Paint both previews in the desktop, retaining capture in the source.
-            overlay=frame.ownerDocument.createElement('div');overlay.className='desktop-tab-ghost bend-surface';
-            overlay.inert=true;overlay.ariaHidden='true';frame.ownerDocument.body.append(overlay);
+            overlay=dragLayer(frame);
             overlay.append(floating,outside);
           }else{document.body.append(outside);shell!.append(floating);floatDragPreview(floating)}
           shell!.append(badge);
@@ -183,7 +158,8 @@ export function useTabTracking(
             x >= win.left && x < win.right && y >= win.top && y < win.bottom;
         const position = (el: HTMLElement, left: number, top: number) =>
           (el.style.transform = `translate(${left}px,${top}px)`);
-        const origin=frame?.getBoundingClientRect(),px=x+(origin?.left??0),py=y+(origin?.top??0);
+        const {x:px,y:py}=frame?desktopPoint(frame,x,y):{x,y};
+        if(!inside && !shown && thumb){shown=true;preview(thumb)}
         drop=frame && !inside?{x:px,y:py}:null;
         position(
           floating,
@@ -308,10 +284,7 @@ export function useTabTracking(
       const end = (canceled = false) => {
         finish();
         if(!canceled && frame && drop){
-          const parts=partitionWindow(live.current.s,id);
-          const tearOff={...drop,workspace:parts?.detached,accepted:false};
-          frame.dispatchEvent(new CustomEvent(windowEvent,{detail:{tearOff}}));
-          if(tearOff.accepted && parts)live.current.send({type:'didTearOff',id});
+          tearOff(frame,drop,live.current.s,id,live.current.send);
           return;
         }
         if(canceled && frame && floating && original!==live.current.s.selectedTab)live.current.previewTab(original);
@@ -357,7 +330,7 @@ export function useTabTracking(
       const gesture = begin(row, event.clientX, event.clientY);
       // A fast first move can already be outside the guest document. Capture
       // on the pressed button (so an ordinary click still selects that tab).
-      if(window.frameElement?.matches('iframe[data-bend-window]'))
+      if(desktopFrame())
         row.querySelector('.tab-select')!.setPointerCapture(event.pointerId);
       stop = followPointer(rows!, event, {
         threshold: tabThreshold,

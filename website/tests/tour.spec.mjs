@@ -326,6 +326,21 @@ test("collapsed sidebar shares the first pane header and peeks without resizing 
   ).toBeVisible();
   await expect(page.locator(".pane-window-controls")).toHaveCount(0);
 });
+
+test("sidebar toggle uses the native disc and foreground in both locations",async({page})=>{
+  await page.goto("/");
+  for(const name of ["Hide sidebar","Show sidebar"]){
+    const button=page.getByRole("button",{name,exact:true}),icon=button.locator("svg");
+    await page.mouse.move(0,0);
+    await expect(icon).toHaveCSS("color","rgba(255, 255, 255, 0.62)");
+    await button.hover();
+    await expect(button).toHaveCSS("border-radius","50%");
+    await expect(button).toHaveCSS("width","28px");
+    await expect(button).toHaveCSS("height","28px");
+    await expect(icon).toHaveCSS("color","rgb(255, 255, 255)");
+    await button.click();
+  }
+});
 test("address lookup, command split, drag and keyboard switching", async ({
   page,
 }) => {

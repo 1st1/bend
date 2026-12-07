@@ -24,7 +24,7 @@ The same check replays a sequence of transfers, detaches, and joins through Swif
 
 **Open desktop** (`?app`) starts independent Bend windows without the showcase presets. Split a pane, open another window, and switch the active window to route the native menu commands. Reloading restores each window's workspace in this browser tab. A pinned tab prevents its window from closing.
 
-Drag a sidebar tab onto the simulated desktop to tear it off with its split layout, focused page, navigation stacks and chat. The lifted preview follows the pointer across window edges; Escape cancels. Dragging out the only tab moves its existing window. New windows mount their own page documents.
+Drag a sidebar tab or pane title onto the simulated desktop to tear it off. A tab thumbnail shows the split layout; a pane thumbnail shows just that pane. Both follow the pointer across window edges; Escape cancels. Dragging out the only remaining page moves its existing window. New windows mount their own page documents; previews of sandboxed external sites show the host instead of reading the live iframe.
 
 **Split study** (`?cinema`) follows a cursor through two splits of the real Bend window. Play the sequence, pick a shot, or move the pointer over the stage to orbit. Escape interrupts playback. Reduced Motion keeps the camera flat.
 

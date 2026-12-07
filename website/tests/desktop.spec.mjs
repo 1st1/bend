@@ -77,7 +77,11 @@ test('desktop tab tear-off crosses the frame, cancels, then moves the split tab 
   await page.getByRole('button',{name:'Split Right'}).click();await address.fill('https://atlas.example/ridge');await address.press('Enter');
   const row=first.locator('.tabrow.selected .tab-select');const id=await first.locator('.browser').getAttribute('data-tab');
   async function lift(){const r=await row.boundingBox(),w=await windows.first().boundingBox();await page.mouse.move(r.x+40,r.y+r.height/2);await page.mouse.down();await page.mouse.move(r.x+60,r.y+r.height/2,{steps:4});await page.mouse.move(w.x+w.width+90,w.y+175,{steps:16});await expect(page.locator('.desktop-tab-ghost .detached-tab-card')).toBeVisible()}
-  await lift();await page.keyboard.press('Escape');await page.mouse.up();await expect(windows).toHaveCount(1);await expect(first.locator('.tabrow')).toHaveCount(2);
+  await lift();
+  const preview=page.locator('.desktop-tab-ghost .detached-viewport');
+  await expect(preview.locator('.preview-page.journal h2')).toContainText('Reading');
+  await expect(preview.locator('.preview-page.atlas svg[aria-label="Topographic map of the north traverse"]')).toBeVisible();
+  await page.keyboard.press('Escape');await page.mouse.up();await expect(windows).toHaveCount(1);await expect(first.locator('.tabrow')).toHaveCount(2);
   await lift();await page.mouse.up();await expect(windows).toHaveCount(2);await expect(page.locator('.desktop-tab-ghost')).toHaveCount(0);
   await expect(first.locator('.tabrow')).toHaveCount(1);await expect(frame(1).locator('.browser')).toHaveAttribute('data-tab',id);await expect(frame(1).locator('.pane')).toHaveCount(2);
   await expect(frame(1).locator('.pane.active h2')).toContainText('North traverse');
@@ -94,4 +98,25 @@ test('a fast drag out with one tab moves its existing window',async({page})=>{
   await expect(page.locator('.desktop-tab-ghost .detached-tab-card')).toBeVisible();
   await page.mouse.up();
   await expect(box).toHaveCount(1);await expect.poll(async()=>(await box.boundingBox()).x).toBeGreaterThan(start.x);
+});
+
+
+test('pane thumbnail and source split survive crossing the desktop window edge',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});await page.goto('/?app');
+  const frame=i=>page.frameLocator('.desktop-window iframe').nth(i),source=frame(0),windows=page.locator('.desktop-window');
+  await page.getByRole('button',{name:'Open Location…'}).click();
+  const input=source.getByLabel('Address or search');await input.fill('https://field.example/notes');await input.press('Enter');
+  await page.getByRole('button',{name:'Split Right'}).click();await input.fill('https://atlas.example/ridge');await input.press('Enter');
+  const name=source.locator('.pane.active .pane-name'),win=await windows.first().boundingBox();
+  const ghost=page.locator('.desktop-tab-ghost .pane-drag-card');
+  async function lift(){const r=await name.boundingBox();await page.mouse.move(r.x+20,r.y+r.height/2);await page.mouse.down();
+    await page.mouse.move(win.x+win.width+150,win.y+180,{steps:10});
+    await expect(ghost.locator('.map svg[role=img]')).toBeVisible();
+    expect((await ghost.boundingBox()).x).toBeGreaterThan(win.x+win.width);
+  }
+  await lift();await page.keyboard.press('Escape');await page.mouse.up();await expect(ghost).toHaveCount(0);
+  await expect(source.locator('.canvas .pane')).toHaveCount(2);await expect(windows).toHaveCount(1);
+  await lift();await page.mouse.up();await expect(windows).toHaveCount(2);
+  await expect(source.locator('.canvas .pane')).toHaveCount(1);await expect(source.locator('.pane.active h2')).toContainText('Reading');
+  await expect(frame(1).locator('.canvas .pane')).toHaveCount(1);await expect(frame(1).locator('.pane.active h2')).toContainText('North traverse');
 });

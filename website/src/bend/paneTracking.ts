@@ -1,6 +1,6 @@
 import { paneThreshold, rowInset, insertionTolerance, paneHover } from "./generated/sidebar-policy";
 import { followPointer } from "../macos/drag";
-import { floatDragPreview } from "./tabTracking";
+import {desktopFrame,desktopPoint,dragLayer,floatDragPreview} from "./dragPreview";
 import { hitEdge, paintPlacement } from "./dropPlacement";
 import type { Action } from "./workspace";
 
@@ -10,10 +10,15 @@ export function trackPane(
   title: string,
   send: (a: Action) => void,
   miniature: () => HTMLElement,
+  dropPane:(frame:HTMLIFrameElement,point:{x:number;y:number},owner:string,id:string)=>void,
 ) {
   if (e.button !== 0 || !e.isPrimary) return;
   const shell = e.currentTarget.closest<HTMLElement>(".browser")!,
     owner = shell.dataset.tab!;
+  const guest=desktopFrame();
+  if(guest)e.currentTarget.setPointerCapture(e.pointerId);
+  let overlay:HTMLElement|undefined,drop:{x:number;y:number}|null=null;
+  function mount(el:HTMLElement){if(guest){overlay??=dragLayer(guest);overlay.append(el)}else{shell.append(el);floatDragPreview(el)}}
   let card: HTMLElement | undefined,
     row: HTMLElement | undefined,
     marker: HTMLElement | undefined,
@@ -53,7 +58,7 @@ export function trackPane(
     placement(null, []);
     marker?.remove();
     card?.remove();
-    row?.remove();
+    row?.remove();overlay?.remove();
     delete shell.dataset.dragKind;
     delete shell.dataset.dragId;
   }
@@ -62,8 +67,7 @@ export function trackPane(
       y = ev.clientY;
     if (!card) {
       card = miniature();
-      shell.append(card);
-      floatDragPreview(card);
+      mount(card);
       shell.dataset.dragKind = "pane";
       shell.dataset.dragId = id;
     }
@@ -71,12 +75,14 @@ export function trackPane(
     const frame = shell.getBoundingClientRect(),
       hit = document.elementFromPoint(x, y),
       sidebar = hit?.closest<HTMLElement>(".sidebar");
+    const pos=guest?desktopPoint(guest,x,y):{x:x-(card.popover?0:frame.left),y:y-(card.popover?0:frame.top)};
+    drop=guest&&(x<frame.left||x>=frame.right||y<frame.top||y>=frame.bottom)?pos:null;
     let nextHover = "";
     let nextJoin: HTMLElement | null = null,
       nextShift: HTMLElement[] = [];
     if (card.hidden !== !!sidebar) card.hidden = !!sidebar;
     if (!sidebar)
-      card.style.transform = `translate3d(${x - (card.popover ? 0 : frame.left)}px,${y - (card.popover ? 0 : frame.top)}px,0) translate(-46%,-50%)`;
+      card.style.transform = `translate3d(${pos.x}px,${pos.y}px,0) translate(-46%,-50%)`;
     if (row && row.hidden !== !sidebar) row.hidden = !sidebar;
     if (sidebar && shell.contains(sidebar)) {
       if (marker?.isConnected) marker.remove();
@@ -112,11 +118,10 @@ export function trackPane(
         if (text) text.textContent = title;
         else row.textContent = title;
         row.querySelector("small")?.remove();
-        shell.append(row);
-        floatDragPreview(row);
+        mount(row);
       }
       row.style.width = `${list.width}px`;
-      row.style.transform = `translate3d(${x - (row.popover ? 0 : frame.left)}px,${y - (row.popover ? 0 : frame.top)}px,0) translate(-50%,-50%)`;
+      row.style.transform = `translate3d(${pos.x}px,${pos.y}px,0) translate(-50%,-50%)`;
       if (dest || !inList) insertion = undefined;
       else if (
         x < list.left ||
@@ -216,6 +221,8 @@ export function trackPane(
     onMove: update,
     onEnd: (_, canceled) => {
       finish();
+      if(canceled && guest && shell.dataset.tab!==owner)send({type:'select',id:owner});
+      if(!canceled && guest && drop){dropPane(guest,drop,owner,id);return}
       if (!canceled && action) send(action);
     },
   });

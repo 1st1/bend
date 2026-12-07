@@ -121,7 +121,20 @@ export function initial(chapter: Chapter = "workspace"): Workspace {
 }
 // A tear-off moves tab and page IDs together. Reopen history is window-local:
 // a transfer is not a close, and the new window gets no provisional entry.
-export function partitionWindow(s:Workspace,id:string) {
+export function partitionWindow(s:Workspace,id:string,pane?:string):{source:Workspace;detached:Workspace}|null {
+  const owner=windowTabs(s).find(t=>t.id===id);
+  if(pane && owner && owner.pages.length>1){
+    if(!owner.pages.some(p=>p.id===pane))return null;
+    const split=sessionTransaction(s,{type:'detach',id:pane});
+    if(split===s)return null;
+    const parts=partitionWindow(split,split.selectedTab);
+    if(parts){
+      parts.source.selectedTab=id;
+      parts.source.mru=[id,...parts.source.mru.filter(k=>k!==id)];
+      if(parts.source.pendingEntry?.paneID===pane)parts.source.pendingEntry=null;
+    }
+    return parts;
+  }
   const tabs=windowTabs(s), index=tabs.findIndex(t=>t.id===id);
   if(index<0 || tabs.length<2)return null;
   const moved=tabs[index],ids=new Set(moved.pages.map(p=>p.id)),remaining=tabs.filter(t=>t!==moved);
@@ -134,7 +147,7 @@ export function partitionWindow(s:Workspace,id:string) {
       zooms:{},closedItems:[],pendingEntry:null,addressRequest:undefined,player:false,inline:false}};
 }
 export type Action =
-  | {type:"didTearOff";id:string}
+  | {type:"didTearOff";id:string;pane?:string}
   | { type: "reset"; chapter: Chapter }
   | {
       type: "select" | "closeTab" | "focus" | "closePane" | "pin" | "pinPane";
@@ -203,7 +216,7 @@ function reduceWorkspace(s: Workspace, a: Action): Workspace {
   const edit=(tab:Tab)=>withTabs(windowTabs(s).map(t=>t.id===tab.id?tab:t));
   const select=(state:Workspace,id:string)=>({...state,selectedTab:id,mru:[id,...state.mru.filter(k=>k!==id)]});
   switch (a.type) {
-    case "didTearOff": return partitionWindow(s,a.id)?.source??s;
+    case "didTearOff": return partitionWindow(s,a.id,a.pane)?.source??s;
     case "reset":
       return initial(a.chapter);
     case "select":

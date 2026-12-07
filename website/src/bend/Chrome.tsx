@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import {Dialog,DialogContent} from "@ui-sdk/react/dialog";
 import {commandArrow,addressArrow} from "./generated/interaction-policy";
 import { PinClose, SidebarRow } from "./generated/SidebarRow";
@@ -27,7 +28,7 @@ import { useTabTracking, type TabDragSurface } from "./tabTracking";
 import { SlidingPanel } from "./Motion";
 import {SiteMenu,TabMenu} from "./Menus";
 import {IconButton,WindowLights} from "../macos/Controls";
-import { PageContent } from "./Pages";
+import { PageContent,paintReadingList } from "./Pages";
 import { matchParts } from "./searchMatch";
 import { ScrollRail } from "../macos/ScrollRail";
 import { documentFor } from "./catalog";
@@ -61,11 +62,13 @@ function paneDragImage(pane: HTMLElement, title: string) {
   const miniature = pane.cloneNode(true) as HTMLElement;
   // Never mount a second player or browsing context to take a drag snapshot.
   for (const media of miniature.querySelectorAll("video,iframe")) {
-    const body =
-      media.tagName === "IFRAME" &&
-      pane.querySelector("iframe")?.contentDocument?.body;
-    if (body) media.replaceWith(body.cloneNode(true));
-    else media.remove();
+    const still=document.createElement('div');
+    if(media.matches('.sample-webview'))paintReadingList(still);
+    else if(media.tagName==='VIDEO'){
+      const video=pane.querySelector('video'),canvas=document.createElement('canvas');
+      if(video?.videoWidth){canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext('2d')?.drawImage(video,0,0);canvas.style.width='100%';still.append(canvas)}
+    }else{still.className='nativepage';still.textContent=URL.parse(media.getAttribute('src')??'')?.host??title}
+    media.replaceWith(still);
   }
   miniature.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
   Object.assign(miniature.style, {
@@ -484,7 +487,7 @@ export function Pane({
   pageCount,
   zoomed,
   toggleZoom,
-  hostsControls,canBack,canForward,
+  hostsControls,canBack,canForward,dropPane,
   send,
   openAddress,
   children,
@@ -495,6 +498,7 @@ export function Pane({
   pageCount: number;
   zoomed: boolean;
   toggleZoom: () => void;
+  dropPane:(frame:HTMLIFrameElement,point:{x:number;y:number},owner:string,id:string)=>void;
   hostsControls: boolean;canBack:boolean;canForward:boolean;
   send: Send;
   openAddress: () => void;
@@ -538,7 +542,7 @@ export function Pane({
           aria-label={"Address for " + title}
           onPointerDown={(e) => {
             const el = e.currentTarget.closest<HTMLElement>(".pane")!;
-            trackPane(e, pane.id, title, send, () => paneDragImage(el, title));
+            trackPane(e, pane.id, title, send, () => paneDragImage(el, title),dropPane);
           }}
           onClick={() => {
             send({ type: "focus", id: pane.id });
@@ -654,7 +658,8 @@ export function Sidebar({
     timer.current = null;
     setPreview(null);
   };
-  useTabTracking(list, s, send, previewTab, cancel, replay);
+  const [dragThumb,setDragThumb]=useState<{tab:Tab;host:HTMLElement}|null>(null);
+  useTabTracking(list, s, send, previewTab, cancel, replay,setDragThumb);
   const hover = (tab: Tab | undefined, el: HTMLElement | null) => {
     if (preview) warm.current = performance.now() + 1500;
     cancel();
@@ -784,6 +789,7 @@ export function Sidebar({
           close={() => setMenu(null)}
         />
       )}
+      {dragThumb && createPortal(<TabMiniature tab={dragThumb.tab} history={s.history}/>,dragThumb.host)}
       {preview && (
         <div
           className="tab-preview frost"
@@ -791,11 +797,19 @@ export function Sidebar({
           aria-hidden="true"
           style={{ top: `clamp(0px,${preview.y}px,100% - 212px)` }}
         >
+          <TabMiniature tab={preview.tab} history={s.history}/>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+function TabMiniature({tab,history}:{tab:Tab;history:Workspace["history"]}){return (
           <div className="preview-viewport">
             <SplitTree
-              tree={preview.tab.layout}
+              tree={tab.layout}
               resize={() => {}}
-              render={(id) => {const p=pageIn(preview.tab,id);return (
+              render={(id) => {const p=pageIn(tab,id);return (
                 <div className={"preview-page " + documentFor(urlOf(p)).kind}>
                   <PageContent
                     preview
@@ -805,15 +819,11 @@ export function Sidebar({
                     borrowed={false}
                     play={() => {}}
                     restore={() => {}}
-                    history={s.history}
+                    history={history}
                   />
                   <small>{paneTitle(urlOf(p))}</small>
                 </div>
               )}}
             />
           </div>
-        </div>
-      )}
-    </aside>
-  );
-}
+)}
