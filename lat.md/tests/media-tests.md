@@ -12,6 +12,10 @@ See [[lat.md/architecture/media|Architecture and behavior]].
 
 [MediaPlayerTests.swift](../../Tests/BrowseTests/MediaPlayerTests.swift) checks document-start action capture, controls, title/artist extraction, metadata mutation, handler removal, native validation, command timeout, and stale-command rejection after navigation.
 
+## Media reporting cadence
+
+[[Tests/BrowseTests/MediaPlayerTests.swift#mediaReportingCadence]] verifies that unrelated DOM churn sends no playback updates and sustained metadata changes report the latest state at bounded intervals.
+
 ## Media playback progress
 
 [MediaPlayerTests.swift](../../Tests/BrowseTests/MediaPlayerTests.swift) verifies Media Session timing, native interpolation, pause freezing, seek-handler arguments, clearing position state, and rejection of invalid durations and seek targets.

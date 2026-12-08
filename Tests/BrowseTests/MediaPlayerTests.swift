@@ -88,6 +88,53 @@ private let mediaSessionFixture = #"""
     #expect(PageMediaController.clean("a\u{202E}b\n" + String(repeating: "x", count: 1000)).count <= 512)
 }
 
+// @lat: [[lat.md/tests/media-tests#Media reporting cadence]]
+@Test @MainActor func mediaReportingCadence() async throws {
+    _ = NSApplication.shared
+    let web = WKWebView()
+    let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 300),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false; window.contentView = web; window.orderFront(nil)
+    defer { web.stopLoading(); window.close() }
+    // Capture at the JS send boundary: native callback delivery may batch messages.
+    let script = MediaSessionBridge.script.replacingOccurrences(of: "window.webkit.messageHandlers.bendMedia.postMessage",
+        with: "window.recordMedia")
+    web.configuration.userContentController.addUserScript(WKUserScript(source: """
+        window.reports = [];
+        window.recordMedia = m => { if (m.kind === 'state') reports.push({at:performance.now(), title:m.title}); };
+        """ + "\n" + script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    web.loadHTMLString("<title>Cadence</title><div id='ticker'></div>", baseURL: URL(string: "https://media.example"))
+    try await mediaWait { web.title == "Cadence" }
+    _ = try await web.evaluateJavaScript("""
+        const session = navigator.mediaSession;
+        session.setPositionState({duration:600}); session.playbackState = 'playing';
+        session.metadata = new MediaMetadata({title:'start'}); void 0
+        """)
+    func waitForTitle(_ title: String) async throws {
+        for _ in 0..<100 {
+            if try await web.evaluateJavaScript("reports.at(-1)?.title ?? ''") as? String == title { return }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        Issue.record("Missing trailing media report: \(title)")
+    }
+    try await waitForTitle("start")
+    // Drive separate WebKit turns from native code: WebKit may throttle a
+    // background fixture's own 25 ms timers to a second, erasing the burst.
+    let before = try #require(try await web.evaluateJavaScript("reports.length") as? Int)
+    for i in 0..<25 {
+        _ = try await web.evaluateJavaScript("ticker.textContent = '\(i)'")
+        try await Task.sleep(for: .milliseconds(25))
+    }
+    #expect(try await web.evaluateJavaScript("reports.length") as? Int == before)
+    for i in 0..<45 {
+        _ = try await web.evaluateJavaScript("session.metadata = new MediaMetadata({title:'\(i)'}); void 0")
+        try await Task.sleep(for: .milliseconds(25))
+    }
+    try await waitForTitle("44")
+    #expect(try await web.evaluateJavaScript("reports.length") as? Int ?? 0 >= before + 2)
+    #expect(try await web.evaluateJavaScript("reports.every((r,i) => !i || r.at - reports[i-1].at >= 499)") as? Bool == true)
+}
+
 // @lat: [[lat.md/tests/media-tests#Media playback progress]]
 @Test @MainActor func mediaPlaybackProgress() async throws {
     _ = NSApplication.shared
@@ -103,7 +150,7 @@ private let mediaSessionFixture = #"""
             navigator.mediaSession.setPositionState({duration:240, position:details.seekTime, playbackRate:2});
         }); void 0
         """)
-    try await mediaWait { page.media.sessions.first?.timeline != nil }
+    try await mediaWait { page.media.sessions.first?.timeline?.duration == 240 }
     let moving = try #require(page.media.sessions.first?.timeline)
     #expect(moving.duration == 240)
     #expect(moving.rate == 2)
@@ -165,7 +212,10 @@ private let mediaSessionFixture = #"""
             navigator.mediaSession.setPositionState(\(positionState)); void 0
             """)
         await controller.media.refresh()
-        try await mediaWait { (store.mediaCoordinator.selected?.state.timeline == nil) == positionState.isEmpty }
+        try await mediaWait {
+            guard let state = store.mediaCoordinator.selected?.state else { return false }
+            return state.actions.contains("seekto") && (state.timeline == nil) == positionState.isEmpty
+        }
         let current = try await geometry()
         #expect(abs(current.height - initial.height) < 0.5)
         #expect(current.bar == initial.bar)

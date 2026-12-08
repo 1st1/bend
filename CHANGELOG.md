@@ -5,6 +5,10 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.13.1
+### Fixed
+- Reduce background work on busy video pages by coalescing sidebar playback updates.
+
 ## v0.13.0
 ### Added
 - Find built-in pages such as What’s New by name or bend:// address in the location popup.
