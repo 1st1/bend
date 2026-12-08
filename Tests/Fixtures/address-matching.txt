@@ -139,3 +139,11 @@ ny.c                     1      2  www.nytimes.com/                             
 ny.c                     2      1  news.nytimes.com/                                     .
 
 w.ny/int                 1      2  www.nytimes.com/international/story                   .
+
+tidal                    1      1  tidal.com                                             .
+tidal                    -      9  open.spotify.com/album/2CMIkzFI2oDAy5MbyV7OV5#login   Listen to Kid Krow - Album by Conan Gray | Spotify
+
+gh/tidal                 1      1  github.com/tidal                                      .
+gh/tidal                 2      9  github.com/tbla-sidal                                 .
+gh/tidal                 -     12  github.com/tbla.sidal                                 .
+gh/tidal                 -     12  github.com/tbla/sidal                                 .

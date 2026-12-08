@@ -29,6 +29,7 @@ public enum FuzzyMatch {
         fileprivate var asciiLiteral: Data?
         fileprivate var target: [Character] = []
         fileprivate var bonuses: [UInt8] = []
+        fileprivate var breaks: [Bool] = []
         fileprivate var sourceRanges: [NSRange] = []
 
         init(_ text: String, positions: Bool = false) {
@@ -42,11 +43,14 @@ public enum FuzzyMatch {
                 for byte in text.utf8.prefix(2048) {
                     let uppercase = (65...90).contains(byte)
                     let lowercase = (97...122).contains(byte)
+                    let alphanumeric = uppercase || lowercase || (48...57).contains(byte)
+                    // A single hyphen can join two runs; a second hyphen breaks them.
+                    breaks.append(!alphanumeric && !(byte == 45 && previousIsAlphanumeric))
                     let boundary: UInt8 = units.isEmpty ? 18 : (!previousIsAlphanumeric ? 14 : 0)
                     bonuses.append(uppercase && previousIsLowercase ? 12 : boundary)
                     if positions { sourceRanges.append(NSRange(location: units.count, length: 1)) }
                     units.append(uppercase ? byte + 32 : byte)
-                    previousIsAlphanumeric = uppercase || lowercase || (48...57).contains(byte)
+                    previousIsAlphanumeric = alphanumeric
                     previousIsLowercase = lowercase
                 }
                 asciiLiteral = text.utf8.count > units.count ? Data(text.lowercased().utf8) : Data(units)
@@ -70,6 +74,8 @@ public enum FuzzyMatch {
                 } else { folded = normalize(String(character)) }
                 for (index, unit) in folded.enumerated() {
                     target.append(unit)
+                    breaks.append(!unit.isLetter && !unit.isNumber &&
+                                  !(unit == "-" && (before?.isLetter == true || before?.isNumber == true)))
                     if positions { sourceRanges.append(range) }
                     bonuses.append(index == 0 ? bonus : 0)
                 }
@@ -83,12 +89,14 @@ public enum FuzzyMatch {
         guard !word.pattern.isEmpty, word.pattern.count <= 128 else { return nil }
         if let target = candidate.ascii {
             guard let wanted = word.ascii else { return nil }
-            return matchUnits(wanted, target, candidate, positions: positions)
+            return matchUnits(wanted, target, candidate, word.linked,
+                              positions: positions)
         }
-        return matchUnits(word.pattern, candidate.target, candidate, positions: positions)
+        return matchUnits(word.pattern, candidate.target, candidate, word.linked,
+                          positions: positions)
     }
 
-    private static func matchUnits<Unit: Equatable>(_ wanted: [Unit], _ target: [Unit], _ candidate: Candidate,
+    private static func matchUnits<Unit: Equatable>(_ wanted: [Unit], _ target: [Unit], _ candidate: Candidate, _ linked: [Bool],
                                                     positions: Bool) -> (score: Int, ranges: [NSRange])? {
         var next = 0
         for character in target where character == wanted[next] {
@@ -104,7 +112,9 @@ public enum FuzzyMatch {
             var bestGap = impossible
             var bestGapIndex = -1
             for column in target.indices {
-                if column >= 2, previous[column - 2] + column - 2 > bestGap {
+                if column > 0 && linked[row] && candidate.breaks[column - 1] {
+                    bestGap = impossible
+                } else if column >= 2, previous[column - 2] + column - 2 > bestGap {
                     bestGap = previous[column - 2] + column - 2
                     bestGapIndex = column - 2
                 }
@@ -125,6 +135,7 @@ public enum FuzzyMatch {
         // (for example, /jit over /jit-lat). Apply it before recovering highlights.
         if !previous.isEmpty { previous[previous.count - 1] += 4 }
         guard let score = previous.max() else { return nil }
+        guard score > impossible / 2 else { return nil }
         var ranges: [NSRange] = []
         if positions, var column = previous.firstIndex(of: score) {
             for row in wanted.indices.reversed() {
@@ -148,6 +159,7 @@ public enum FuzzyMatch {
     struct Word {
         let text: String
         let pattern: [Character]
+        let linked: [Bool]
         let ascii: [UInt8]?
         let asciiData: Data?
 
@@ -155,6 +167,12 @@ public enum FuzzyMatch {
             self.text = text
             let normalized = normalize(text)
             pattern = Array(normalized)
+            var previousAlphanumeric = false
+            linked = normalized.map {
+                let alphanumeric = $0.isLetter || $0.isNumber
+                defer { previousAlphanumeric = alphanumeric }
+                return previousAlphanumeric && alphanumeric
+            }
             ascii = normalized.utf8.allSatisfy { $0 < 128 } ? Array(normalized.utf8) : nil
             asciiData = ascii.map { Data($0) }
         }

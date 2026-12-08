@@ -13,8 +13,9 @@ const server = await createServer({root:site,server:{middlewareMode:true,hmr:fal
 try {
   const { addressScore, matchParts } = await server.ssrLoadModule("/src/bend/searchMatch.ts");
   const texts = ["Ridge survey", "résumé", "cafe\u0301", "src/HTTPServer.swift", "😀📁/Résumé",
-    "Straße", "Atlas Atlas", "alphabet/soup", "Private Jet /jit-lat", "jit", "a".repeat(140)];
-  const queries = ["ri","rsv","resume","café","hts","straSSe","📁r","a","alpha soup","jit","zzz","a".repeat(129)];
+     "Straße", "Atlas Atlas", "alphabet/soup", "Private Jet /jit-lat", "jit", "a".repeat(140),
+     "Listen to Kid Krow - Album by Conan Gray | Spotify", "tbla-sidal", "t--idal", "ca fé; cax-fé"];
+   const queries = ["ri","rsv","resume","café","hts","straSSe","📁r","a","alpha soup","jit","tidal","zzz","a".repeat(129)];
   const cases = texts.flatMap(title => queries.map(q=>({q,title,url:"https://example.org/projects/atlas"})));
   const main = path.join(dir,"main.swift"), exe = path.join(dir,"oracle");
   fs.writeFileSync(main,`import Foundation

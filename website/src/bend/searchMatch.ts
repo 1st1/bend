@@ -7,8 +7,10 @@ const segmenter = new Intl.Segmenter("en", {granularity:"grapheme"});
 const normalize = (s:string) => s.normalize("NFD").toLowerCase().replace(/\p{M}/gu, "").replace(/ß/g,"ss").replace(/ς/g,"σ").normalize("NFC");
 export { normalize as foldText };
 const units = (s:string) => Array.from(segmenter.segment(s), p=>p.segment);
+const alphanumeric = (s:string) => /[\p{L}\p{N}]/u.test(s);
 function candidate(text:string) {
   const target:string[] = [], bonuses:number[] = [], spans:{start:number;end:number}[] = [];
+  const breaks:boolean[] = [];
   let previous = "", count = 0;
   for (const {segment,index} of segmenter.segment(text)) {
     if (++count > rules.size) break;
@@ -16,15 +18,17 @@ function candidate(text:string) {
       /\p{Ll}/u.test(previous) && /\p{Lu}/u.test(segment) ? rules.camel : 0;
     units(normalize(segment)).forEach((unit,i) => {
       target.push(unit); bonuses.push(i ? 0 : bonus); spans.push({start:index,end:index+segment.length});
+      breaks.push(!alphanumeric(unit) && !(unit === "-" && alphanumeric(previous)));
     });
     previous = segment;
   }
-  return {target,bonuses,spans,text:normalize(text)};
+  return {target,bonuses,breaks,spans,text:normalize(text)};
 }
 function match(word:string, c:ReturnType<typeof candidate>, positions:boolean) {
   const wanted = units(normalize(word));
   if (!wanted.length || wanted.length > rules.limit) return null;
-  const m = matchUnits(wanted,c.target,c.bonuses,positions);
+  const linked = wanted.map((u,i)=>i > 0 && alphanumeric(wanted[i-1]) && alphanumeric(u));
+  const m = matchUnits(wanted,c.target,c.bonuses,c.breaks,linked,positions);
   return m && (m.score >= wanted.length*rules.threshold || c.text.includes(wanted.join(""))) ? m : null;
 }
 export function addressScore(query:string,title:string,url:string) {

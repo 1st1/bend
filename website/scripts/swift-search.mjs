@@ -25,11 +25,11 @@ function lower(line) {
     .replace('Int.min','Number.MIN_SAFE_INTEGER').replace(/Int\(([^)]+)\)/g,'$1')
     .replace(/\b(max|min)\(/g,'Math.$1(').replace(/\.count\b/g,'.length').replace(/!(\w+)\.isEmpty/g,'$1.length')
     .replace(/\bvar /g,'let ').replace('ranges: [NSRange]','ranges: number[]').replace('.append(','.push(')
-    .replace('candidate.sourceRanges[column]','column').replace('candidate.bonuses','bonuses')
+    .replace('candidate.sourceRanges[column]','column').replace('candidate.bonuses','bonuses').replace('candidate.breaks','breaks')
     .replace('return (score, ranges.reversed())','return {score, indices:ranges.reverse()}').replace('return nil','return null').replace(/ == /g,' === ');
   return s;
 }
-const generated = `// Generated from BrowseCore/FuzzyMatch.swift by npm run search:generate.\nexport const searchRules = {limit:${limit}, size:${size}, threshold:${threshold}, first:${first}, boundary:${boundary}, camel:${camel}};\nexport function matchUnits(wanted: string[], target: string[], bonuses: number[], positions: boolean) {\n${body.split('\n').map(lower).map(s=>'  '+s).join('\n')}\n}\n`;
+const generated = `// Generated from BrowseCore/FuzzyMatch.swift by npm run search:generate.\nexport const searchRules = {limit:${limit}, size:${size}, threshold:${threshold}, first:${first}, boundary:${boundary}, camel:${camel}};\nexport function matchUnits(wanted: string[], target: string[], bonuses: number[], breaks: boolean[], linked: boolean[], positions: boolean) {\n${body.split('\n').map(lower).map(s=>'  '+s).join('\n')}\n}\n`;
 const output = new URL('../src/bend/generated/fuzzy.ts',import.meta.url);
 if (process.argv.includes('--check')) assert.equal(fs.readFileSync(output,'utf8'),generated,'Run npm run search:generate');
 else fs.writeFileSync(output,generated);

@@ -262,6 +262,12 @@ private let historyNow = Date(timeIntervalSince1970: 1_800_000_000)
     #expect(characters("abc", "abxxc axbc") == "abc")
     #expect(FuzzyMatch.ranges("abc", in: "abxxc axbc") == [NSRange(location: 0, length: 1), NSRange(location: 1, length: 1), NSRange(location: 4, length: 1)])
     #expect(characters("docs api", "Docs / API") == "DocsAPI")
+    #expect(characters("tidal", "Listen to Kid Krow - Album by Conan Gray | Spotify").isEmpty)
+    #expect(characters("tidal", "tbla-sidal") == "tidal")
+    for separator in [" ", "/", ".", "_", "--", " - "] {
+        #expect(characters("tidal", "t\(separator)idal").isEmpty)
+    }
+    #expect(characters("café", "ca fé; cax-fé") == "café")
     #expect(FuzzyMatch.ranges("zzz", in: "Docs / API").isEmpty)
     #expect(FuzzyMatch.ranges("", in: "Docs / API").isEmpty)
     var history = BrowsingHistory()
