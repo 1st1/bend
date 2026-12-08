@@ -5,6 +5,22 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.13.0
+### Added
+- Find built-in pages such as What’s New by name or bend:// address in the location popup.
+- Select and copy plain text across paragraphs, lists, and tables in a chat reply.
+- AI page-action prompts can remember approval per tool and site, with an Ask Again control in AI settings.
+- Adjust the base font size of AI chat bubbles in Appearance settings.
+- Search and reset AI tool and WebMCP permissions in Settings → AI. Each entry shows the exact origin, including non-default ports. Clearing a site's data and history also resets its website and AI settings.
+- Click the return arrow on an unpinned favorite pane to go back to its saved URL.
+### Changed
+- The blue pin pulses when a close shortcut is blocked by a pinned tab or pane.
+### Fixed
+- Before running a WebMCP tool, Bend checks that the intended pane is still on the expected origin and the tool is still available.
+- Chat tables wrap within aligned columns, and clearing a chat dismisses the Latest button.
+- Address bar suggestions no longer match across unrelated words and still recognize hyphenated terms.
+- Remembered AI navigation approvals apply only within the same origin. Navigating to a different origin still requires approval.
+
 ## v0.12.0
 ### Added
 - Move a playing video, including supported embedded players, into the sidebar without restarting playback, or pop it out using Picture in Picture.
