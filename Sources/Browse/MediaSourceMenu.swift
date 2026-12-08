@@ -3,7 +3,6 @@ import SwiftUI
 
 @MainActor
 final class MediaSourceMenu: NSObject {
-    weak var anchor: NSView?
     private var onSelect: ((String) -> Void)?
 
     func makeMenu(sources: [SidebarMediaSource], selectedID: String?,
@@ -12,8 +11,11 @@ final class MediaSourceMenu: NSObject {
         let menu = NSMenu()
         menu.autoenablesItems = false
         for source in sources {
-            let item = NSMenuItem(title: "\(source.state.title) — \(source.state.site)",
+            let label = "\(source.state.title) — \(source.state.site)"
+            let title = label.count > 70 ? String(label.prefix(70)) + "…" : label
+            let item = NSMenuItem(title: title,
                                   action: #selector(selectSource(_:)), keyEquivalent: "")
+            if title != label { item.toolTip = label }
             item.target = self
             item.representedObject = source.id
             item.state = source.id == selectedID ? .on : .off
@@ -30,31 +32,42 @@ final class MediaSourceMenu: NSObject {
         return menu
     }
 
-    func show(sources: [SidebarMediaSource], selectedID: String?, favicon: (UUID) -> NSImage?,
-              onSelect: @escaping (String) -> Void) {
-        guard let anchor, anchor.window != nil else { return }
-        let menu = makeMenu(sources: sources, selectedID: selectedID, favicon: favicon, onSelect: onSelect)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.maxY + 2), in: anchor)
-        self.onSelect = nil
-    }
-
     @objc private func selectSource(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String else { return }
         onSelect?(id)
     }
 }
 
-struct MediaSourceMenuAnchor: NSViewRepresentable {
-    let menu: MediaSourceMenu
-    func makeNSView(context: Context) -> AnchorView {
-        let view = AnchorView()
-        menu.anchor = view
-        return view
-    }
-    func updateNSView(_ view: AnchorView, context: Context) { menu.anchor = view }
+struct MediaSourceMenuButton: NSViewRepresentable {
+    let label: String
+    let value: String
+    let makeMenu: (MediaSourceMenu) -> NSMenu
 
-    final class AnchorView: NSView {
-        override var isFlipped: Bool { true }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    func makeNSView(context: Context) -> Button {
+        let button = Button()
+        button.isBordered = false
+        button.title = ""
+        button.target = button
+        button.action = #selector(Button.openMenu)
+        return button
+    }
+    func updateNSView(_ button: Button, context: Context) {
+        button.makeMenu = makeMenu
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+        button.setAccessibilityValue(value)
+    }
+
+    final class Button: NSButton {
+        var makeMenu: ((MediaSourceMenu) -> NSMenu)?
+        override func draw(_ dirtyRect: NSRect) {} // SwiftUI draws the favicon pill.
+        @objc func openMenu() {
+            guard window != nil, let makeMenu else { return }
+            let presenter = MediaSourceMenu()
+            let menu = makeMenu(presenter)
+            withExtendedLifetime(presenter) {
+                menu.popUp(positioning: nil, at: NSPoint(x: bounds.minX, y: isFlipped ? bounds.maxY + 2 : bounds.minY - 2), in: self)
+            }
+        }
     }
 }

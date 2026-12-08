@@ -8,7 +8,6 @@ struct SidebarMediaPlayer: View {
     @ObservedObject var store: BrowserStore
     var floating = false
     @MediaViewState<Bool> private var hovered = false
-    @MediaViewState private var sourceMenu = MediaSourceMenu()
     @MediaViewState private var previewID: UUID?
     private struct Handoff: Identifiable {
         let id = UUID()
@@ -220,38 +219,33 @@ struct SidebarMediaPlayer: View {
 
     @ViewBuilder private func sourcePicker(_ selected: SidebarMediaSource) -> some View {
         if let next = coordinator.sources.first(where: { $0.id != selected.id }) {
-            Button {
-                sourceMenu.show(sources: coordinator.sources, selectedID: coordinator.selectedID,
-                    favicon: { store.existingController(for: $0)?.favicon }) { id in
-                    guard let item = coordinator.sources.first(where: { $0.id == id }) else { return }
-                    coordinator.select(item)
-                    store.revealPage(item.paneID)
+            let label = HStack(spacing: 4) {
+                HStack(spacing: 3) {
+                    sourceIcon(selected)
+                    sourceIcon(next)
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    HStack(spacing: 3) {
-                        sourceIcon(selected)
-                        sourceIcon(next)
+                .fixedSize()
+                .frame(width: 27.5, alignment: .leading)
+                .mask(LinearGradient(stops: [
+                    .init(color: .white, location: 0),
+                    .init(color: .white, location: 0.7),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .leading, endPoint: .trailing))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+            }.frame(height: 24)
+            ChromeButtonStyle(pill: true, colorOnHover: true).styledLabel(label.accessibilityHidden(true))
+                .fixedSize()
+                .overlay {
+                    MediaSourceMenuButton(label: "Switch player (\(coordinator.sources.count) players)", value: selected.state.title) { presenter in
+                        presenter.makeMenu(sources: coordinator.sources, selectedID: coordinator.selectedID,
+                            favicon: { store.existingController(for: $0)?.favicon }) { id in
+                            guard let item = coordinator.sources.first(where: { $0.id == id }) else { return }
+                            coordinator.select(item)
+                            store.revealPage(item.paneID)
+                        }
                     }
-                    .fixedSize()
-                    .frame(width: 27.5, alignment: .leading)
-                    .mask(LinearGradient(stops: [
-                        .init(color: .white, location: 0),
-                        .init(color: .white, location: 0.7),
-                        .init(color: .clear, location: 1)
-                    ], startPoint: .leading, endPoint: .trailing))
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .semibold))
                 }
-                .frame(height: 24)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(ChromeButtonStyle(pill: true, colorOnHover: true))
-            .background(MediaSourceMenuAnchor(menu: sourceMenu))
-            .fixedSize()
-            .help("Switch player (\(coordinator.sources.count) players)")
-            .accessibilityLabel("\(coordinator.sources.count) players")
-            .accessibilityValue(selected.state.title)
         }
     }
 

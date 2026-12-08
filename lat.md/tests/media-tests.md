@@ -52,7 +52,7 @@ Both `new Audio()` and `document.createElement` fixtures work without DOM insert
 
 [MediaPlayerTests.swift](../../Tests/BrowseTests/MediaPlayerTests.swift) verifies native player menu rows include correctly sized favicon and fallback images, explicitly visible images on macOS 27, selected state, and actions bound to their source.
 
-The test and application compile with the macOS 26 SDK using SDK-independent property access; no newer enum or property declaration is referenced.
+The hosted picker is hit-tested at the chevron and activated to verify that AppKit begins tracking the menu. The test and application compile with the macOS 26 SDK using SDK-independent image visibility access.
 
 ## Media source selection
 

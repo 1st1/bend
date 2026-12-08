@@ -695,6 +695,15 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     #expect(second.media.sessions.isEmpty)
 }
 
+@MainActor private final class PickerTrackingProbe: NSObject {
+    var tracked = false
+    @objc func began(_ note: Notification) {
+        guard let menu = note.object as? NSMenu else { return }
+        tracked = true
+        menu.perform(#selector(NSMenu.cancelTracking), with: nil, afterDelay: 0, inModes: [.eventTracking, .default, .common])
+    }
+}
+
 // @lat: [[lat.md/tests/media-tests#Media source menu images]]
 @Test @MainActor func mediaSourceMenuImages() throws {
     _ = NSApplication.shared
@@ -723,6 +732,26 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     let item = menu.items[1]
     #expect(NSApp.sendAction(try #require(item.action), to: item.target, from: item))
     #expect(selected == other.id)
+
+    // Exercise the trigger too: building a valid menu does not prove that
+    // clicking the visible pill can present it from the hosting window.
+    let probe = PickerTrackingProbe()
+    let picker = MediaSourceMenuButton(label: "Switch player", value: "First track") { owner in
+        let menu = owner.makeMenu(sources: [source, other], selectedID: source.id, favicon: { _ in favicon }) { selected = $0 }
+        NotificationCenter.default.addObserver(probe, selector: #selector(PickerTrackingProbe.began(_:)),
+            name: NSMenu.didBeginTrackingNotification, object: menu)
+        return menu
+    }
+    let host = NSHostingView(rootView: picker.frame(width: 54, height: 24))
+    let window = NSWindow(contentRect: NSRect(x: 30, y: 30, width: 54, height: 24),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false; window.contentView = host; window.orderFront(nil)
+    defer { window.close() }
+    host.layoutSubtreeIfNeeded()
+    let button = try #require(host.hitTest(NSPoint(x: 45, y: 12)) as? MediaSourceMenuButton.Button)
+    defer { NotificationCenter.default.removeObserver(probe) }
+    button.performClick(nil)
+    #expect(probe.tracked)
 }
 
 // @lat: [[lat.md/tests/media-tests#Media source selection]]
