@@ -7,7 +7,7 @@ Earlier prototype builds used the version `0.1` without a versioned changelog; `
 
 ## v0.13.1
 ### Fixed
-- Reduce background work on busy video pages by coalescing sidebar playback updates.
+- Reduce background work on busy video pages: unrelated page changes no longer send sidebar playback updates, and playback reports are limited to one per frame every 500 ms.
 
 ## v0.13.0
 ### Added

@@ -85,18 +85,24 @@ private final class FaviconTestNavigation: NSObject, WKNavigationDelegate {
 // @lat: [[lat.md/tests/favicons-tests#Favicon history navigation]]
 @Test @MainActor func faviconHistoryNavigation() async throws {
     _ = NSApplication.shared
-    let server = try await FaviconHTTPFixture.start()
+    let iconGate = DispatchGroup()
+    let server = try await FaviconHTTPFixture.start(iconGate: iconGate)
     defer { server.listener.cancel() }
     let configuration = WKWebViewConfiguration(); configuration.websiteDataStore = .nonPersistent()
     let web = FocusWebView(frame: .zero, configuration: configuration)
+    iconGate.enter()
     let page = PageController(address: server.url("/spa-media-page").absoluteString, webView: web)
     defer { page.media.detach(); web.stopLoading() }
-    for _ in 0..<200 where !server.paths.contains("/slow") { try await Task.sleep(for: .milliseconds(10)) }
-    try #require(server.paths.contains("/slow"))
-    try #require(page.media.sessions.first?.playing == true)
-    // A video site's client-side navigation changes the URL while its first
-    // favicon is loading, without triggering another didFinish callback.
-    _ = try await web.evaluateJavaScript("history.replaceState({}, '', '/watch?v=next'); void 0")
+    do {
+        defer { iconGate.leave() }
+        for _ in 0..<200 where !server.paths.contains("/slow") || page.media.sessions.first?.playing != true {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(server.paths.contains("/slow"))
+        try #require(page.media.sessions.first?.playing == true)
+        // Keep the first icon request pending across the same-document navigation.
+        _ = try await web.evaluateJavaScript("history.replaceState({}, '', '/watch?v=next'); void 0")
+    }
     for _ in 0..<200 where page.favicon == nil { try await Task.sleep(for: .milliseconds(20)) }
     #expect(page.favicon?.isValid == true)
     #expect(page.media.sessions.first?.playing == true)
@@ -489,7 +495,7 @@ private final class FaviconHTTPFixture: @unchecked Sendable {
     var paths: [String] { requests.compactMap { $0.split(separator: " ").dropFirst().first.map(String.init) } }
     func url(_ path: String) -> URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)\(path)")! }
     private init() throws { listener = try NWListener(using: .tcp, on: .any) }
-    @MainActor static func start(redirect: URL? = nil) async throws -> FaviconHTTPFixture {
+    @MainActor static func start(redirect: URL? = nil, iconGate: DispatchGroup? = nil) async throws -> FaviconHTTPFixture {
         let server = try FaviconHTTPFixture()
         let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 16,
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -532,7 +538,11 @@ private final class FaviconHTTPFixture: @unchecked Sendable {
                 }
                 let head = "HTTP/1.1 \(status)\r\n\(headers)Cache-Control: no-store\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
                 let response = Data(head.utf8) + body
-                if path == "/slow" || path == "/next" {
+                if path == "/slow", let iconGate {
+                    iconGate.notify(queue: .global()) {
+                        connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+                    }
+                } else if path == "/slow" || path == "/next" {
                     DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
                         connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
                     }
