@@ -269,6 +269,7 @@ public struct BrowserSession: Codable, Sendable {
     public var paneHeaderGlass: GlassAppearance?
     public var floatingPanelGlass: GlassAppearance?
     public var aiBubbleTransparency: Double?
+    public var aiBubbleFontSize: Int?
     // Legacy separate panel settings are read when the shared preference is absent.
     public var mediaPlayerGlass: GlassAppearance?
     public var chatComposerGlass: GlassAppearance?

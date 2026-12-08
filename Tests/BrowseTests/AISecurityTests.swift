@@ -264,6 +264,21 @@ private struct ApprovalChatProvider: Provider {
     chat.stop()
 }
 
+@Test @MainActor func aiSitePermissionGrouping() throws {
+    let suite = "AISitePermissionGrouping-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let settings = AISettings(defaults: defaults)
+    let origin = "https://sub.example.com:443"
+    settings.remember("click_element", origin: origin, enabled: true)
+    settings.rememberWebMCP("https://example.com:443", enabled: true)
+    settings.rememberWebMCP("https://notexample.com:443", enabled: true)
+    let restored = AISettings(defaults: defaults)
+    #expect(restored.configuredSites == ["example.com", "notexample.com"])
+    restored.clearSite("example.com")
+    #expect(AISettings(defaults: defaults).configuredSites == ["notexample.com"])
+}
+
 // @lat: [[lat.md/tests/ai-tests#Chat approval lifecycle]]
 @Test @MainActor func aiChatApprovalLifecycle() async throws {
     let fixture = SecurityFixture(); defer { fixture.clean() }

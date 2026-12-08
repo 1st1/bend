@@ -10,6 +10,7 @@ struct ChatSidebar: View {
     var onLeft = false
     var composerAppearance: GlassAppearance
     var bubbleTransparency: Double
+    var baseFontSize: CGFloat
     var close: () -> Void
     var settingsAction: () -> Void
     @ViewState private var inputFocused = false
@@ -18,10 +19,12 @@ struct ChatSidebar: View {
     @ViewState private var composerHeight: CGFloat = 110
 
     init(chat: TabChat, panelWidth: CGFloat = BrowserStore.defaultChatWidth, onLeft: Bool = false,
-         composerAppearance: GlassAppearance = .floatingPanelDefault, bubbleTransparency: Double = BrowserStore.defaultAIBubbleTransparency, aiSettings: AISettings = .shared, close: @escaping () -> Void, settings: @escaping () -> Void) {
+         composerAppearance: GlassAppearance = .floatingPanelDefault, bubbleTransparency: Double = BrowserStore.defaultAIBubbleTransparency,
+         baseFontSize: CGFloat = CGFloat(BrowserStore.defaultAIBubbleFontSize), aiSettings: AISettings = .shared, close: @escaping () -> Void, settings: @escaping () -> Void) {
         self.panelWidth = panelWidth; self.onLeft = onLeft; self.chat = chat; self.close = close; self.settingsAction = settings
         self.composerAppearance = composerAppearance
         self.bubbleTransparency = bubbleTransparency
+        self.baseFontSize = baseFontSize
         _settings = ObservedObject(wrappedValue: aiSettings)
     }
     var body: some View {
@@ -86,10 +89,10 @@ struct ChatSidebar: View {
                                         approve: { chat.approveAction($0) }, alwaysAllow: { chat.approveAction($0, rememberSite: true) },
                                         decline: { chat.declineAction($0) })
                                 } else if bubble.isUser {
-                                    ChatInlineText(text: AttributedString(bubble.text))
+                                    ChatInlineText(text: AttributedString(bubble.text), size: baseFontSize)
                                         .frame(width: promptWidth(bubble.text))
                                 } else {
-                                    ChatMarkdown(source: bubble.text, streaming: chat.running)
+                                    ChatMarkdown(source: bubble.text, streaming: chat.running, baseFontSize: baseFontSize)
                                 }
                             }
                                 .padding(.horizontal, bubble.kind == .text ? 12 : 4)
@@ -180,7 +183,7 @@ struct ChatSidebar: View {
         let bounds = (text as NSString).boundingRect(
             with: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: NSFont.systemFont(ofSize: 13)])
+            attributes: [.font: NSFont.systemFont(ofSize: baseFontSize)])
         return min(available, max(1, ceil(bounds.width)))
     }
 

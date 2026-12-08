@@ -631,6 +631,13 @@ private struct AppearanceSettingsView: View {
                 GlassSettingsSection(title: "Media player & AI chat input", appearance: $store.floatingPanelGlass, defaults: .floatingPanelDefault)
             }
             Section("AI chat bubbles") {
+                Stepper(value: $store.aiBubbleFontSize, in: BrowserStore.aiBubbleFontSizes) {
+                    HStack {
+                        Text("Base font size")
+                        Spacer()
+                        Text("\(store.aiBubbleFontSize) pt").monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
                 VStack(spacing: 10) {
                     HStack {
                         Text("Bubble transparency")
@@ -642,8 +649,12 @@ private struct AppearanceSettingsView: View {
                         Text("AI bubble transparency")
                     }.labelsHidden()
                 }
-                Button("Reset to Default") { store.aiBubbleTransparency = BrowserStore.defaultAIBubbleTransparency }
-                    .disabled(store.aiBubbleTransparency == BrowserStore.defaultAIBubbleTransparency)
+                Button("Reset to Default") {
+                    store.aiBubbleTransparency = BrowserStore.defaultAIBubbleTransparency
+                    store.aiBubbleFontSize = BrowserStore.defaultAIBubbleFontSize
+                }
+                .disabled(store.aiBubbleTransparency == BrowserStore.defaultAIBubbleTransparency
+                          && store.aiBubbleFontSize == BrowserStore.defaultAIBubbleFontSize)
             }
         }.formStyle(.grouped)
     }

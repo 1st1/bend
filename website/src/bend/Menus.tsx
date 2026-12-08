@@ -8,6 +8,7 @@ import type { Tab, Workspace, Action } from "./workspace";
 import { focused, tabPinned, urlOf } from "./workspace";
 
 import native from "./generated/actions.json";
+import {siteLabel} from "./generated/site-history";
 
 // Dispatch is platform-specific. Titles, separators and item order come from Swift.
 export function tabActions(tab: Tab, rows: Tab[], s: Workspace, send: (a: Action) => void) {
@@ -105,7 +106,18 @@ export function SiteMenu({
                   { label: labels.cancel },
                   {
                     label: labels.clear,
-                    run: () => send({ type: "clearSite", url }),
+                    run: () => {
+                      for (const stored of Object.keys(sessionStorage)) {
+                        if (!stored.startsWith("bend-demo:")) continue;
+                        for (const permission of permissions) {
+                          const suffix = `:${permission}`;
+                          if (stored.endsWith(suffix) && siteLabel(URL.parse(stored.slice("bend-demo:".length, -suffix.length))) === siteLabel(site)) {
+                            sessionStorage.removeItem(stored);
+                          }
+                        }
+                      }
+                      send({ type: "clearSite", url });
+                    },
                   },
                 ]
               : [

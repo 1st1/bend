@@ -4,7 +4,7 @@ import BrowseCore
 private typealias ChatHistoryState<Value> = SwiftUI.State<Value>
 
 struct ChatHistoryView: View {
-    let store: BrowserStore
+    @ObservedObject var store: BrowserStore
     @ObservedObject var history: ChatHistoryStore
     @ChatHistoryState private var query = ""
     @ChatHistoryState private var deleting: SavedChat?
@@ -72,8 +72,8 @@ struct ChatHistoryView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(bubble.isUser ? "You" : "Assistant").font(.caption).foregroundStyle(.secondary)
                                 if bubble.isUser {
-                                    ChatInlineText(text: AttributedString(bubble.text)).frame(maxWidth: .infinity, alignment: .leading)
-                                } else { ChatMarkdown(source: bubble.text) }
+                                    ChatInlineText(text: AttributedString(bubble.text), size: CGFloat(store.aiBubbleFontSize)).frame(maxWidth: .infinity, alignment: .leading)
+                                } else { ChatMarkdown(source: bubble.text, baseFontSize: CGFloat(store.aiBubbleFontSize)) }
                             }.padding(14).background(.primary.opacity(bubble.isUser ? 0.08 : 0.04), in: RoundedRectangle(cornerRadius: 12))
                         }
                     }

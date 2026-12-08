@@ -66,6 +66,8 @@ import BrowseCore
     #expect(store.paneHeaderGlass == .headerDefault)
     #expect(store.floatingPanelGlass == .floatingPanelDefault)
     #expect(store.aiBubbleTransparency == BrowserStore.defaultAIBubbleTransparency)
+    #expect(store.aiBubbleFontSize == 13)
+    store.aiBubbleFontSize = 18
     #expect(store.paneHighlight == PaneHighlight())
     #expect(store.paneHighlight.style == .none)
     store.aiBubbleTransparency = 0.73
@@ -103,6 +105,9 @@ import BrowseCore
     let secondary = BrowserStore(sessionFile: directory.appendingPathComponent("secondary.json"),
                                  persistentExtensions: false, sharedStore: store)
     #expect(secondary.aiBubbleTransparency == 0.73)
+    #expect(restored.aiBubbleFontSize == 18 && secondary.aiBubbleFontSize == 18)
+    secondary.aiBubbleFontSize = 90
+    #expect(store.aiBubbleFontSize == 24)
     secondary.aiBubbleTransparency = 2
     #expect(store.aiBubbleTransparency == 1)
     secondary.aiBubbleTransparency = -1

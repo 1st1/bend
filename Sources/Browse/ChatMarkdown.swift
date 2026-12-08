@@ -6,17 +6,25 @@ import Markdown
 struct ChatMarkdown: View {
     let source: String
     var streaming = false
+    var baseFontSize: CGFloat = CGFloat(BrowserStore.defaultAIBubbleFontSize)
 
     var body: some View {
-        ChatInlineText(text: AttributedString(), document: ChatMarkdownDocument.response(source, streaming: streaming))
+        ChatInlineText(text: AttributedString(), document: ChatMarkdownDocument.response(source, streaming: streaming, baseFontSize: baseFontSize))
     }
 }
 
 @MainActor enum ChatMarkdownDocument {
-    static func response(_ source: String, streaming: Bool) -> NSAttributedString {
+    static func response(_ source: String, streaming: Bool, baseFontSize: CGFloat = CGFloat(BrowserStore.defaultAIBubbleFontSize)) -> NSAttributedString {
         let math = ChatMath(source)
         let markdown = ChatStreamingMarkdown.visibleSource(math.markdown, streaming: streaming)
         let result = NSMutableAttributedString(attributedString: render(markdown))
+        let scale = baseFontSize / CGFloat(BrowserStore.defaultAIBubbleFontSize)
+        if scale != 1 {
+            result.enumerateAttribute(.font, in: NSRange(location: 0, length: result.length)) { value, range, _ in
+                guard let font = value as? NSFont else { return }
+                result.addAttribute(.font, value: NSFontManager.shared.convert(font, toSize: font.pointSize * scale), range: range)
+            }
+        }
         math.typeset(in: result)
         return result
     }

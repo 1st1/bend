@@ -100,6 +100,7 @@ struct BrowserView: View {
         if !store.isPrivate, store.openChats.contains(store.selectedTab.id), let chat = store.chats[store.selectedTab.id] {
             ChatSidebar(chat: chat, panelWidth: store.chatWidth, onLeft: store.sidebarSide == .right,
                 composerAppearance: store.floatingPanelGlass, bubbleTransparency: store.aiBubbleTransparency,
+                baseFontSize: CGFloat(store.aiBubbleFontSize),
                 close: { store.openChats.remove(chat.tabID) },
                 settings: { store.onSettingsRequested?(.ai) })
                 .id(chat.tabID)

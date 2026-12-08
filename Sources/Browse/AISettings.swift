@@ -1,6 +1,7 @@
 import SwiftUI
 import Security
 import AI
+import BrowseCore
 
 private typealias ViewState<Value> = SwiftUI.State<Value>
 
@@ -93,6 +94,19 @@ struct GatewayModel: Decodable, Identifiable, Sendable {
     private let defaults: UserDefaults
     @Published private(set) var webMCPSites: Set<String>
     @Published private(set) var toolSites: [String: Set<String>]
+
+    var configuredSites: [String] {
+        let origins = toolSites.values.reduce(webMCPSites) { $0.union($1) }
+        return Set(origins.compactMap { URL(string: $0).flatMap(SiteDisplayDomain.label) }).sorted()
+    }
+
+    func clearSite(_ site: String) {
+        func matches(_ origin: String) -> Bool { URL(string: origin).flatMap(SiteDisplayDomain.label) == site }
+        for (tool, origins) in toolSites {
+            for origin in origins where matches(origin) { remember(tool, origin: origin, enabled: false) }
+        }
+        for origin in webMCPSites where matches(origin) { rememberWebMCP(origin, enabled: false) }
+    }
 
     func remember(_ tool: String, origin: String, enabled: Bool) {
         if enabled { toolSites[tool, default: []].insert(origin) } else { toolSites[tool]?.remove(origin) }
@@ -707,17 +721,11 @@ struct AISettingsView: View {
                             Text(tool.summary).font(.caption).foregroundStyle(.secondary)
                         }
                     }.toggleStyle(.switch)
-                        ForEach((settings.toolSites[tool.rawValue] ?? []).sorted(), id: \.self) { origin in
-                            HStack {
-                                Text(origin).font(.caption)
-                                Spacer()
-                                Button("Ask Again") { settings.remember(tool.rawValue, origin: origin, enabled: false) }
-                            }
-                        }
                 }
                 Text("Applies to every chat. Disabled tools cannot execute, including in a running conversation.")
                     .font(.callout).foregroundStyle(.secondary)
             }
+            AISiteSettingsSection(settings: settings)
             if let error = settings.error { Text(error).foregroundStyle(.orange) }
         }.formStyle(.grouped).task {
             await settings.restore()

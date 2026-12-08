@@ -56,7 +56,9 @@ The location tool asks to share coordinates and accuracy with the AI provider be
 
 [[Sources/Browse/AIActionApproval.swift#AIActionApproval]] presents built-in tool requests for approval inside chat. Page actions can also use a user-granted site permission.
 
-Always allow on this site remembers the specific tool for the source page’s exact HTTP(S) origin after the approved action succeeds. Grants for selection, screenshot, navigation, pane creation, clicks, and fills are independent. Settings → AI → Tools offers Ask Again per tool and origin. System info and location have no page origin and remain one-time disclosures.
+Always allow on this site remembers the specific tool for the source page’s exact HTTP(S) origin after the approved action succeeds. Grants for selection, screenshot, navigation, pane creation, clicks, and fills are independent. System info and location have no page origin and remain one-time disclosures.
+
+Settings → AI → Site permissions groups exact-origin tool and WebMCP grants by registrable domain. Users can search by domain or origin and reset individual grants.
 
 [[Sources/Browse/ChatSidebar.swift#ChatActivityRow]] expands the pending tool card with its current page, destination or observed target, selector, and proposed text. Open in new pane, Open page, Click element, and Fill field approve exactly the displayed request; Skip declines it. No modal dialog or keyboard default grants approval. The controls remain outside the card's bounded scrolling detail area.
 
@@ -83,6 +85,8 @@ Up from an empty input recalls this conversation’s last sent prompt with its f
 ## Markdown messages
 
 [[Sources/Browse/ChatMarkdown.swift#ChatMarkdown]] renders assistant responses as native selectable Markdown while user messages remain literal text.
+
+Settings → Appearance → AI chat bubbles controls the base font size for user and assistant messages, including saved-chat previews. [[Sources/Browse/BrowserStore.swift#BrowserStore#aiBubbleFontSize]] persists the shared setting; headings, code, tables, and math scale relative to body text.
 
 [[Sources/Browse/ChatSidebar.swift#ChatSidebar]] right-aligns user bubbles, left-aligns assistant bubbles, and caps both message widths, including padding, at 90% of the transcript’s usable width. Short messages retain their natural bubble width; the cap follows chat-panel resizing. The AI chat bubbles group at the bottom of Settings → Appearance offers a continuous Bubble transparency slider, backed by [[Sources/Browse/BrowserStore.swift#BrowserStore#aiBubbleTransparency]]. It adjusts both accent-colored user and dark-grey assistant text-bubble backgrounds, from opaque at 0% to absent at 100%. The default gives a subtle fill; text, tool cards, and layout retain their existing appearance. The shared session preference updates open chats immediately and persists across restarts.
 

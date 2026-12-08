@@ -438,6 +438,20 @@ final class BrowserStore: ObservableObject {
     }
 
     static let defaultAIBubbleTransparency = 0.50
+    static let defaultAIBubbleFontSize = 13
+    static let aiBubbleFontSizes = 10...24
+    var aiBubbleFontSize: Int {
+        get {
+            if let sharedStore { return sharedStore.aiBubbleFontSize }
+            return min(Self.aiBubbleFontSizes.upperBound, max(Self.aiBubbleFontSizes.lowerBound,
+                         session.aiBubbleFontSize ?? Self.defaultAIBubbleFontSize))
+        }
+        set {
+            if let sharedStore { sharedStore.aiBubbleFontSize = newValue; return }
+            session.aiBubbleFontSize = min(Self.aiBubbleFontSizes.upperBound, max(Self.aiBubbleFontSizes.lowerBound, newValue))
+            saveSoon()
+        }
+    }
     var aiBubbleTransparency: Double {
         get {
             if let sharedStore { return sharedStore.aiBubbleTransparency }
@@ -964,6 +978,8 @@ final class BrowserStore: ObservableObject {
 
     func clearWebsiteData(for url: URL, in dataStore: WKWebsiteDataStore) async {
         guard WebsitePermission.origin(for: url) != nil, let site = SiteDisplayDomain.label(for: url) else { return }
+        if !isPrivate { AISettings.shared.clearSite(site) }
+        websiteSettings.clearSite(site)
         let owner = historyOwner
         owner.editHistory { $0.clear(site: site) }
         owner.historyDirty = true
@@ -1844,6 +1860,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     var lastPermissionBlocks: [String: Set<WebsitePermission>] = [:]
     let websiteSettings: WebsiteSettingsStore?
     private var websiteSettingsObservation: AnyCancellable?
+    private var clearedSiteObservation: AnyCancellable?
     private var zoomURL: URL?
     private var localDocumentDirectory: URL?
     private let externalApplications: ExternalApplicationLinks
@@ -1895,6 +1912,16 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         observeWebView()
         if let state { restore(state) }
         else { navigate(address) }
+        clearedSiteObservation = websiteSettings?.clearedSite.sink { [weak self] site in
+            guard let self else { return }
+            self.certificateExceptions = self.certificateExceptions.filter {
+                URL(string: "https://\($0.host)").flatMap(SiteDisplayDomain.label) != site
+            }
+            if self.webView.url.flatMap(SiteDisplayDomain.label) == site {
+                self.webMCPEnabledRevision = nil
+                self.permissionPrompt.cancel()
+            }
+        }
         websiteSettingsObservation = websiteSettings?.$values.sink { [weak self] values in
             guard let self else { return }
             self.applyWebsiteSecurity(values)

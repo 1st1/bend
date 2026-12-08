@@ -68,7 +68,7 @@ Regular windows share persistent preferences. Private windows inherit a temporar
 
 Removal covers cookies, caches, and other WebKit storage without changing Bend history, downloads, or website preferences. Private windows manage only their own ephemeral store; regular windows manage the shared profile store. Removal and refresh disable conflicting operations while work is in progress.
 
-The pane’s site menu also offers [[Sources/Browse/BrowserStore.swift#BrowserStore#clearWebsiteData|Clear Website Data and History]]. It confirms the displayed domain, removes its WebKit records from the pane’s data store, and clears matching visits and address-bar history choices for that profile.
+The pane’s site menu offers [[Sources/Browse/BrowserStore.swift#BrowserStore#clearWebsiteData|Clear Website Data & History & Settings]]. It confirms the displayed domain and clears matching WebKit records, visits, history choices, zoom, permission decisions, and HTTP exceptions. Open matching pages lose temporary WebMCP grants. Regular windows also clear the domain’s AI grants; private windows clear only their own website settings and data.
 
 ## Website settings database
 

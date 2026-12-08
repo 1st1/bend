@@ -6,6 +6,14 @@ import Testing
 
 // @lat: [[lat.md/tests/ai-tests#Markdown rendering]]
 @Test @MainActor func chatMarkdownRendering() throws {
+    let enlarged = ChatMarkdownDocument.response("# Header\n\nBody and `code`", streaming: false, baseFontSize: 20)
+    func font(_ text: String) throws -> NSFont {
+        let index = (enlarged.string as NSString).range(of: text).location
+        return try #require(enlarged.attribute(.font, at: index, effectiveRange: nil) as? NSFont)
+    }
+    #expect(try font("Body").pointSize == 20)
+    #expect(try font("Header").pointSize > 20)
+    #expect(try font("code").isFixedPitch)
     let document = Document(parsing: "**Bold** and *italic*, `code`, [source](https://example.com), [unsafe](javascript:alert(1))")
     let text = ChatMarkdownText.inline(document)
     #expect(String(text.characters) == "Bold and italic, code, source, unsafe")

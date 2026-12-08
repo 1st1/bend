@@ -7,6 +7,18 @@ import BrowseCore
 final class WebsiteSettingsStore: ObservableObject {
     @Published private(set) var values = WebsiteSettings()
     @Published private(set) var errorMessage: String?
+    let clearedSite = PassthroughSubject<String, Never>()
+
+    func clearSite(_ site: String) {
+        func matchesOrigin(_ origin: String) -> Bool { URL(string: origin).flatMap(SiteDisplayDomain.label) == site }
+        update { values in
+            values.zoomByHost = values.zoomByHost.filter { !matchesOrigin("https://\($0.key)") }
+            values.allowedPermissions = values.allowedPermissions.filter { !matchesOrigin($0.key) }
+            values.blockedPermissions = values.blockedPermissions.filter { !matchesOrigin($0.key) }
+            values.allowedHTTPOrigins = values.allowedHTTPOrigins.filter { !matchesOrigin($0) }
+        }
+        clearedSite.send(site)
+    }
     private var database: WebsiteSettingsDatabase?
     private let file: URL?
 

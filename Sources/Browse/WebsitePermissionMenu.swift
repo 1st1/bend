@@ -10,8 +10,8 @@ enum SiteMenuLabel: String, CaseIterable {
     case https = "HTTPS connection"
     case unencrypted = "Connection is not encrypted"
     case certificates = "View HTTPS Certificates…"
-    case clearData = "Clear Website Data and History…"
-    case confirmClear = "Clear website data and history?"
+    case clearData = "Clear Website Data & History & Settings…"
+    case confirmClear = "Clear website data, history, and settings?"
     case cancel = "Cancel"
     case clear = "Clear"
 }
@@ -90,7 +90,7 @@ struct WebsitePermissionMenu: View {
                     Task { await clearWebsiteData(url, dataStore) }
                 }
             } message: { url in
-                Text("Remove cookies, storage, caches, and browsing history for \(SiteDisplayDomain.label(for: url) ?? url.absoluteString) and its subdomains? This may sign you out.")
+                Text("Remove cookies, storage, browsing history, AI permissions, and website settings for \(SiteDisplayDomain.label(for: url) ?? url.absoluteString) and its subdomains? This may sign you out.")
             }
         .help((page.isStartPage ? page.address : (page.committedSiteURL.flatMap(WebsitePermission.origin) ?? "Page")) + " — " + (capturing ? "Camera or microphone in use — website permissions" : SiteMenuLabel.title.rawValue))
         .accessibilityLabel([securityLabel, capturing ? "Capture controls and website permissions" : SiteMenuLabel.title.rawValue]

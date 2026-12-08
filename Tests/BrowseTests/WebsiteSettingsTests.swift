@@ -10,6 +10,12 @@ import WebKit
     defer { try? FileManager.default.removeItem(at: root) }
     let store = BrowserStore(sessionFile: root.appendingPathComponent("session.json"), persistentExtensions: false)
     let data = WKWebsiteDataStore.nonPersistent()
+    let prefs = store.websiteSettings
+    for host in ["login.example.com", "notexample.com"] {
+        prefs.setZoom(1.5, forHost: host)
+        prefs.allowHTTP(for: URL(string: "http://\(host)")!)
+        prefs.setPermission(.allow, permission: .camera, origin: "https://\(host):443")
+    }
     for host in ["example.com", "login.example.com", "notexample.com"] {
         let cookie = try #require(HTTPCookie(properties: [.domain: host, .path: "/", .name: "session", .value: host]))
         await data.httpCookieStore.setCookie(cookie)
@@ -19,6 +25,9 @@ import WebKit
     await store.clearWebsiteData(for: URL(string: "https://www.example.com/")!, in: data)
     #expect(await data.httpCookieStore.allCookies().map(\.value) == ["notexample.com"])
     #expect(store.history.visits.map(\.title) == ["notexample.com"])
+    #expect(Set(prefs.values.zoomByHost.keys) == ["notexample.com"])
+    #expect(prefs.values.permissionOrigins == ["https://notexample.com:443"])
+    #expect(prefs.values.allowedHTTPOrigins == ["http://notexample.com:80"])
 }
 
 // @lat: [[lat.md/tests/settings-tests#Website security preferences]]
