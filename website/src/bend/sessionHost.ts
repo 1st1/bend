@@ -100,6 +100,10 @@ export function recentRows(s:Workspace){
     {address:p.address,isStartPage:p.address.startsWith('bend:')},tab.pages.length,native.sidebarFavorite(host,tab))}});
 }
 export const pinnedReturn=(s:Workspace,p:Leaf)=>native.pinnedReturnAddress({session:s,existingController:()=>p},p.id);
+export function paneReturn(s:Workspace,p:Leaf) {
+  const saved = p.isPinned ? p.pinnedAddress : s.favorites.find(f => f.id === p.favoriteID)?.address;
+  return saved && saved.split("#", 1)[0] !== p.address.split("#", 1)[0] ? saved : null;
+}
 const backSettings = { closeLinkTabOnBack: linkTabBack, closeLinkPaneOnBack: linkPaneBack };
 export function canNavigateBack(s: Workspace, p: Leaf) {
   return native.canGoBack({ ...backSettings, session: s, existingController: () => controller(s, p) }, p.id);

@@ -14,5 +14,5 @@ export type PaneBindings = {
   focused:boolean; hovered:boolean; pinned:boolean;
   back: boolean; forward: boolean; start: boolean; loading: boolean; zoomed: boolean;
   pageCount: number; returnAddress?: string; permissions: ReactNode; pinClose: ReactNode;
-  act: (action: "focus" | "back" | "forward" | "reload" | "stop" | "zoom" | "returnPinned") => void;
+  act: (action: "focus" | "back" | "forward" | "reload" | "stop" | "zoom" | "returnPane") => void;
 };

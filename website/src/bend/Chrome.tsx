@@ -566,7 +566,12 @@ export function Pane({
               case "back": case "forward": return send({type: action});
               case "reload": return setReload(n => n + 1);
               case "zoom": return toggleZoom();
-              case "returnPinned": return send({type:action,id:pane.id});
+              case "returnPane":
+                if (returnAddress) {
+                  send({type:"focus",id:pane.id});
+                  send({type:"navigate",url:returnAddress});
+                }
+                return;
               case "stop": return; // Embedded documents expose no WebKit loading controller.
             }
           }}

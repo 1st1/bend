@@ -23,12 +23,12 @@ function expr(n){
   if(n._kind==='unresolved_member_expr'&&['left','right'].includes(n.name))return JSON.stringify(n.name);
   if(n._kind==='call_expr'&&tag(n)==='canGoBack')return 'p.back';
   if(n._kind==='prefix_unary_expr'&&tag(n)==='!')return '!'+expr(only(args(n)));
-  if(n._kind==='pattern' && tag(n.initializer)==='pinnedReturnAddress')return 'p.returnAddress';
+  if(n._kind==='pattern' && tag(n.initializer)==='paneReturnAddress')return 'p.returnAddress';
   if(n._kind==='sequence_expr')return n.elements.map(x=>x._kind==='ternary_expr'?`? ${expr(x.then_expr)} :`:({'||':'||','&&':'&&','||':'||','==':'===','>':'>'}[x.name]??expr(x))).join(' ');
   const v=bindings[path(n)];assert(v,`Unsupported expression ${path(n)} (${n._kind})`);return v;
 }
 const effect={'store.focus':'focus','store.goBack':'back','controller.webView.goForward':'forward',
-  'controller.webView.stopLoading':'stop','controller.webView.reload':'reload','store.toggleZoom':'zoom','store.returnToPinnedURL':'returnPinned'};
+  'controller.webView.stopLoading':'stop','controller.webView.reload':'reload','store.toggleZoom':'zoom','store.returnToPaneAddress':'returnPane'};
 function action(n){
   if(n._kind==='if_stmt')return `if (${expr(only(n.conditions))}) { ${n.then_stmt.elements.map(action).join(' ')} }`+(n.else_stmt?` else ${action(n.else_stmt)}`:'');
   const method=path(n.fn), op=effect[method];

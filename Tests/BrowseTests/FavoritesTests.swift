@@ -19,6 +19,10 @@ import BrowseCore
     #expect(store.addFavorite(original.id) == id)
     #expect(!store.sidebarTabs.contains { $0.id == original.id })
     #expect(store.existingController(for: original.focusedPane) == nil)
+    store.editTab(original.id) { $0.pages[0].address += "#message" }
+    #expect(store.paneReturnAddress(original.focusedPane) == nil)
+    store.editTab(original.id) { $0.pages[0].address = "https://example.com/inbox?filter=new#message" }
+    #expect(store.paneReturnAddress(original.focusedPane) == "https://example.com/inbox")
     store.editTab(original.id) { $0.pages[0].address = "https://example.com/message/42" }
     store.newTab(address: "bend://guide")
     store.openFavorite(id)

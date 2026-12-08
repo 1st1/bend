@@ -5,7 +5,7 @@ import {tearOff} from "./dragPreview";
 import {ContextMenu} from "../macos/ContextMenu";
 import {linkHit,type LinkTarget} from "./linkTarget";
 import {restoreWorkspace,serializeWorkspace} from "./restoreWorkspace";
-import {recentRows,mayFavorite,pinnedReturn,canNavigateBack} from "./sessionHost";
+import {recentRows,mayFavorite,pinnedReturn,paneReturn,canNavigateBack} from "./sessionHost";
 import {hostsControls,linkOptions,linkMenuChoices} from "./generated/navigation-policy";
 import "./app.css";
 import { BrowserShell } from "./generated/BrowserChrome";
@@ -444,7 +444,7 @@ export default function Bend({
               session={()=>liveSession.current}
               dropPane={(frame,point,owner,id)=>tearOff(frame,point,liveSession.current,owner,send,id)}
               option={option} canForward={navigationFor(s,pane).cursor+1<navigationFor(s,pane).history.length}
-              canBack={canNavigateBack(s,pane)} returnAddress={pinnedReturn(s,pane)}
+              canBack={canNavigateBack(s,pane)} returnAddress={paneReturn(s,pane)}
               hostsControls={hostsControls(sidebarVisible,false,pane.id,zoomed?p.id:null,leaves(t.layout)[0].id)}
               pane={pane}
               active={pane.id === p.id}

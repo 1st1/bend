@@ -796,11 +796,11 @@ struct BrowserPane: View {
                                 .background(WindowDragArea(excluded: true))
                         }
                     }
-                    if let address = store.pinnedReturnAddress(pageID) {
-                        iconButton("arrow.uturn.backward", "Return to Pinned URL", foregroundColor: .accentColor) {
-                            store.returnToPinnedURL(pageID)
+                    if let address = store.paneReturnAddress(pageID) {
+                        iconButton("arrow.uturn.backward", pinned ? "Return to Pinned URL" : "Return to Favorite URL", foregroundColor: .accentColor) {
+                            store.returnToPaneAddress(pageID)
                         }
-                        .help("Return to Pinned URL: \(address)")
+                        .help("Return to \(address)")
                         .background(WindowDragArea(excluded: true, identifier: "pinnedReturnControl"))
                     }
                     if pinned || focused || paneHovered {

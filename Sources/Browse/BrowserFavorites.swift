@@ -33,6 +33,21 @@ extension BrowserStore {
         return favorites.first { $0.id == page.favoriteID }
     }
 
+    func paneReturnAddress(_ pageID: UUID) -> String? {
+        guard let page = selectedTab.pages.first(where: { $0.id == pageID }) else { return nil }
+        let saved = page.isPinned ? page.pinnedAddress : favorites.first { $0.id == page.favoriteID }?.address
+        let current = existingController(for: pageID)?.address ?? page.address
+        guard let saved, saved.prefix(while: { $0 != "#" }) != current.prefix(while: { $0 != "#" }) else { return nil }
+        return saved
+    }
+
+    func returnToPaneAddress(_ pageID: UUID) {
+        guard let address = paneReturnAddress(pageID),
+              let page = selectedTab.pages.first(where: { $0.id == pageID }) else { return }
+        focus(pageID)
+        controller(for: page).navigate(address)
+    }
+
     func canFavorite(_ tab: BrowserTab) -> Bool {
         guard !isPrivate, let page = favoritePage(in: tab), favorite(for: tab) == nil,
               SidebarFavorite.websiteURL(page.address) != nil else { return false }

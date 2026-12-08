@@ -19,7 +19,7 @@ export function PaneTools(p: PaneBindings) {
     <IconButton name={"Forward · ⌘]"} disabled={p.start || !p.forward} onClick={() => { p.act("focus"); p.act("forward"); }}><Symbol name={"chevron.right"} /></IconButton>
     <IconButton name={p.loading ? "Stop loading" : "Reload · ⌘R"} disabled={p.start} onClick={() => { p.act("focus"); if (p.loading) { p.act("stop"); } else if (!p.start) { p.act("reload"); } }}><Symbol name={p.loading ? "xmark" : "arrow.clockwise"} /></IconButton>
     {p.permissions}{(p.pageCount > 1) && <><IconButton name={p.zoomed ? "Restore split layout · ⌘⇧↩" : "Maximize pane · ⌘⇧↩"} disabled={false} onClick={() => { p.act("zoom"); }}><Symbol name={p.zoomed ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"} /></IconButton></>}</>}
-    {(p.returnAddress) && <><IconButton name={"Return to Pinned URL"} disabled={false} onClick={() => { p.act("returnPinned"); }}><Symbol name={"arrow.uturn.backward"} /></IconButton></>}
+    {(p.returnAddress) && <><IconButton name={p.pinned ? "Return to Pinned URL" : "Return to Favorite URL"} disabled={false} onClick={() => { p.act("returnPane"); }}><Symbol name={"arrow.uturn.backward"} /></IconButton></>}
     {(p.pinned || p.focused || p.hovered) && <>{p.pinClose}</>}
   </div>;
 }
