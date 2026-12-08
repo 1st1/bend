@@ -5,6 +5,10 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.13.2
+### Fixed
+- Sign-in popups can now return results to the site that opened them. In Settings → Navigation, choose to open website popups in a tab (default), open a separate window, or block them.
+
 ## v0.13.1
 ### Fixed
 - Reduce background work on busy video pages: unrelated page changes no longer send sidebar playback updates, and playback reports are limited to one per frame every 500 ms.
