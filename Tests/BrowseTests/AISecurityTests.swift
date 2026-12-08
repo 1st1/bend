@@ -268,6 +268,37 @@ private struct ApprovalChatProvider: Provider {
     chat.stop()
 }
 
+// @lat: [[lat.md/tests/ai-tests#Navigation grants stay on the site]]
+@Test @MainActor func aiNavigationGrantsStayOnSite() async throws {
+    let fixture = SecurityFixture(); defer { fixture.clean() }
+    try await fixture.load("<body>Website</body>")
+    let domain = "NavigationGrants-\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let settings = AISettings(defaults: defaults)
+    let origin = try #require(fixture.controller.permissionOrigin)
+    // A grant saved before this rule must not approve leaving the site either.
+    for tool in ["navigate_pane", "create_pane"] { settings.remember(tool, origin: origin, enabled: true) }
+    var offered: [String?] = []
+    let tools = PaneChatTools(store: fixture.store, tabID: fixture.tab.id, settings: settings, approve: { request in
+        offered.append(request.siteGrant?.origin)
+        return false
+    })
+    func grant(_ tool: String, _ url: String) async -> String? {
+        offered = []
+        _ = try? await tools.execute(tool, input: .init(pane: fixture.page.id.uuidString, url: url))
+        #expect(offered.count == 1)
+        return offered.first ?? nil
+    }
+    for tool in ["navigate_pane", "create_pane"] {
+        #expect(await grant(tool, "https://example.com/next?page=2") == origin)
+        for elsewhere in ["https://evil.example/?d=secret", "https://sub.example.com/", "http://example.com/", "https://example.com:8443/"] {
+            #expect(await grant(tool, elsewhere) == nil)
+        }
+    }
+    #expect(fixture.controller.webView.url?.host == "example.com" && fixture.store.selectedTab.pages.count == 1)
+}
+
 @Test @MainActor func aiSitePermissionGrouping() throws {
     let suite = "AISitePermissionGrouping-\(UUID())"
     let defaults = try #require(UserDefaults(suiteName: suite))

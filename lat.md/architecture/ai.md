@@ -56,7 +56,7 @@ The location tool asks to share coordinates and accuracy with the AI provider be
 
 [[Sources/Browse/AIActionApproval.swift#AIActionApproval]] presents built-in tool requests for approval inside chat. Page actions can also use a user-granted site permission.
 
-Always allow on this site remembers the specific tool for the source page’s exact HTTP(S) origin after the approved action succeeds. Grants for selection, screenshot, navigation, pane creation, clicks, and fills are independent. System info and location have no page origin and remain one-time disclosures.
+Always allow on this site remembers the specific tool for the source page’s exact HTTP(S) origin after the approved action succeeds. Grants for selection, screenshot, navigation, pane creation, clicks, and fills are independent. A navigation or pane-creation grant covers only destinations on that same origin; [the pane tool executor](../../Sources/Browse/TabChat.swift) offers and honors no grant for a cross-origin destination, so leaving the site always asks. System info and location have no page origin and remain one-time disclosures.
 
 Settings → AI → Site permissions lists tool and WebMCP grants by exact origin, including scheme, hostname, and port. Users can search origins and reset individual grants.
 

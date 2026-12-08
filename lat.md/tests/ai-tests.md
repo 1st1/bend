@@ -164,6 +164,10 @@ Revoking the grant blocks the call. A same-origin route change or tool re-regist
 
 [[Tests/BrowseTests/AISecurityTests.swift#aiRememberSiteActions]] checks that a remembered click or fill persists for the approved tool, does not authorize the other tool, and prompts again after revocation.
 
+## Navigation grants stay on the site
+
+[[Tests/BrowseTests/AISecurityTests.swift#aiNavigationGrantsStayOnSite]] verifies navigation and pane creation offer a site grant only for same-origin destinations. Other hosts, subdomains, schemes, and ports always ask, even when a grant is already saved.
+
 ## Page read field privacy
 
 [[Tests/BrowseTests/AISecurityTests.swift#aiPageReadFieldPrivacy]] excludes password values, textarea drafts, editable content, and select contents from page text and ancestor labels without modifying the live page.

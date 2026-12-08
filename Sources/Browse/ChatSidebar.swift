@@ -357,7 +357,8 @@ struct ChatActivityRow: View {
     @ViewBuilder private func approvalOptions(_ request: AIActionApproval.Request) -> some View {
         Button("Skip") { decline(request.id) }.buttonStyle(.bordered)
         if let site = request.siteGrant {
-            Button("Always allow on this site") { alwaysAllow(request.id) }
+            let navigation = request.action == .navigate || request.action == .create
+            Button(navigation ? "Always allow within this site" : "Always allow on this site") { alwaysAllow(request.id) }
                 .buttonStyle(.bordered)
                 .help("\(request.action.buttonTitle): always allow on \(site.origin)")
         }

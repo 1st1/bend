@@ -628,9 +628,10 @@ final class PaneChatTools {
             }
         }
         var siteGrant: AIActionApproval.SiteGrant?
-        func confirm(_ proposed: AIActionApproval.Request) async throws {
+        // A site grant never covers leaving the site: cross-origin destinations always ask.
+        func confirm(_ proposed: AIActionApproval.Request, grantable: Bool = true) async throws {
             var request = proposed
-            if !controller.isStartPage, let source, let origin = WebsitePermission.origin(for: source) {
+            if grantable, !controller.isStartPage, let source, let origin = WebsitePermission.origin(for: source) {
                 siteGrant = .init(origin: origin)
                 request.siteGrant = siteGrant
             }
@@ -651,8 +652,9 @@ final class PaneChatTools {
                   address.count <= 8192,
                   (address == "bend://log" || ["http", "https"].contains(url.scheme?.lowercased() ?? "")), url.host != nil,
                   url.user == nil, url.password == nil else { throw AIError.configuration("Use an HTTP(S) URL without credentials or bend://log.") }
+            let sameOrigin = source.flatMap(WebsitePermission.origin) == WebsitePermission.origin(for: url)
             try await confirm(.init(callID: callID, action: name == "create_pane" ? .create : .navigate, page: source?.absoluteString ?? page.address,
-                                    destination: address))
+                                    destination: address), grantable: sameOrigin)
             if name == "create_pane" {
                 store.openPane(address: address, toRightOf: id, fromMainFrame: false)
                 guard let created = store.selectedTab.pages.first(where: { $0.id == store.selectedTab.focusedPane }),
