@@ -4,6 +4,12 @@ Modified clicks, link context menus, and destination previews.
 
 See [[lat.md/tests/link-navigation-tests|Test coverage]].
 
+## Scripted popups
+
+WebKit gates scripted popups on user activation. Settings → Navigation can open them in a foreground tab (default), open a separate browser window, or block them. [[Sources/Browse/BrowserStore.swift#BrowserStore#popupBehavior]] applies across regular and private windows.
+
+Both destinations use WebKit’s related view, preserving the original request, website data store and opener. A popup can start at `about:blank`, navigate, message its opener and close its own pane through [[Sources/Browse/BrowserStore.swift#PageController#webViewDidClose]]. A separate popup window closes when its popup is the sole remaining page. See [[lat.md/tests/link-navigation-tests#Sign-in popup round trip]].
+
 ## Option-click event routing
 
 [[Sources/Browse/OptionClickObserver.swift#OptionClickObserver]] captures trusted Option-left-clicks on HTTP(S) links in an isolated content world, cancelling WebKit's default before it can bypass navigation policy on macOS 26.

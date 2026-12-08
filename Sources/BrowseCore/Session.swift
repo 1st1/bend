@@ -5,6 +5,7 @@ import Network
 public enum SplitAxis: String, Codable, Sendable { case horizontal, vertical }
 public enum CommandClickDestination: String, Codable, Sendable { case newPane, dedicatedPane, newTab }
 public enum LinkOpenDestination: String, Codable, Sendable { case newTab, newPane, newWindow }
+public enum PopupBehavior: String, Codable, Sendable { case newTab, newWindow, block }
 
 // @lat: [[lat.md/architecture/pane-layout#Tiling model]]
 public indirect enum PaneLayout: Codable, Equatable, Sendable {
@@ -261,6 +262,7 @@ public struct BrowserSession: Codable, Sendable {
     public var commandClickOpensNewTab: Bool?
     public var commandClickDestination: CommandClickDestination?
     public var commandShiftClickDestination: LinkOpenDestination?
+    public var popupBehavior: PopupBehavior?
     public var optionClickDestination: LinkOpenDestination?
     public var closeLinkTabOnBack: Bool?
     public var closeLinkPaneOnBack: Bool?

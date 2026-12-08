@@ -52,13 +52,14 @@ final class BrowserWindows {
         return result
     }
 
-    private func create(id: String, fresh: Bool, show: Bool, isPrivate: Bool = false, address: String = "bend://start", shellFirst: Bool = false) -> BrowserWindowSession {
+    private func create(id: String, fresh: Bool, show: Bool, isPrivate: Bool = false, address: String = "bend://start", shellFirst: Bool = false, popupView: FocusWebView? = nil) -> BrowserWindowSession {
         let store = id == "main" ? sharedStore : BrowserStore(
             sessionFile: root.appendingPathComponent("Windows/\(id).json"), sharedStore: sharedStore, isPrivate: isPrivate)
         if fresh {
             let tab = BrowserTab(title: "New tab", pages: [Page(address: address)])
             store.session.workspaces = [Workspace(name: "Tabs", tabs: [tab])]
             store.session.selectedTab = tab.id
+            if let popupView { _ = store.controller(for: tab.pages[0], popupView: popupView) }
         }
         let previous = active?.window
         let context = BrowserWindowSession(id: id, store: store, shellFirst: shellFirst)
@@ -82,6 +83,22 @@ final class BrowserWindows {
             }
         }
         store.onNewLinkWindow = { [weak self] address in self?.openLinkInNewWindow(address, isPrivate: isPrivate) }
+        store.onNewPopupWindow = { [weak self] configuration, address in
+            guard let self else { return nil }
+            let view = FocusWebView(frame: .zero, configuration: configuration)
+            _ = create(id: UUID().uuidString, fresh: true, show: true, isPrivate: isPrivate, address: address, popupView: view)
+            save()
+            return view
+        }
+        if popupView != nil {
+            let popupID = store.selectedTab.pages[0].id
+            store.closeSolePopupWindow = { [weak context] id in
+                guard id == popupID, let context,
+                      context.store.session.workspaces.flatMap(\.tabs).flatMap(\.pages).map(\.id) == [id] else { return false }
+                context.window.close()
+                return true
+            }
+        }
         store.onSettingsRequested = { [weak self] section in self?.onSettings?(section) }
         store.onEmptiedByTransfer = { [weak self, weak context] destination in
             guard let self, let context, self.windows.count > 1,

@@ -101,6 +101,62 @@ private final class LinkAction: WKNavigationAction {
     #expect(tabs == [action.destination.absoluteString])
 }
 
+// @lat: [[lat.md/tests/link-navigation-tests#Sign-in popup round trip]]
+@Test @MainActor func signInPopupRoundTrip() async throws {
+    _ = NSApplication.shared
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let windows = BrowserWindows(root: dir, persistentExtensions: false)
+    let store = windows.newPrivateWindow(show: false).store
+    defer { for context in windows.windows { context.window.close() } }
+    #expect(store.popupBehavior == .newTab)
+    let original = store.selectedTab
+    let web = store.controller(for: try #require(original.pages.first)).webView
+    web.loadHTMLString("""
+        <script>
+        window.blocked = window.open('about:blank') === null;
+        window.addEventListener('message', e => window.reply = e.data);
+        </script>
+        """, baseURL: URL(string: "https://example.test/"))
+    for _ in 0..<250 {
+        if (try? await web.evaluateJavaScript("typeof blocked !== 'undefined'")) as? Bool == true { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(try await web.evaluateJavaScript("blocked") as? Bool == true)
+    // WKWebView evaluates client-initiated JavaScript with user activation.
+    try #require(try await web.evaluateJavaScript("window.open('about:blank') !== null") as? Bool == true)
+    try #require(store.selectedTab.id != original.id)
+    let popup = store.controller(for: try #require(store.selectedTab.pages.first)).webView
+    _ = try await popup.evaluateJavaScript("opener.postMessage('signed in', '*'); window.close()")
+    for _ in 0..<250 {
+        if store.selectedTab.id == original.id,
+           (try? await web.evaluateJavaScript("window.reply")) as? String == "signed in" { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(store.selectedTab.id == original.id)
+    #expect(try await web.evaluateJavaScript("window.reply") as? String == "signed in")
+    windows.sharedStore.popupBehavior = .block
+    #expect(try await web.evaluateJavaScript("window.open('about:blank') === null") as? Bool == true)
+    #expect(windows.windows.count == 1 && store.selectedTab.id == original.id)
+
+    windows.sharedStore.popupBehavior = .newWindow
+    try #require(try await web.evaluateJavaScript("window.open('about:blank') !== null") as? Bool == true)
+    try #require(windows.windows.count == 2)
+    let other = try #require(windows.windows.last).store
+    #expect(other.isPrivate && store.selectedTab.id == original.id)
+    let separate = other.controller(for: other.selectedTab.pages[0]).webView
+    #expect(separate.configuration.websiteDataStore === web.configuration.websiteDataStore)
+    _ = try await separate.evaluateJavaScript("opener.postMessage('window result', '*'); window.close()")
+    for _ in 0..<250 {
+        if windows.windows.count == 1,
+           (try? await web.evaluateJavaScript("window.reply")) as? String == "window result" { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(windows.windows.count == 1)
+    #expect(try await web.evaluateJavaScript("window.reply") as? String == "window result")
+    #expect(BrowserWindows(root: dir, persistentExtensions: false).sharedStore.popupBehavior == .newWindow)
+}
+
 // @lat: [[lat.md/tests/link-navigation-tests#Configurable link destination]]
 @Test @MainActor func configurableLinkDestination() throws {
     _ = NSApplication.shared

@@ -492,6 +492,15 @@ private struct NavigationSettingsView: View {
                 linkPicker("Option-click a link", selection: $store.optionClickDestination)
                 linkPicker("Command-Shift-click a link", selection: $store.commandShiftClickDestination)
             }
+            Section("Popups") {
+                Picker("Website popups", selection: $store.popupBehavior) {
+                    Text("Open in a new tab").tag(PopupBehavior.newTab)
+                    Text("Open in a separate window").tag(PopupBehavior.newWindow)
+                    Text("Block all popups").tag(PopupBehavior.block)
+                }
+                Text("Popups opened without a user action are always blocked.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Back Navigation") {
                 Toggle("Close link-opened tabs when going back past the first page", isOn: $store.closeLinkTabOnBack)
                 Toggle("Close link-opened panes when going back past the first page", isOn: $store.closeLinkPaneOnBack)

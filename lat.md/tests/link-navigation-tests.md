@@ -20,6 +20,10 @@ Opening a link splits its source pane to the right even when another pane is foc
 
 [LinkNavigationTests.swift](../../Tests/BrowseTests/LinkNavigationTests.swift) verifies that Command-clicking a new-window link opens a pane without creating a tab. An ordinary new-window link still creates a tab.
 
+## Sign-in popup round trip
+
+[[Tests/BrowseTests/LinkNavigationTests.swift#signInPopupRoundTrip]] checks automatic and explicit blocking, opener messaging and closure in both destinations, private storage continuity, and preference persistence.
+
 ## Configurable link destination
 
 [LinkNavigationTests.swift](../../Tests/BrowseTests/LinkNavigationTests.swift) verifies live Command-click destination changes on an existing controller, adjacent placement, source preservation, ordinary new-window behavior, and main-frame opener tracking.

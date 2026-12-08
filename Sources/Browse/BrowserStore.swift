@@ -60,6 +60,8 @@ final class BrowserStore: ObservableObject {
     var onEmptiedByTransfer: ((BrowserStore) -> Void)?
     var onNewWindowDrop: ((UUID, UUID?, NSPoint) -> Bool)?
     var onNewLinkWindow: ((String) -> Void)?
+    var onNewPopupWindow: ((WKWebViewConfiguration, String) -> WKWebView?)?
+    var closeSolePopupWindow: ((UUID) -> Bool)?
     private struct PendingAddressEntry {
         let tabID: UUID
         let paneID: UUID
@@ -357,6 +359,15 @@ final class BrowserStore: ObservableObject {
         set {
             if let sharedStore { sharedStore.optionClickDestination = newValue; return }
             session.optionClickDestination = newValue
+            saveSoon()
+        }
+    }
+
+    var popupBehavior: PopupBehavior {
+        get { sharedStore?.popupBehavior ?? session.popupBehavior ?? .newTab }
+        set {
+            if let sharedStore { sharedStore.popupBehavior = newValue; return }
+            session.popupBehavior = newValue
             saveSoon()
         }
     }
@@ -790,7 +801,8 @@ final class BrowserStore: ObservableObject {
     }
 
     func newTab(in workspace: UUID? = nil, address: String = "bend://start", linkOpener: UUID? = nil, originPageID: UUID? = nil,
-                closeIfDownload: Bool = false, afterCurrent: Bool = false, inBackground: Bool = false) {
+                closeIfDownload: Bool = false, afterCurrent: Bool = false, inBackground: Bool = false,
+                popupView: FocusWebView? = nil) {
         let address = AddressResolver.canonicalAddress(address)
         let previousTabID = session.selectedTab
         let index = session.workspaces.firstIndex { $0.id == workspace }
@@ -804,6 +816,7 @@ final class BrowserStore: ObservableObject {
         if let linkOpener { linkOpeners[tab.pages[0].id] = linkOpener }
         let insertion = afterCurrent ? session.workspaces[index].tabs.firstIndex { $0.id == previousTabID }.map { $0 + 1 } : nil
         session.workspaces[index].tabs.insert(tab, at: insertion ?? session.workspaces[index].tabs.count)
+        if let popupView { _ = controller(for: tab.pages[0], popupView: popupView) }
         if inBackground {
             saveSoon()
         } else {
@@ -1242,13 +1255,17 @@ final class BrowserStore: ObservableObject {
     }
 
     func controller(for page: Page) -> PageController {
+        controller(for: page, popupView: nil)
+    }
+
+    func controller(for page: Page, popupView: FocusWebView?) -> PageController {
         if let existing = browsers[page.id] { return existing }
         let extensionURL = URL(string: page.address).flatMap {
             ["webkit-extension", "safari-web-extension"].contains($0.scheme ?? "") ? $0 : nil
         }
         let sleeping = (sleepingPanes.removeValue(forKey: page.id) ?? navigationArchive?.read(page.id)).flatMap { $0.address == page.address ? $0 : nil }
         let hasLinkOrigin = session.workspaces.flatMap(\.tabs).contains { $0.originTabID != nil && $0.pages.contains { $0.id == page.id } }
-        let controller = PageController(address: extensionURL == nil ? page.address : "bend://start", paneID: page.id, isPrivate: isPrivate, websiteSettings: websiteSettings, faviconCache: faviconCache, seedCloseHistory: CloseHistoryPolicy.seedsController(linkTab: hasLinkOrigin, linkPane: page.originPageID != nil), downloads: downloads, searchEngine: searchEngine, customSearchEngine: customSearchEngine, restoring: extensionURL == nil ? sleeping : nil, trackSleep: sleepPreferences.enabled, configure: { [weak self] configuration in
+        let controller = PageController(address: extensionURL == nil ? page.address : "bend://start", paneID: page.id, isPrivate: isPrivate, webView: popupView, isWebKitPopup: popupView != nil, websiteSettings: websiteSettings, faviconCache: faviconCache, seedCloseHistory: popupView == nil && CloseHistoryPolicy.seedsController(linkTab: hasLinkOrigin, linkPane: page.originPageID != nil), downloads: downloads, searchEngine: searchEngine, customSearchEngine: customSearchEngine, restoring: extensionURL == nil ? sleeping : nil, trackSleep: sleepPreferences.enabled, configure: { [weak self] configuration in
             self?.configureWebView(configuration)
         })
         bindController(controller, to: page)
@@ -1342,6 +1359,21 @@ final class BrowserStore: ObservableObject {
         }
         controller.onNewTab = { [weak self] address in self?.newTab(address: address, originPageID: page.id, afterCurrent: true, inBackground: true) }
         controller.onNewPane = { [weak self] address in self?.openPane(address: address, toRightOf: page.id) }
+        controller.onPopup = { [weak self] configuration, address in
+            guard let self else { return nil }
+            switch popupBehavior {
+            case .block: return nil
+            case .newWindow: return onNewPopupWindow?(configuration, address)
+            case .newTab:
+                let view = FocusWebView(frame: .zero, configuration: configuration)
+                newTab(address: address, linkOpener: page.id, afterCurrent: true, popupView: view)
+                return view
+            }
+        }
+        controller.onPopupClose = { [weak self] in
+            guard let self, closeSolePopupWindow?(page.id) != true else { return }
+            closePage(page.id)
+        }
         controller.onNewLink = { [weak self] address, adjacent, mainFrame in
             guard let self else { return }
             switch adjacent ? self.commandClickDestination : .newTab {
@@ -1549,6 +1581,8 @@ final class BrowserStore: ObservableObject {
         }
         onAddressRequested = nil; onSettingsRequested = nil; onEmptiedByTransfer = nil; onNewWindowDrop = nil
         onNewLinkWindow = nil
+        onNewPopupWindow = nil
+        closeSolePopupWindow = nil
     }
 
     func revealPage(_ id: UUID) {
@@ -1825,6 +1859,9 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     private var pendingCloseHistoryDestination: URL?
     var backItemClosesPage: Bool { CloseHistoryPolicy.backClosesPage(marker: closeHistoryURL?.absoluteString, previous: webView.backForwardList.backItem?.url.absoluteString) }
     var onNewTab: ((String) -> Void)?
+    var onPopup: ((WKWebViewConfiguration, String) -> WKWebView?)?
+    var onPopupClose: (() -> Void)?
+    private weak var popupView: WKWebView?
     var onNewPane: ((String) -> Void)?
     var onNewLink: ((String, Bool, Bool) -> Void)?
     var onCommandShiftLink: ((String, Bool) -> Void)?
@@ -1882,7 +1919,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     static let websiteApplicationName = "\(UserAgentPreferences.safariProduct) Bend/0.1"
     private var userAgentObservation: AnyCancellable?
 
-    init(address: String, paneID: UUID? = nil, isPrivate: Bool = false, webView suppliedWebView: FocusWebView? = nil, websiteSettings: WebsiteSettingsStore? = nil, faviconCache: FaviconCache? = nil,
+    init(address: String, paneID: UUID? = nil, isPrivate: Bool = false, webView suppliedWebView: FocusWebView? = nil, isWebKitPopup: Bool = false, websiteSettings: WebsiteSettingsStore? = nil, faviconCache: FaviconCache? = nil,
          seedCloseHistory: Bool = false, externalApplications: ExternalApplicationLinks = .shared, javaScriptDialogs: JavaScriptDialogs = .shared,
          downloads: BrowserDownloads = BrowserDownloads(), searchEngine: SearchEngine = .google, customSearchEngine: CustomSearchEngine? = nil, restoring state: PaneRestorationState? = nil, trackSleep: Bool = false, configure: @escaping (WKWebViewConfiguration) -> Void = { _ in }) {
         self.trackSleep = trackSleep
@@ -1900,18 +1937,20 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         self.configure = configure
         let configuration = WKWebViewConfiguration()
         configuration.applicationNameForUserAgent = Self.websiteApplicationName
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.websiteDataStore = AppProfile.current.websiteDataStore
         configure(configuration)
         if URL(string: AddressResolver.canonicalAddress(address))?.scheme == "bend" { configuration.webExtensionController = nil }
         WebKitPrivacy.apply(websiteSettings?.values ?? WebsiteSettings(), to: configuration)
         if seedCloseHistory { configuration.setURLSchemeHandler(CloseHistoryPage(), forURLScheme: "bend") }
         webView = suppliedWebView ?? FocusWebView(frame: .zero, configuration: configuration)
+        popupView = isWebKitPopup ? suppliedWebView : nil
         super.init()
         webView.diagnosticPaneID = paneID
         InputDiagnostics.transition(.webReplacement, .created, view: webView)
         observeWebView()
         if let state { restore(state) }
-        else { navigate(address) }
+        else if !isWebKitPopup { navigate(address) } // WebKit loads its original popup request.
         clearedSiteObservation = websiteSettings?.clearedSite.sink { [weak self] site in
             guard let self else { return }
             self.certificateExceptions = self.certificateExceptions.filter {
@@ -2089,6 +2128,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
             extensionOrigin = nil
             let configuration = WKWebViewConfiguration()
             configuration.applicationNameForUserAgent = Self.websiteApplicationName
+            configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.websiteDataStore = AppProfile.current.websiteDataStore
             configure(configuration)
             if nativePage { configuration.webExtensionController = nil }
@@ -2467,6 +2507,12 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         }
         if openCommandClickedLink(action) { return nil }
         if openExternalApplication(action, from: webView) { return nil }
+        if action.targetFrame == nil, action.navigationType != .linkActivated,
+           extensionOrigin == nil, let url = action.request.url,
+           ["http", "https"].contains(url.scheme ?? "") || url.absoluteString == "about:blank",
+           let onPopup {
+            return onPopup(configuration, url.absoluteString)
+        }
         if action.targetFrame == nil, let url = action.request.url,
            ["http", "https"].contains(url.scheme ?? "") {
             InputDiagnostics.transition(.newWindowLink, .allowed, view: webView)
@@ -2474,6 +2520,10 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
             else { onNewTab?(url.absoluteString) }
         } else { InputDiagnostics.transition(.newWindowLink, .denied, view: webView) }
         return nil
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        if webView === popupView { onPopupClose?() }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
