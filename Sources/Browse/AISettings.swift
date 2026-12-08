@@ -95,9 +95,8 @@ struct GatewayModel: Decodable, Identifiable, Sendable {
     @Published private(set) var webMCPSites: Set<String>
     @Published private(set) var toolSites: [String: Set<String>]
 
-    var configuredSites: [String] {
-        let origins = toolSites.values.reduce(webMCPSites) { $0.union($1) }
-        return Set(origins.compactMap { URL(string: $0).flatMap(SiteDisplayDomain.label) }).sorted()
+    var configuredOrigins: [String] {
+        toolSites.values.reduce(webMCPSites) { $0.union($1) }.sorted()
     }
 
     func clearSite(_ site: String) {

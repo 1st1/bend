@@ -58,7 +58,7 @@ The location tool asks to share coordinates and accuracy with the AI provider be
 
 Always allow on this site remembers the specific tool for the source page’s exact HTTP(S) origin after the approved action succeeds. Grants for selection, screenshot, navigation, pane creation, clicks, and fills are independent. System info and location have no page origin and remain one-time disclosures.
 
-Settings → AI → Site permissions groups exact-origin tool and WebMCP grants by registrable domain. Users can search by domain or origin and reset individual grants.
+Settings → AI → Site permissions lists tool and WebMCP grants by exact origin, including scheme, hostname, and port. Users can search origins and reset individual grants.
 
 [[Sources/Browse/ChatSidebar.swift#ChatActivityRow]] expands the pending tool card with its current page, destination or observed target, selector, and proposed text. Open in new pane, Open page, Click element, and Fill field approve exactly the displayed request; Skip declines it. No modal dialog or keyboard default grants approval. The controls remain outside the card's bounded scrolling detail area.
 

@@ -63,6 +63,7 @@ struct WebMCPHeaderControl: View {
             .frame(width: width, height: 28)
             .popover(isPresented: $expanded, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: target.origin).font(.headline).textSelection(.enabled)
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(entries) { entry in
@@ -78,7 +79,7 @@ struct WebMCPHeaderControl: View {
                         Button("Enable WebMCP") { change(.once, for: target) }
                     }
                     if !settings.webMCPSites.contains(target.origin) {
-                        Button("Always enable for this site") { change(.always, for: target) }
+                        Button("Always enable for this origin") { change(.always, for: target) }
                     }
                     if enabled {
                         Button("Disable WebMCP") { change(.disable, for: target) }

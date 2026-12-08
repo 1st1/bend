@@ -20,8 +20,8 @@ import WebKit
         controller = store.controller(for: page)
         controller.webView.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
     }
-    func load(_ html: String) async throws {
-        controller.webView.loadHTMLString(html, baseURL: URL(string: page.address))
+    func load(_ html: String, address: String? = nil) async throws {
+        controller.webView.loadHTMLString(html, baseURL: URL(string: address ?? page.address))
         for _ in 0..<200 {
             if controller.webView.url != nil && !controller.webView.isLoading { break }
             try await Task.sleep(for: .milliseconds(20))
@@ -125,7 +125,7 @@ private struct WebMCPChatProvider: Provider {
             execute:async ({numbers}) => ({total:numbers.reduce((a,b) => a+b,0)})});
         document.modelContext.registerTool({name:'title', description:'Read title', execute:() => document.title});
         </script><title>Fixture</title>
-        """)
+        """, address: "https://localhost:3000/")
     let domain = "WebMCP-\(UUID())"
     let defaults = UserDefaults(suiteName: domain)!
     defer { defaults.removePersistentDomain(forName: domain) }
@@ -157,6 +157,10 @@ private struct WebMCPChatProvider: Provider {
     fixture.controller.webView(fixture.controller.webView, didStartProvisionalNavigation: nil)
     #expect(!fixture.controller.webMCPEnabled(in: settings))
     let origin = try #require(fixture.controller.permissionOrigin)
+    #expect(origin == "https://localhost:3000")
+    settings.rememberWebMCP("https://localhost:3001", enabled: true)
+    #expect(!fixture.controller.webMCPEnabled(in: settings))
+    #expect(!(await tools.toolsForPrompt()).contains { $0.definition.name.hasPrefix("webmcp_") })
     settings.rememberWebMCP(origin, enabled: true)
     #expect(fixture.controller.webMCPEnabled(in: AISettings(defaults: defaults)))
     settings.rememberWebMCP(origin, enabled: false)
@@ -274,9 +278,10 @@ private struct ApprovalChatProvider: Provider {
     settings.rememberWebMCP("https://example.com:443", enabled: true)
     settings.rememberWebMCP("https://notexample.com:443", enabled: true)
     let restored = AISettings(defaults: defaults)
-    #expect(restored.configuredSites == ["example.com", "notexample.com"])
+    restored.rememberWebMCP("https://sub.example.com:8443", enabled: true)
+    #expect(restored.configuredOrigins == ["https://example.com:443", "https://notexample.com:443", origin, "https://sub.example.com:8443"])
     restored.clearSite("example.com")
-    #expect(AISettings(defaults: defaults).configuredSites == ["notexample.com"])
+    #expect(AISettings(defaults: defaults).configuredOrigins == ["https://notexample.com:443"])
 }
 
 // @lat: [[lat.md/tests/ai-tests#Chat approval lifecycle]]
