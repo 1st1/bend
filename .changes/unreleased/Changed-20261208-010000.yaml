@@ -1,0 +1,3 @@
+kind: Changed
+body: Link previews now use WebKit’s native hover information instead of running a pointer-movement script on web pages.
+time: 2026-12-08T01:00:00-08:00
