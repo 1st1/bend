@@ -150,7 +150,7 @@ import WebKit
     #expect(page.media.sessions.first?.timeline == nil)
     // A replacement resource cannot inherit the previous stream's eligibility.
     try await event("clock = 83", "emptied")
-    #expect(page.media.sessions.isEmpty)
+    try await durationWait { page.media.sessions.isEmpty }
     try await event("clock = 100; state.duration = 7")
     #expect(page.media.sessions.isEmpty)
     try await event("state.duration = 7.1")

@@ -11,6 +11,8 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
         const handlers = new Map(), players = new Set(), played = new WeakSet(), detached = new WeakSet();
         const ids = new WeakMap();
         let nextID = 0, current = null, previous = '', queued = false, sessionPlayed = false;
+        const reportClock = performance.now.bind(performance);
+        let lastReport = -Infinity, reportTimer = null, forceReport = false, departed = false;
         let sidebarVideo = null;
         const releaseSidebar = token => {
             if (!sidebarVideo || sidebarVideo.token !== token) return;
@@ -104,21 +106,55 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
                 });
             }
             if (!media.paused && !media.ended && !media.muted && media.volume > 0) { played.add(media); current = media; }
+            schedule();
+        };
+        // Parser batches can report both an ancestor and its descendants.
+        // Walk overlapping insertions once and yield between slices so page
+        // input and painting don't wait for a large comments/recommendations tree.
+        const pendingRoots = new Set();
+        let iterator = null, scanTimer = null;
+        const discover = element => {
+            if (element instanceof HTMLMediaElement) remember(element);
+            if (element.shadowRoot) watch(element.shadowRoot);
+        };
+        const drain = () => {
+            const until = reportClock() + 3;
+            do {
+                if (!iterator) {
+                    const root = pendingRoots.values().next().value;
+                    if (!root) { scanTimer = null; return; }
+                    pendingRoots.delete(root);
+                    if (!root.isConnected) continue;
+                    iterator = document.createNodeIterator(root, NodeFilter.SHOW_ELEMENT);
+                }
+                const element = iterator.nextNode();
+                if (!element) { iterator = null; continue; }
+                pendingRoots.delete(element);
+                discover(element);
+            } while (reportClock() < until);
+            scanTimer = setTimeout(drain, 0);
         };
         const scan = root => {
-            if (root instanceof HTMLMediaElement) remember(root);
-            if (root.querySelectorAll) {
-                for (const media of root.querySelectorAll('audio,video')) remember(media);
-                for (const element of root.querySelectorAll('*')) if (element.shadowRoot) watch(element.shadowRoot);
-            }
+            if (root instanceof Element) discover(root);
+            if (!root.firstElementChild) return;
+            pendingRoots.add(root);
+            if (scanTimer === null) scanTimer = setTimeout(drain, 0);
         };
         const watched = new WeakSet();
         const watch = root => {
             if (watched.has(root)) return;
             watched.add(root);
+            for (const name of ['play','playing','loadedmetadata']) {
+                root.addEventListener(name, event => remember(event.target), true);
+            }
             new MutationObserver(records => {
                 for (const record of records) for (const node of record.addedNodes) scan(node);
-                if (players.size || sessionPlayed) schedule();
+                // Reinsertion can drop a video's top-layer presentation even if
+                // the player is still connected by the time the observer runs.
+                sidebarVideo?.restorePresentation();
+                for (const media of players) {
+                    if (media.isConnected === detached.has(media)) { schedule(); break; }
+                }
             }).observe(root, {childList:true, subtree:true});
             scan(root);
         };
@@ -180,11 +216,24 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
         };
         const publish = (force = false) => {
             queued = false;
-            // YouTube may detach and reinsert the same playing element when
-            // its viewport narrows. WebKit drops its top-layer position then.
-            sidebarVideo?.restorePresentation();
-            const state = snapshot(), serialized = JSON.stringify(state);
-            if (force || serialized !== previous) { previous = serialized; post({kind:'state', ...state}); }
+            if (departed) return;
+            // Observe playback transitions as they happen for qualification and
+            // focus revisions. Only serialize and send at the reporting boundary.
+            const state = snapshot();
+            forceReport ||= force;
+            const remaining = lastReport + 500 - reportClock();
+            if (remaining > 0) {
+                if (reportTimer === null) reportTimer = setTimeout(() => {
+                    reportTimer = null; publish();
+                }, Math.ceil(remaining));
+                return;
+            }
+            clearTimeout(reportTimer); reportTimer = null;
+            const serialized = JSON.stringify(state);
+            if (forceReport || serialized !== previous) {
+                previous = serialized; lastReport = reportClock(); post({kind:'state', ...state});
+            }
+            forceReport = false;
         };
         function schedule() {
             if (!queued) { queued = true; queueMicrotask(() => publish()); }
@@ -362,8 +411,11 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
         };
         post({kind:'hello'});
         watch(document);
-        addEventListener('pagehide', () => post({kind:'gone'}));
-        addEventListener('pageshow', () => { post({kind:'hello'}); publish(true); });
+        addEventListener('pagehide', () => {
+            departed = true; clearTimeout(reportTimer); reportTimer = null;
+            post({kind:'gone'});
+        });
+        addEventListener('pageshow', () => { departed = false; post({kind:'hello'}); publish(true); });
         publish();
     })();
     """#
