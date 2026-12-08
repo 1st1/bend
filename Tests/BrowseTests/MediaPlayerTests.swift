@@ -375,7 +375,10 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
         paint('red'); v.srcObject = c.captureStream(30);
         Object.defineProperty(v, 'duration', {value: 15});
         if (\(embedded)) { v.muted=true; navigator.mediaSession.metadata=new MediaMetadata({title:"Muted feature"}); navigator.mediaSession.playbackState="playing"; }
-        v.play(); window.redraw = setInterval(() => paint(ctx.fillStyle), 50);
+        // Muted iframe autoplay must be discovered by a captured playback
+        // event, without calling the JavaScript play() wrapper.
+        if (\(embedded)) v.autoplay = true; else v.play();
+        window.redraw = setInterval(() => paint(ctx.fillStyle), 50);
         </script>
         """
     let document = embedded ? "<iframe></iframe><script>document.querySelector('iframe').srcdoc=" +

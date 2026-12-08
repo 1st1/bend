@@ -130,6 +130,7 @@ import WebKit
             ended:{get:()=>false}, readyState:{get:()=>4}, networkState:{get:()=>2}
         });
         document.documentElement.append(audio);
+        audio.dispatchEvent(new Event('playing'));
         </script>
         """, baseURL: URL(string: "https://lifecycle.example"))
     try await durationWait { web.title == "Qualification lifecycle" }

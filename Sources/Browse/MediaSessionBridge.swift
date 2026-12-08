@@ -16,8 +16,9 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
         let sidebarVideo = null;
         const releaseSidebar = token => {
             if (!sidebarVideo || sidebarVideo.token !== token) return;
-            const {video, root, sheet, scrollSheet, restorePresentation} = sidebarVideo;
+            const {video, root, sheet, scrollSheet, restorePresentation, observer} = sidebarVideo;
             sidebarVideo = null;
+            observer.disconnect();
             video.removeEventListener('toggle', restorePresentation);
             if (video.matches(':popover-open')) video.hidePopover();
             video.removeAttribute('popover');
@@ -108,55 +109,10 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
             if (!media.paused && !media.ended && !media.muted && media.volume > 0) { played.add(media); current = media; }
             schedule();
         };
-        // Parser batches can report both an ancestor and its descendants.
-        // Walk overlapping insertions once and yield between slices so page
-        // input and painting don't wait for a large comments/recommendations tree.
-        const pendingRoots = new Set();
-        let iterator = null, scanTimer = null;
-        const discover = element => {
-            if (element instanceof HTMLMediaElement) remember(element);
-            if (element.shadowRoot) watch(element.shadowRoot);
-        };
-        const drain = () => {
-            const until = reportClock() + 3;
-            do {
-                if (!iterator) {
-                    const root = pendingRoots.values().next().value;
-                    if (!root) { scanTimer = null; return; }
-                    pendingRoots.delete(root);
-                    if (!root.isConnected) continue;
-                    iterator = document.createNodeIterator(root, NodeFilter.SHOW_ELEMENT);
-                }
-                const element = iterator.nextNode();
-                if (!element) { iterator = null; continue; }
-                pendingRoots.delete(element);
-                discover(element);
-            } while (reportClock() < until);
-            scanTimer = setTimeout(drain, 0);
-        };
-        const scan = root => {
-            if (root instanceof Element) discover(root);
-            if (!root.firstElementChild) return;
-            pendingRoots.add(root);
-            if (scanTimer === null) scanTimer = setTimeout(drain, 0);
-        };
-        const watched = new WeakSet();
-        const watch = root => {
-            if (watched.has(root)) return;
-            watched.add(root);
-            for (const name of ['play','playing','loadedmetadata']) {
-                root.addEventListener(name, event => remember(event.target), true);
-            }
-            new MutationObserver(records => {
-                for (const record of records) for (const node of record.addedNodes) scan(node);
-                // Reinsertion can drop a video's top-layer presentation even if
-                // the player is still connected by the time the observer runs.
-                sidebarVideo?.restorePresentation();
-                for (const media of players) {
-                    if (media.isConnected === detached.has(media)) { schedule(); break; }
-                }
-            }).observe(root, {childList:true, subtree:true});
-            scan(root);
+        const onPlayback = event => remember(event.target);
+        const listenForPlayback = root => {
+            root.addEventListener('play', onPlayback, true);
+            root.addEventListener('playing', onPlayback, true);
         };
         const snapshot = () => {
             nextQualification = Infinity;
@@ -289,7 +245,10 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
                 video.setAttribute('popover', 'manual');
                 try { video.showPopover(); } catch { /* Retry after the next player/layout change. */ }
             };
-            sidebarVideo = {token, video, root, sheet, scrollSheet, restorePresentation};
+            // WebKit can drop the popover when a responsive player is reinserted.
+            // Only observe while docked, and only inspect the already-known element.
+            const observer = new MutationObserver(restorePresentation);
+            sidebarVideo = {token, video, root, sheet, scrollSheet, restorePresentation, observer};
             try {
                 video.setAttribute('data-bend-sidebar-video', token);
                 video.setAttribute('popover', 'manual');
@@ -315,6 +274,7 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
                 video.showPopover();
                 if (!video.matches(':popover-open')) throw Error();
                 video.addEventListener('toggle', restorePresentation);
+                observer.observe(root, {childList:true, subtree:true});
                 return true;
             } catch { releaseSidebar(token); return false; }
         };
@@ -402,15 +362,15 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
             remember(this); schedule();
             return result;
         };
-        // Discover inserted and open-shadow-root players without idle polling.
+        // Playback events do not cross shadow boundaries.
         const attachShadow = Element.prototype.attachShadow;
         Element.prototype.attachShadow = function(options) {
             const root = attachShadow.call(this, options);
-            if (options.mode === 'open') watch(root);
+            if (options.mode === 'open') listenForPlayback(root);
             return root;
         };
         post({kind:'hello'});
-        watch(document);
+        listenForPlayback(document);
         addEventListener('pagehide', () => {
             departed = true; clearTimeout(reportTimer); reportTimer = null;
             post({kind:'gone'});
