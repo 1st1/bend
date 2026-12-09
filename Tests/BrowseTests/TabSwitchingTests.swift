@@ -58,7 +58,7 @@ import BrowseCore
     let userAgent = try #require(try await web.evaluateJavaScript("navigator.userAgent") as? String)
     let header = try #require(try await web.evaluateJavaScript("window.requestUserAgent") as? String)
     #expect(header.split(separator: ":", maxSplits: 1).last?.trimmingCharacters(in: .whitespaces) == userAgent)
-    if let override = web.customUserAgent {
+    if let override = web.customUserAgent, !override.isEmpty {
         #expect(userAgent == override)
     } else {
         #expect(userAgent.hasSuffix(PageController.websiteApplicationName))

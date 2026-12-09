@@ -9,7 +9,7 @@ Earlier prototype builds used the version `0.1` without a versioned changelog; `
 ### Added
 - Steer an active tab chat by sending new instructions between tool calls without stopping the conversation.
 ### Changed
-- Use WebKit playback notifications and native player controls without periodically polling playing tabs for media state.
+- Use WebKit playback notifications and native player controls. Playing and paused tabs no longer need a periodic JavaScript check for playback state.
 ### Fixed
 - Restore the hover highlight and full-color icons on the sidebar player picker.
 
