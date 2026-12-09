@@ -135,6 +135,48 @@ private let mediaSessionFixture = #"""
     #expect(try await web.evaluateJavaScript("reports.every((r,i) => !i || r.at - reports[i-1].at >= 499)") as? Bool == true)
 }
 
+// @lat: [[lat.md/tests/media-tests#Playing-only media refresh]]
+@Test @MainActor func playingOnlyMediaRefresh() async throws {
+    _ = NSApplication.shared
+    let page = PageController(address: "bend://start")
+    defer { page.media.detach(); page.webView.stopLoading() }
+    let fixture = mediaSessionFixture + """
+        <script>
+        window.refreshes = 0;
+        const original = window.__bendMedia.refresh;
+        window.__bendMedia.refresh = id => { ++refreshes; return original(id); };
+        </script>
+        """
+    let child = String(decoding: try JSONEncoder().encode(fixture), as: UTF8.self)
+    page.webView.loadHTMLString(fixture + "<iframe></iframe><script>document.querySelector('iframe').srcdoc=\(child)</script>",
+                                baseURL: URL(string: "https://refresh.example"))
+    try await mediaWait { page.media.sessions.filter(\.playing).count == 2 }
+    let childWindow = "document.querySelector('iframe').contentWindow"
+    func counts() async throws -> [Int] {
+        try #require(try await page.webView.evaluateJavaScript("[refreshes, \(childWindow).refreshes]") as? [Int])
+    }
+    _ = try await page.webView.evaluateJavaScript("\(childWindow).navigator.mediaSession.playbackState = 'paused'")
+    try await mediaWait { page.media.sessions.filter(\.playing).count == 1 }
+    let mixed = try await counts()
+    try await Task.sleep(for: .milliseconds(2400))
+    let after = try await counts()
+    #expect(after[0] > mixed[0])
+    #expect(after[1] == mixed[1])
+
+    _ = try await page.webView.evaluateJavaScript("navigator.mediaSession.playbackState = 'paused'")
+    try await mediaWait { page.media.sessions.count == 2 && !page.media.sessions.contains(where: \.playing) }
+    let paused = try await counts()
+    try await Task.sleep(for: .milliseconds(2400))
+    #expect(try await counts() == paused)
+
+    _ = try await page.webView.evaluateJavaScript("\(childWindow).navigator.mediaSession.playbackState = 'playing'")
+    try await mediaWait { page.media.sessions.contains(where: \.playing) }
+    try await Task.sleep(for: .milliseconds(2400))
+    let resumed = try await counts()
+    #expect(resumed[0] == paused[0])
+    #expect(resumed[1] > paused[1])
+}
+
 // @lat: [[lat.md/tests/media-tests#Media playback progress]]
 @Test @MainActor func mediaPlaybackProgress() async throws {
     _ = NSApplication.shared

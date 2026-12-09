@@ -16,6 +16,10 @@ See [[lat.md/architecture/media|Architecture and behavior]].
 
 [[Tests/BrowseTests/MediaPlayerTests.swift#mediaReportingCadence]] verifies that unrelated DOM churn sends no playback updates and sustained metadata changes report the latest state at bounded intervals.
 
+## Playing-only media refresh
+
+[[Tests/BrowseTests/MediaPlayerTests.swift#playingOnlyMediaRefresh]] counts refresh calls inside two WebKit frames to verify that pausing suppresses periodic calls even alongside a playing frame, and resuming restarts only that frame’s refreshes.
+
 ## Media playback progress
 
 [MediaPlayerTests.swift](../../Tests/BrowseTests/MediaPlayerTests.swift) verifies Media Session timing, native interpolation, pause freezing, seek-handler arguments, clearing position state, and rejection of invalid durations and seek targets.

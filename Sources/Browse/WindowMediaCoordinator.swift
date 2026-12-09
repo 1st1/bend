@@ -83,6 +83,9 @@ final class WindowMediaCoordinator: ObservableObject {
         let next = ordered(sources)
         if sources != next { sources = next }
         chosenID = source.id; isDismissed = false; choose()
+        if !source.state.playing, let controller = registrations[source.paneID]?.controller {
+            Task { await controller.refresh(source.state.id) }
+        }
     }
 
     func dismiss() {
