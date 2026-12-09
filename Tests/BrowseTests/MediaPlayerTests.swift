@@ -135,6 +135,48 @@ private let mediaSessionFixture = #"""
     #expect(try await web.evaluateJavaScript("reports.every((r,i) => !i || r.at - reports[i-1].at >= 499)") as? Bool == true)
 }
 
+// @lat: [[lat.md/tests/media-tests#Playing-only media refresh]]
+@Test @MainActor func playingOnlyMediaRefresh() async throws {
+    _ = NSApplication.shared
+    let page = PageController(address: "bend://start")
+    defer { page.media.detach(); page.webView.stopLoading() }
+    let fixture = mediaSessionFixture + """
+        <script>
+        window.refreshes = 0;
+        const original = window.__bendMedia.refresh;
+        window.__bendMedia.refresh = id => { ++refreshes; return original(id); };
+        </script>
+        """
+    let child = String(decoding: try JSONEncoder().encode(fixture), as: UTF8.self)
+    page.webView.loadHTMLString(fixture + "<iframe></iframe><script>document.querySelector('iframe').srcdoc=\(child)</script>",
+                                baseURL: URL(string: "https://refresh.example"))
+    try await mediaWait { page.media.sessions.filter(\.playing).count == 2 }
+    let childWindow = "document.querySelector('iframe').contentWindow"
+    func counts() async throws -> [Int] {
+        try #require(try await page.webView.evaluateJavaScript("[refreshes, \(childWindow).refreshes]") as? [Int])
+    }
+    _ = try await page.webView.evaluateJavaScript("\(childWindow).navigator.mediaSession.playbackState = 'paused'")
+    try await mediaWait { page.media.sessions.filter(\.playing).count == 1 }
+    let mixed = try await counts()
+    try await Task.sleep(for: .milliseconds(2400))
+    let after = try await counts()
+    #expect(after[0] > mixed[0])
+    #expect(after[1] == mixed[1])
+
+    _ = try await page.webView.evaluateJavaScript("navigator.mediaSession.playbackState = 'paused'")
+    try await mediaWait { page.media.sessions.count == 2 && !page.media.sessions.contains(where: \.playing) }
+    let paused = try await counts()
+    try await Task.sleep(for: .milliseconds(2400))
+    #expect(try await counts() == paused)
+
+    _ = try await page.webView.evaluateJavaScript("\(childWindow).navigator.mediaSession.playbackState = 'playing'")
+    try await mediaWait { page.media.sessions.contains(where: \.playing) }
+    try await Task.sleep(for: .milliseconds(2400))
+    let resumed = try await counts()
+    #expect(resumed[0] == paused[0])
+    #expect(resumed[1] > paused[1])
+}
+
 // @lat: [[lat.md/tests/media-tests#Media playback progress]]
 @Test @MainActor func mediaPlaybackProgress() async throws {
     _ = NSApplication.shared
@@ -375,7 +417,10 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
         paint('red'); v.srcObject = c.captureStream(30);
         Object.defineProperty(v, 'duration', {value: 15});
         if (\(embedded)) { v.muted=true; navigator.mediaSession.metadata=new MediaMetadata({title:"Muted feature"}); navigator.mediaSession.playbackState="playing"; }
-        v.play(); window.redraw = setInterval(() => paint(ctx.fillStyle), 50);
+        // Muted iframe autoplay must be discovered by a captured playback
+        // event, without calling the JavaScript play() wrapper.
+        if (\(embedded)) v.autoplay = true; else v.play();
+        window.redraw = setInterval(() => paint(ctx.fillStyle), 50);
         </script>
         """
     let document = embedded ? "<iframe></iframe><script>document.querySelector('iframe').srcdoc=" +
@@ -692,6 +737,15 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     #expect(second.media.sessions.isEmpty)
 }
 
+@MainActor private final class PickerTrackingProbe: NSObject {
+    var tracked = false
+    @objc func began(_ note: Notification) {
+        guard let menu = note.object as? NSMenu else { return }
+        tracked = true
+        menu.perform(#selector(NSMenu.cancelTracking), with: nil, afterDelay: 0, inModes: [.eventTracking, .default, .common])
+    }
+}
+
 // @lat: [[lat.md/tests/media-tests#Media source menu images]]
 @Test @MainActor func mediaSourceMenuImages() throws {
     _ = NSApplication.shared
@@ -720,6 +774,26 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     let item = menu.items[1]
     #expect(NSApp.sendAction(try #require(item.action), to: item.target, from: item))
     #expect(selected == other.id)
+
+    // Exercise the trigger too: building a valid menu does not prove that
+    // clicking the visible pill can present it from the hosting window.
+    let probe = PickerTrackingProbe()
+    let picker = MediaSourceMenuButton(label: "Switch player", value: "First track") { owner in
+        let menu = owner.makeMenu(sources: [source, other], selectedID: source.id, favicon: { _ in favicon }) { selected = $0 }
+        NotificationCenter.default.addObserver(probe, selector: #selector(PickerTrackingProbe.began(_:)),
+            name: NSMenu.didBeginTrackingNotification, object: menu)
+        return menu
+    }
+    let host = NSHostingView(rootView: picker.frame(width: 54, height: 24))
+    let window = NSWindow(contentRect: NSRect(x: 30, y: 30, width: 54, height: 24),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false; window.contentView = host; window.orderFront(nil)
+    defer { window.close() }
+    host.layoutSubtreeIfNeeded()
+    let button = try #require(host.hitTest(NSPoint(x: 45, y: 12)) as? MediaSourceMenuButton.Button)
+    defer { NotificationCenter.default.removeObserver(probe) }
+    button.performClick(nil)
+    #expect(probe.tracked)
 }
 
 // @lat: [[lat.md/tests/media-tests#Media source selection]]

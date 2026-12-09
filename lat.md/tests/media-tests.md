@@ -16,6 +16,10 @@ See [[lat.md/architecture/media|Architecture and behavior]].
 
 [[Tests/BrowseTests/MediaPlayerTests.swift#mediaReportingCadence]] verifies that unrelated DOM churn sends no playback updates and sustained metadata changes report the latest state at bounded intervals.
 
+## Playing-only media refresh
+
+[[Tests/BrowseTests/MediaPlayerTests.swift#playingOnlyMediaRefresh]] counts refresh calls inside two WebKit frames to verify that pausing suppresses periodic calls even alongside a playing frame, and resuming restarts only that frame’s refreshes.
+
 ## Media playback progress
 
 [MediaPlayerTests.swift](../../Tests/BrowseTests/MediaPlayerTests.swift) verifies Media Session timing, native interpolation, pause freezing, seek-handler arguments, clearing position state, and rejection of invalid durations and seek targets.
@@ -52,7 +56,7 @@ Both `new Audio()` and `document.createElement` fixtures work without DOM insert
 
 [MediaPlayerTests.swift](../../Tests/BrowseTests/MediaPlayerTests.swift) verifies native player menu rows include correctly sized favicon and fallback images, explicitly visible images on macOS 27, selected state, and actions bound to their source.
 
-The test and application compile with the macOS 26 SDK using SDK-independent property access; no newer enum or property declaration is referenced.
+The hosted picker is hit-tested at the chevron and activated to verify that AppKit begins tracking the menu. The test and application compile with the macOS 26 SDK using SDK-independent image visibility access.
 
 ## Media source selection
 

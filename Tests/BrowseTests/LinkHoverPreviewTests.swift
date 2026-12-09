@@ -5,6 +5,9 @@ import WebKit
 
 @MainActor private final class HoverTestWindow: NSWindow {
     var pointer = NSPoint(x: 100, y: 100)
+    // WebKit drops mouse moves for occluded/background test windows.
+    override var occlusionState: NSWindow.OcclusionState { .visible }
+    override var isKeyWindow: Bool { true }
     override var mouseLocationOutsideOfEventStream: NSPoint { pointer }
 }
 
@@ -38,12 +41,12 @@ import WebKit
     #expect(handle.isHovering)
     #expect(host.linkPreview.url == controller.address)
     #expect(!host.linkPreview.isHidden)
-    // A delayed DOM pointerout must not erase the title's preview.
+    // A delayed link-hover callback must not erase the title's preview.
     web.hoveredLink = ""
     #expect(host.linkPreview.url == controller.address)
     web.hoveredLink = "https://example.com/stale-link"
     #expect(host.linkPreview.url == controller.address)
-    // Native title exit can lag behind the page's pointerover message.
+    // Native title exit can lag behind WebKit's hit test.
     window.pointer = NSPoint(x: 100, y: 100)
     web.hoveredLink = "https://github.com/signup?source=form-home-signup&user_email="
     #expect(host.linkPreview.url == web.hoveredLink)
@@ -71,7 +74,7 @@ import WebKit
     handle.mouseEntered(with: event)
     handle.removeFromSuperview()
     #expect(host.linkPreview.isHidden)
-    #expect(LinkHoverObserver.displayURL("https://example.com/\u{202E}path\n") == "https://example.com/path")
+    #expect(PageController.displayURL("https://example.com/\u{202E}path\n") == "https://example.com/path")
 }
 
 // @lat: [[lat.md/tests/link-navigation-tests#Link hover preview]]
@@ -79,16 +82,20 @@ import WebKit
     _ = NSApplication.shared
     let controller = PageController(address: "bend://start")
     let web = controller.webView
+    try #require(controller.responds(to: NSSelectorFromString("_webView:mouseDidMoveOverElement:withFlags:userInfo:")))
+    defer { withExtendedLifetime(controller) {} }
     let window = HoverTestWindow(contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 400),
                           styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     let host = WebSurfaceHost(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
     window.contentView = host
-    host.update(webView: web, topContentInset: 40)
+    host.update(webView: web, topContentInset: 0)
     window.orderFront(nil)
+    host.layoutSubtreeIfNeeded()
     defer { window.close() }
     web.loadHTMLString("""
         <title>Hover test</title>
+        <style>body {padding-top:60px}</style>
         <a href="../destination?q=a%20b"><span id="nested">Link</span></a>
         <div id="plain">Plain text</div><div id="shadow"></div>
         <iframe srcdoc="<a id='inside' href='https://frame.example/path'>Frame</a>"></iframe>
@@ -101,8 +108,27 @@ import WebKit
         if (try? await web.evaluateJavaScript("document.querySelector('iframe')?.contentDocument?.querySelector('#inside') != null")) as? Bool == true { break }
         try await Task.sleep(for: .milliseconds(50))
     }
+    _ = try await web.takeSnapshot(configuration: nil)
     func hover(_ expression: String, expected: String) async throws {
-        _ = try await web.evaluateJavaScript("\(expression).dispatchEvent(new PointerEvent('pointerover', {bubbles:true, composed:true})); void 0")
+        try #require(web.uiDelegate === controller)
+        let xy = try #require(try await web.evaluateJavaScript("""
+            (() => {
+                const el = \(expression), r = el.getBoundingClientRect();
+                const frame = el.ownerDocument.defaultView.frameElement;
+                const f = frame?.getBoundingClientRect();
+                return [r.left + 3 + (f?.left ?? 0) + (frame?.clientLeft ?? 0),
+                        r.top + 3 + (f?.top ?? 0) + (frame?.clientTop ?? 0)];
+            })()
+            """) as? [Double])
+        let location = web.convert(NSPoint(x: xy[0], y: web.isFlipped ? xy[1] : web.bounds.height - xy[1]), to: nil)
+        window.pointer = location
+        let move = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: location, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 0, clickCount: 0, pressure: 0))
+        // Feed a native hit test into WebKit without moving the user's cursor.
+        let simulate = NSSelectorFromString("_simulateMouseMove:")
+        try #require(web.responds(to: simulate))
+        _ = web.perform(simulate, with: move)
         for _ in 0..<100 where web.hoveredLink != expected { try await Task.sleep(for: .milliseconds(10)) }
         #expect(web.hoveredLink == expected)
         #expect(host.linkPreview.url == expected)
@@ -112,17 +138,15 @@ import WebKit
     try await hover("document.querySelector('#plain')", expected: "")
     try await hover("document.querySelector('#shadow').shadowRoot.querySelector('span')", expected: "mailto:hello@example.com")
     try await hover("document.querySelector('iframe').contentDocument.querySelector('#inside')", expected: "https://frame.example/path")
-    _ = try await web.evaluateJavaScript("document.querySelector('iframe').contentDocument.querySelector('#inside').dispatchEvent(new PointerEvent('pointerout', {bubbles:true})); void 0")
+    try await hover("document.querySelector('#plain')", expected: "")
     for _ in 0..<100 where !web.hoveredLink.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
     #expect(web.hoveredLink.isEmpty)
     #expect(host.linkPreview.isHidden)
     #expect(host.subviews.last === host.linkPreview)
     #expect(host.hitTest(NSPoint(x: 20, y: 15)) !== host.linkPreview)
-    // The bridge belongs to an isolated world, not the site's JavaScript world.
-    #expect(try await web.evaluateJavaScript("typeof window.webkit?.messageHandlers?.bendLinkHover") as? String == "undefined")
+    #expect(!web.configuration.userContentController.userScripts.contains { $0.source.contains("bendLinkHover") })
     try await hover("document.querySelector('#nested')", expected: "https://example.com/destination?q=a%20b")
-    // Native movement must reposition even while the DOM stays on one link
-    // and the isolated script suppresses duplicate URL messages.
+    // Native movement must reposition even while the destination is unchanged.
     let nearPreview = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: 20, y: 16),
         modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
         eventNumber: 0, clickCount: 0, pressure: 0))
@@ -136,6 +160,16 @@ import WebKit
         eventNumber: 0, clickCount: 0, pressure: 0))
     host.mouseMoved(with: away)
     #expect(host.linkPreview.frame.minX == 8)
+    controller.webView(WKWebView(), didHoverLink: nil)
+    #expect(web.hoveredLink == "https://example.com/destination?q=a%20b")
+    // An unexpected hit object must clear the bubble without messaging its getter.
+    let selector = NSSelectorFromString("_webView:mouseDidMoveOverElement:withFlags:userInfo:")
+    typealias HoverCallback = @convention(c) (NSObject, Selector, WKWebView, NSObject?, UInt, NSObject?) -> Void
+    let callback = unsafeBitCast(controller.method(for: selector), to: HoverCallback.self)
+    callback(controller, selector, web, NSObject(), 0, nil)
+    #expect(web.hoveredLink.isEmpty)
+    try await hover("document.querySelector('#plain')", expected: "")
+    try await hover("document.querySelector('#nested')", expected: "https://example.com/destination?q=a%20b")
     web.loadHTMLString("<title>Next page</title>", baseURL: nil)
     for _ in 0..<100 where !web.hoveredLink.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
     #expect(web.hoveredLink.isEmpty)

@@ -42,7 +42,7 @@ Clicks from different source panes reuse the target, independent tabs receive in
 
 ## Link hover preview
 
-Verify relative, nested, shadow-root, and iframe links display their destinations through an isolated WebKit bridge. Leaving a link and navigating clear the preview; its bounded pane-local bubble ignores clicks.
+Verify native WebKit hit tests resolve relative, nested, shadow-root, and iframe links. Unrelated web views cannot replace the preview. Invalid hit results, leaving a link, and navigation clear it; its bounded pane-local bubble ignores clicks.
 
 Pointer movement within one link switches the preview to the right and back without duplicate URL messages or oscillation. Long URLs truncate clear of the cursor at either edge, including after a pane resize. Short and long GitHub URLs fit their full text when the pane has room; changing URLs recomputes the width. Rendered previews must match the same label with truncation disabled, catching internal text-cell padding that geometric assertions miss. `BEND_URL_PREVIEW_SNAPSHOTS` optionally saves those renders for visual inspection.
 
@@ -56,7 +56,7 @@ Missing settings default to New tab and insert below the active sidebar row. New
 
 [[Tests/BrowseTests/LinkHoverPreviewTests.swift#titleURLPreview]] sends native hover events to a pane title handle and verifies the page URL appears in the existing bottom preview even when the pointer is above page content.
 
-Delayed DOM link events cannot erase or replace the title URL while the pointer is in the header. Entering page content gives the hovered link priority even when the native title-exit event arrives late. Exit restores ordinary link previews; title presses, hiding, removal, and navigation clearing remove the title preview. Both sources preserve encoded URLs and strip invisible control and directional characters.
+Delayed WebKit link callbacks cannot erase or replace the title URL while the pointer is in the header. Entering page content gives the hovered link priority even when the native title-exit event arrives late. Exit restores ordinary link previews; title presses, hiding, removal, and navigation clearing remove the title preview. Both sources preserve encoded URLs and strip invisible control and directional characters.
 
 ## Option-click destinations
 

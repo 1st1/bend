@@ -76,7 +76,7 @@ final class PageMediaController: ObservableObject {
         qualificationTasks.removeValue(forKey: id)?.cancel()
         frames.removeValue(forKey: id)
         if sessions.contains(where: { $0.id == id }) { sessions.removeAll { $0.id == id } }
-        if sessions.isEmpty { refreshTask?.cancel(); refreshTask = nil }
+        updateRefreshTask()
     }
 
     private func markInactive(_ id: String) {
@@ -90,6 +90,7 @@ final class PageMediaController: ObservableObject {
         sessions[index] = MediaSessionState(id: state.id, playerID: state.playerID,
             title: state.title, artist: state.artist, site: state.site, playing: false,
             playbackRevision: state.playbackRevision, actions: [], timeline: timeline)
+        updateRefreshTask()
         inactiveTasks[id] = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
             self?.remove(id)
@@ -142,7 +143,7 @@ final class PageMediaController: ObservableObject {
         if state.playing && state.audible && (previous?.playing != true || previous?.audible != true || previous?.playbackRevision != state.playbackRevision) {
             playbackFocus?.claim(self)
         }
-        startRefreshing()
+        updateRefreshTask()
     }
 
     private func scheduleQualification(_ id: String, frame: WKFrameInfo, delay: Double) {
@@ -192,27 +193,34 @@ final class PageMediaController: ObservableObject {
         return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func startRefreshing() {
-        guard refreshTask == nil, !sessions.isEmpty else { return }
+    private func updateRefreshTask() {
+        guard sessions.contains(where: \.playing) else {
+            refreshTask?.cancel(); refreshTask = nil
+            return
+        }
+        guard refreshTask == nil else { return }
         refreshTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
                 guard let self else { return }
-                await self.refresh()
+                for id in self.sessions.filter(\.playing).map(\.id) {
+                    guard !Task.isCancelled else { return }
+                    if self.sessions.contains(where: { $0.id == id && $0.playing }) { await self.refresh(id) }
+                }
             }
         }
     }
 
     func refresh() async {
-        guard let webView else { return }
+        for id in Array(frames.keys) { await refresh(id) }
+    }
+
+    func refresh(_ id: String) async {
+        guard let webView, let frame = frames[id] else { return }
         let epoch = generation
-        for (id, frame) in frames {
-            let valid = await evaluate(
-                "return window.__bendMedia?.refresh(documentID) ?? false",
-                arguments: ["documentID": id], frame: frame, web: webView, timeout: .seconds(2))
-            guard generation == epoch else { return }
-            if !valid { remove(id) }
-        }
+        let valid = await evaluate("return window.__bendMedia?.refresh(documentID) ?? false",
+            arguments: ["documentID": id], frame: frame, web: webView, timeout: .seconds(2))
+        if !valid && generation == epoch && !Task.isCancelled { remove(id) }
     }
 
     func send(_ action: String, to state: MediaSessionState, value: Double = 0) async -> Bool {
@@ -227,7 +235,9 @@ final class PageMediaController: ObservableObject {
             "return await window.__bendMedia?.command(documentID, playerID, action, value, videoID) ?? false",
             arguments: ["documentID": state.id, "playerID": state.playerID, "action": action, "value": value, "videoID": state.videoID ?? ""],
             frame: frame, web: webView, timeout: .seconds(5))
-        return generation == epoch && result
+        guard generation == epoch else { return false }
+        if !result && !state.playing { await refresh(state.id) }
+        return result
     }
 
     func sidebarFrame(for state: MediaSessionState) -> WKFrameInfo? { frames[state.id] }

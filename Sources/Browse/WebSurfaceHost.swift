@@ -79,7 +79,7 @@ final class WebSurfaceHost: NSView, NSSearchFieldDelegate {
     private var titlePreviewURL = ""
 
     func showTitlePreview(_ url: String) {
-        titlePreviewURL = LinkHoverObserver.displayURL(url)
+        titlePreviewURL = PageController.displayURL(url)
         showLinkPreview((hostedWebView as? FocusWebView)?.hoveredLink ?? "")
     }
 

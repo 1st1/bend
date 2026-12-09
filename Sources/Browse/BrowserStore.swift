@@ -1702,7 +1702,6 @@ class FocusWebView: WKWebView {
         configuration.preferences.isElementFullscreenEnabled = true
         // macOS WebKit has a separate, default-off PiP preference with no public setter.
         WebKitPrivacy.set(.pictureInPicture, on: configuration.preferences, enabled: true)
-        LinkHoverObserver.install(in: configuration.userContentController)
         MediaSessionBridge.install(in: configuration.userContentController)
         super.init(frame: frame, configuration: configuration)
         BendInspectorSupport.enable(for: self)
@@ -1727,6 +1726,7 @@ class FocusWebView: WKWebView {
         // of this optional responder action to call.
     }
     override func mouseDown(with event: NSEvent) {
+        if !hoveredLink.isEmpty { hoveredLink = "" }
         InputDiagnostics.record(.webView, event: event, view: self)
         defer { InputDiagnostics.record(.webViewReturned, event: event, view: self) }
         onFocus?()
@@ -1736,6 +1736,10 @@ class FocusWebView: WKWebView {
         InputDiagnostics.record(.webView, event: event, view: self)
         defer { InputDiagnostics.record(.webViewReturned, event: event, view: self) }
         super.mouseDragged(with: event)
+    }
+    override func scrollWheel(with event: NSEvent) {
+        if !hoveredLink.isEmpty { hoveredLink = "" }
+        super.scrollWheel(with: event)
     }
     override func mouseUp(with event: NSEvent) {
         InputDiagnostics.record(.webView, event: event, view: self)

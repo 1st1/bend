@@ -3,52 +3,11 @@ import WebKit
 
 // @lat: [[lat.md/architecture/link-navigation#Link hover preview]]
 @MainActor
-final class LinkHoverObserver: NSObject, WKScriptMessageHandler {
-    static let world = WKContentWorld.world(name: "BendLinkHover")
-    static let script = #"""
-    (() => {
-        let previous = '';
-        const send = (url, force = false) => {
-            if (!force && url === previous) return;
-            previous = url;
-            window.webkit.messageHandlers.bendLinkHover.postMessage(url.slice(0, 4096));
-        };
-        const linkURL = elements => {
-            for (const element of elements) {
-                if (element instanceof Element && element.matches('a[href], area[href]')) {
-                    try { return new URL(element.getAttribute('href'), element.baseURI).href; }
-                    catch { return ''; }
-                }
-            }
-            return '';
-        };
-        const hover = event => send(linkURL(event.composedPath()), event.type === 'pointerover');
-        document.addEventListener('pointerover', hover, true);
-        document.addEventListener('pointermove', hover, true);
-        document.addEventListener('pointerout', event => {
-            if (!event.relatedTarget) send('');
-        }, true);
-        // Clear immediately on scrolling, clicking, or leaving the document.
-        // The next pointer movement resolves the new element under the cursor.
-        document.addEventListener('scroll', () => send(''), true);
-        document.addEventListener('pointerdown', () => send(''), true);
-        window.addEventListener('blur', () => send(''));
-        window.addEventListener('pagehide', () => send(''));
-    })();
-    """#
-
-    static func install(in controller: WKUserContentController) {
-        // Extension configurations can share their content controller. One
-        // stateless handler routes messages using WebKit's originating web view.
-        guard !controller.userScripts.contains(where: { $0.source == script }) else { return }
-        controller.add(LinkHoverObserver(), contentWorld: world, name: "bendLinkHover")
-        controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart,
-                                              forMainFrameOnly: false, in: world))
-    }
-
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let web = message.webView as? FocusWebView, let url = message.body as? String else { return }
-        web.hoveredLink = Self.displayURL(url)
+extension PageController {
+    override func webView(_ sender: WKWebView, didHoverLink url: URL?) {
+        guard sender === webView else { return }
+        let preview = Self.displayURL(url?.absoluteString ?? "")
+        if webView.hoveredLink != preview { webView.hoveredLink = preview }
     }
 
     static func displayURL(_ url: String) -> String {
