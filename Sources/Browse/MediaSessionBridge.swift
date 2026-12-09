@@ -5,13 +5,24 @@ import WebKit
 final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
     static let script = #"""
     (() => {
-        if (window.__bendMedia) return;
+        if (Object.hasOwn(window, '__bendMedia')) return;
+        const session = navigator.mediaSession;
+        const reportClock = performance.now.bind(performance);
+        let details;
+        const activate = () => {
+            if (details) return details;
+            \#(frameDetails)
+        };
+        \#(frameHooks)
+    })();
+    """#
+
+    private static let frameDetails = #"""
         const documentID = '10000000-1000-4000-8000-100000000000'.replace(/[018]/g,
             digit => (Number(digit) ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> Number(digit) / 4).toString(16));
         const handlers = new Map(), players = new Set(), played = new WeakSet(), detached = new WeakSet();
         const ids = new WeakMap();
         let nextID = 0, current = null, previous = '', queued = false, sessionPlayed = false;
-        const reportClock = performance.now.bind(performance);
         let lastReport = -Infinity, reportTimer = null, forceReport = false, departed = false;
         let sidebarVideo = null;
         const releaseSidebar = token => {
@@ -52,7 +63,6 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
             positionState.position + (declaredPlaybackState === 'playing' ?
                 (performance.now() - positionState.updatedAt) / 1000 * positionState.playbackRate : 0))) : 0;
         let playbackRevision = 0, wasPlaying = false, lastPlayerID = '';
-        const session = navigator.mediaSession;
         const post = value => {
             try { window.webkit.messageHandlers.bendMedia.postMessage({documentID, ...value}); } catch {}
         };
@@ -90,12 +100,6 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
             players.add(media); ids.set(media, String(++nextID));
             playbackClocks.set(media, newClock());
             if (!media.isConnected) detached.add(media);
-            // Some players fill MediaMetadata in place after playback starts.
-            const checkMutedSession = () => {
-                if (media instanceof HTMLVideoElement && !media.paused && !media.loop && !played.has(media) &&
-                    session?.playbackState === 'playing' && session.metadata?.title) schedule();
-            };
-            media.addEventListener('timeupdate', checkMutedSession);
             for (const name of ['play','playing','pause','ended','emptied','error','loadedmetadata','volumechange',
                 'durationchange','ratechange','seeking','seeked','waiting','loadstart']) {
                 media.addEventListener(name, () => {
@@ -108,11 +112,6 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
             }
             if (!media.paused && !media.ended && !media.muted && media.volume > 0) { played.add(media); current = media; }
             schedule();
-        };
-        const onPlayback = event => remember(event.target);
-        const listenForPlayback = root => {
-            root.addEventListener('play', onPlayback, true);
-            root.addEventListener('playing', onPlayback, true);
         };
         const snapshot = () => {
             nextQualification = Infinity;
@@ -194,49 +193,6 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
         function schedule() {
             if (!queued) { queued = true; queueMicrotask(() => publish()); }
         }
-        if (session) {
-            const prototype = Object.getPrototypeOf(session);
-            const original = prototype.setActionHandler;
-            prototype.setActionHandler = function(action, handler) {
-                const result = original.call(this, action, handler);
-                if (this === session) {
-                    if (handler == null) handlers.delete(action); else handlers.set(action, handler);
-                    schedule();
-                }
-                return result;
-            };
-            const setPosition = prototype.setPositionState;
-            if (setPosition) prototype.setPositionState = function(value) {
-                const result = setPosition.call(this, value);
-                if (this === session) {
-                    positionState = value && value.duration !== undefined ? {
-                        duration: Number(value.duration), position: Number(value.position ?? 0),
-                        playbackRate: Number(value.playbackRate ?? 1), updatedAt: performance.now()
-                    } : null;
-                    schedule();
-                }
-                return result;
-            };
-            // Preserve native accessors and exceptions; active-frame refresh also
-            // catches in-place changes to MediaMetadata.title/artist.
-            for (const name of ['metadata', 'playbackState']) {
-                const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
-                if (descriptor?.set && descriptor.configurable) {
-                    Object.defineProperty(prototype, name, {...descriptor, set(value) {
-                        const position = sessionPosition();
-                        descriptor.set.call(this, value);
-                        if (this === session) {
-                            if (name === 'playbackState') {
-                                if (positionState) { positionState.position = position; positionState.updatedAt = performance.now(); }
-                                declaredPlaybackState = String(value);
-                                if (declaredPlaybackState === 'none') sessionClock = newClock();
-                            }
-                            schedule();
-                        }
-                    }});
-                }
-            }
-        }
         const isolateSidebarElement = (video, token) => {
             if (!video.isConnected || !video.showPopover || video.hasAttribute('popover') || sidebarVideo) return false;
             const root = video.getRootNode(), sheet = new CSSStyleSheet(), scrollSheet = new CSSStyleSheet();
@@ -282,7 +238,7 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
             if (event.source === window.parent && sidebarVideo && event.data?.bendSidebarReady === sidebarVideo.token)
                 event.ports[0]?.postMessage(true);
         });
-        Object.defineProperty(window, '__bendMedia', {value: {
+        const api = {
             presentSidebar(expected, playerID, videoID, token) {
                 const video = current;
                 if (documentID !== expected || lastPlayerID !== playerID ||
@@ -353,31 +309,79 @@ final class MediaSessionBridge: NSObject, WKScriptMessageHandler {
                 else return false;
                 publish(); return true;
             }
-        }});
+        };
+        addEventListener('pagehide', () => {
+            departed = true; clearTimeout(reportTimer); reportTimer = null;
+            if (previous) post({kind:'gone'});
+        });
+        addEventListener('pageshow', event => {
+            departed = false;
+            if (event.persisted && previous) publish(true);
+        });
+        return details = {api, remember, schedule, handlers,
+            position(value) {
+                positionState = value && value.duration !== undefined ? {
+                    duration: Number(value.duration), position: Number(value.position ?? 0),
+                    playbackRate: Number(value.playbackRate ?? 1), updatedAt: performance.now()
+                } : null;
+            },
+            playback(value) {
+                if (positionState) { positionState.position = sessionPosition(); positionState.updatedAt = performance.now(); }
+                declaredPlaybackState = String(value);
+                if (declaredPlaybackState === 'none') sessionClock = newClock();
+            }
+        };
+    """#
+    private static let frameHooks = #"""
+        // No frame state, messages, timers or sidebar observers on ordinary pages.
+        // WebKit does not expose frame-specific action callbacks, seek ranges or DOM
+        // video handles. Capture them only when a page actually uses a media API.
+        Object.defineProperty(window, '__bendMedia', {get: () => activate().api});
+        const onPlayback = event => {
+            if (event.target instanceof HTMLMediaElement) activate().remember(event.target);
+        };
+        document.addEventListener('play', onPlayback, true);
+        document.addEventListener('playing', onPlayback, true);
+        if (session) {
+            const prototype = Object.getPrototypeOf(session);
+            const original = prototype.setActionHandler;
+            prototype.setActionHandler = function(action, handler) {
+                const result = original.apply(this, arguments);
+                if (this === session) {
+                    const frame = activate();
+                    if (handler == null) frame.handlers.delete(action); else frame.handlers.set(action, handler);
+                    frame.schedule();
+                }
+                return result;
+            };
+            const setPosition = prototype.setPositionState;
+            if (setPosition) prototype.setPositionState = function(value) {
+                const result = setPosition.apply(this, arguments);
+                if (this === session) { const frame = activate(); frame.position(value); frame.schedule(); }
+                return result;
+            };
+            for (const name of ['metadata', 'playbackState']) {
+                const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+                if (descriptor?.set && descriptor.configurable)
+                    Object.defineProperty(prototype, name, {...descriptor, set(value) {
+                        descriptor.set.call(this, value);
+                        if (this !== session) return;
+                        const frame = activate();
+                        if (name === 'playbackState') frame.playback(value);
+                        frame.schedule();
+                    }});
+            }
+        }
         // Audio can play without ever entering the DOM. Preserve the native
         // play promise and exceptions while observing those elements too.
         const play = HTMLMediaElement.prototype.play;
         HTMLMediaElement.prototype.play = function(...args) {
             const result = play.apply(this, args);
-            remember(this); schedule();
+            // The document capture listener sees ordinary attached players.
+            // Keep a direct handle only where events don't reach the document.
+            if (this.getRootNode() !== document) activate().remember(this);
             return result;
         };
-        // Playback events do not cross shadow boundaries.
-        const attachShadow = Element.prototype.attachShadow;
-        Element.prototype.attachShadow = function(options) {
-            const root = attachShadow.call(this, options);
-            if (options.mode === 'open') listenForPlayback(root);
-            return root;
-        };
-        post({kind:'hello'});
-        listenForPlayback(document);
-        addEventListener('pagehide', () => {
-            departed = true; clearTimeout(reportTimer); reportTimer = null;
-            post({kind:'gone'});
-        });
-        addEventListener('pageshow', () => { departed = false; post({kind:'hello'}); publish(true); });
-        publish();
-    })();
     """#
 
     static func install(in controller: WKUserContentController) {

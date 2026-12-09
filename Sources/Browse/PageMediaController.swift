@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import WebKit
+import WebKitFindSupport
 
 struct MediaTimeline: Equatable {
     let duration: Double
@@ -25,8 +26,8 @@ struct MediaTimeline: Equatable {
 struct MediaSessionState: Equatable, Identifiable {
     let id: String
     let playerID: String
-    let title: String
-    let artist: String
+    var title: String
+    var artist: String
     let site: String
     let playing: Bool
     let playbackRevision: Int
@@ -42,30 +43,44 @@ final class PageMediaController: ObservableObject {
     @Published private(set) var sessions: [MediaSessionState] = []
     private weak var webView: FocusWebView?
     private var frames: [String: WKFrameInfo] = [:]
-    private var mainDocument: String?
-    private var refreshTask: Task<Void, Never>?
+    private var native: BendMediaSupport?
+    private var titleObservation: NSKeyValueObservation?
+    private var nativeID = UUID().uuidString
+    private var nativeRevision = 0
+    private var discovery: Task<Void, Never>?
+    private var filteredFrames = Set<String>()
     private var inactiveTasks: [String: Task<Void, Never>] = [:]
     private var qualificationTasks: [String: Task<Void, Never>] = [:]
     private var generation = 0
     private static let actions: Set<String> = ["play", "pause", "previoustrack", "nexttrack", "seekto", "bendPopOut"]
 
     func attach(to web: FocusWebView) {
+        native?.invalidate(); titleObservation = nil
         webView?.mediaController = nil
         reset()
         webView = web
         web.mediaController = self
+        native = BendMediaSupport(webView: web) { [weak self] in self?.nativeStateChanged() }
+        guard native != nil else { return }
+        MediaSessionBridge.install(in: web.configuration.userContentController)
+        titleObservation = web.observe(\.title) { [weak self] _, _ in
+            Task { @MainActor in self?.nativeStateChanged() }
+        }
+        nativeStateChanged()
     }
 
     func reset() {
         generation += 1
-        refreshTask?.cancel(); refreshTask = nil
+        discovery?.cancel(); discovery = nil
+        nativeID = UUID().uuidString; nativeRevision += 1; filteredFrames.removeAll()
         inactiveTasks.values.forEach { $0.cancel() }; inactiveTasks.removeAll()
         qualificationTasks.values.forEach { $0.cancel() }; qualificationTasks.removeAll()
-        frames.removeAll(); mainDocument = nil
+        frames.removeAll()
         if !sessions.isEmpty { sessions = [] }
     }
 
     func detach() {
+        native?.invalidate(); native = nil; titleObservation = nil
         webView?.mediaController = nil
         webView = nil
         reset()
@@ -76,7 +91,7 @@ final class PageMediaController: ObservableObject {
         qualificationTasks.removeValue(forKey: id)?.cancel()
         frames.removeValue(forKey: id)
         if sessions.contains(where: { $0.id == id }) { sessions.removeAll { $0.id == id } }
-        updateRefreshTask()
+        if id == nativeID { nativeID = UUID().uuidString; nativeRevision += 1 }
     }
 
     private func markInactive(_ id: String) {
@@ -90,7 +105,6 @@ final class PageMediaController: ObservableObject {
         sessions[index] = MediaSessionState(id: state.id, playerID: state.playerID,
             title: state.title, artist: state.artist, site: state.site, playing: false,
             playbackRevision: state.playbackRevision, actions: [], timeline: timeline)
-        updateRefreshTask()
         inactiveTasks[id] = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
             self?.remove(id)
@@ -98,22 +112,19 @@ final class PageMediaController: ObservableObject {
     }
 
     func receive(_ message: WKScriptMessage) {
-        guard message.webView === webView,
+        guard native != nil, message.webView === webView,
               let body = message.body as? [String: Any], let id = body["documentID"] as? String,
               UUID(uuidString: id) != nil, let kind = body["kind"] as? String else { return }
-        if kind == "hello" {
-            if message.frameInfo.isMainFrame, mainDocument != id {
-                reset(); mainDocument = id
-            }
-            return
-        }
-        if kind == "gone" { remove(id); return }
+        if kind == "gone" { filteredFrames.remove(id); remove(id); nativeStateChanged(); return }
         guard kind == "state", let active = body["active"] as? Bool else { return }
-        if message.frameInfo.isMainFrame, let mainDocument, mainDocument != id { return }
         qualificationTasks.removeValue(forKey: id)?.cancel()
         if !active {
-            if body["durationFiltered"] as? Bool == true { remove(id) }
-            else { markInactive(id) }
+            if body["durationFiltered"] as? Bool == true {
+                if filteredFrames.count < 32 { filteredFrames.insert(id) }
+                remove(id)
+                if sessions.first?.id == nativeID { remove(nativeID) }
+            }
+            else { filteredFrames.remove(id); markInactive(id) }
             if let delay = body["qualificationDelay"] as? Double, delay.isFinite, delay > 0, delay <= 7.1,
                qualificationTasks.count < 32 {
                 scheduleQualification(id, frame: message.frameInfo, delay: delay)
@@ -135,6 +146,9 @@ final class PageMediaController: ObservableObject {
             videoID: (body["videoID"] as? String).flatMap { !$0.isEmpty && $0.count <= 64 ? $0 : nil },
             audible: body["audible"] as? Bool ?? true)
         inactiveTasks.removeValue(forKey: id)?.cancel()
+        filteredFrames.remove(id)
+        discovery?.cancel(); discovery = nil
+        if sessions.first?.id == nativeID { remove(nativeID) }
         frames[id] = message.frameInfo
         let previous = sessions.first { $0.id == id }
         if let index = sessions.firstIndex(where: { $0.id == id }) {
@@ -143,7 +157,7 @@ final class PageMediaController: ObservableObject {
         if state.playing && state.audible && (previous?.playing != true || previous?.audible != true || previous?.playbackRevision != state.playbackRevision) {
             playbackFocus?.claim(self)
         }
-        updateRefreshTask()
+        if previous == nil, canUseNativeControl(state), let native { readNativeMetadata(for: id, support: native) }
     }
 
     private func scheduleQualification(_ id: String, frame: WKFrameInfo, delay: Double) {
@@ -164,7 +178,13 @@ final class PageMediaController: ObservableObject {
         let epoch = generation
         for state in states {
             guard stillCurrent(), generation == epoch else { return }
-            guard let frame = frames[state.id] else { continue }
+            guard sessions.contains(where: { $0.id == state.id && $0.playing && $0.playbackRevision == state.playbackRevision }) else { continue }
+            if canUseNativeControl(state), let native, await control(native, playing: false) { continue }
+            guard stillCurrent(), generation == epoch else { return }
+            guard let frame = frames[state.id] else {
+                if state.id == nativeID { webView.pauseAllMediaPlayback(completionHandler: nil) }
+                continue
+            }
             // The document checks the playback revision too: a queued pause must
             // not stop a newer play that hasn't reached native code yet.
             let handled = await evaluate("""
@@ -193,21 +213,79 @@ final class PageMediaController: ObservableObject {
         return String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func updateRefreshTask() {
-        guard sessions.contains(where: \.playing) else {
-            refreshTask?.cancel(); refreshTask = nil
+    // WebKit's KVO is pane-wide. Never route a targeted subframe command
+    // through its predominant-player API.
+    private func canUseNativeControl(_ state: MediaSessionState) -> Bool {
+        state.id == nativeID || (native?.nowPlaying == true && sessions.count == 1 && frames[state.id]?.isMainFrame == true)
+    }
+
+    private func control(_ support: BendMediaSupport, playing: Bool) async -> Bool {
+        await withCheckedContinuation { reply in
+            let completion = MediaEvaluationCompletion(reply)
+            completion.timeout = Task {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                completion.finish(false)
+            }
+            support.setPlaying(playing) { completion.finish($0) }
+        }
+    }
+
+    private func nativeStateChanged() {
+        guard let native, let web = webView else { return }
+        nativeRevision += 1
+        let revision = nativeRevision
+        guard native.nowPlaying || native.audible || sessions.contains(where: { $0.id == nativeID }) else {
+            discovery?.cancel(); discovery = nil
             return
         }
-        guard refreshTask == nil else { return }
-        refreshTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                guard let self else { return }
-                for id in self.sessions.filter(\.playing).map(\.id) {
-                    guard !Task.isCancelled else { return }
-                    if self.sessions.contains(where: { $0.id == id && $0.playing }) { await self.refresh(id) }
+        web.requestMediaPlaybackState { [weak self, weak web] playback in
+            guard let self, let web, self.webView === web, self.nativeRevision == revision else { return }
+            let playing = playback == .playing || native.audible
+            if !playing { self.discovery?.cancel(); self.discovery = nil }
+            if self.sessions.isEmpty {
+                // A frame with a more specific player normally reports first.
+                // Unknown-duration native-only sources must outlast short sounds.
+                guard playing, self.filteredFrames.isEmpty, self.discovery == nil else { return }
+                let id = self.nativeID
+                self.discovery = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(7.1)) } catch { return }
+                    guard let self, self.nativeID == id else { return }
+                    self.discovery = nil
+                    guard self.sessions.isEmpty, self.filteredFrames.isEmpty, native.nowPlaying || native.audible else { return }
+                    self.updateNativeSource(playing: true, web: web, support: native)
                 }
+            } else if self.sessions.first?.id == self.nativeID {
+                if !playing && playback == .none && !native.nowPlaying { self.remove(self.nativeID) }
+                else { self.updateNativeSource(playing: playing, web: web, support: native) }
+            } else if self.sessions.count == 1, let source = self.sessions.first, self.canUseNativeControl(source) {
+                self.readNativeMetadata(for: source.id, support: native)
             }
+        }
+    }
+
+    private func updateNativeSource(playing: Bool, web: WKWebView, support: BendMediaSupport) {
+        let old = sessions.first
+        let started = playing && old?.playing != true
+        let site = web.url?.host ?? "Media"
+        sessions = [MediaSessionState(id: nativeID, playerID: nativeID, title: old?.title ?? web.title ?? site,
+            artist: old?.artist ?? "", site: site, playing: playing,
+            playbackRevision: (old?.playbackRevision ?? 0) + (started ? 1 : 0),
+            actions: ["play", "pause"], timeline: nil, audible: support.audible)]
+        if playing && support.audible && (started || old?.audible != true) { playbackFocus?.claim(self) }
+        readNativeMetadata(for: nativeID, support: support)
+    }
+
+    private func readNativeMetadata(for id: String, support: BendMediaSupport) {
+        let revision = nativeRevision
+        let previous = sessions.first
+        support.readMetadata { [weak self] title, artist in
+            guard let self, self.nativeRevision == revision, self.native === support,
+                  self.sessions.count == 1, self.sessions[0].id == id, self.sessions[0] == previous else { return }
+            let title = Self.clean(title)
+            guard !title.isEmpty else { return }
+            var state = self.sessions[0]
+            state.title = title; state.artist = Self.clean(artist)
+            if state != self.sessions[0] { self.sessions[0] = state }
         }
     }
 
@@ -216,6 +294,7 @@ final class PageMediaController: ObservableObject {
     }
 
     func refresh(_ id: String) async {
+        if id == nativeID { nativeStateChanged(); return }
         guard let webView, let frame = frames[id] else { return }
         let epoch = generation
         let valid = await evaluate("return window.__bendMedia?.refresh(documentID) ?? false",
@@ -226,11 +305,25 @@ final class PageMediaController: ObservableObject {
     func send(_ action: String, to state: MediaSessionState, value: Double = 0) async -> Bool {
         guard Self.actions.contains(action), state.actions.contains(action), value.isFinite,
               sessions.contains(where: { $0.id == state.id && $0.playerID == state.playerID }),
-              let frame = frames[state.id], let webView else { return false }
+              let webView else { return false }
+        let epoch = generation
+        if action == "play" || action == "pause", canUseNativeControl(state), let native {
+            let handled = await control(native, playing: action == "play")
+            guard generation == epoch, !Task.isCancelled,
+                  sessions.contains(where: { $0.id == state.id && $0.playerID == state.playerID }) else { return false }
+            if handled { nativeStateChanged(); return true }
+            if state.id == nativeID, action == "pause" {
+                // An audible pane need not have an elected Now Playing session.
+                await webView.pauseAllMediaPlayback()
+                guard generation == epoch else { return false }
+                nativeStateChanged()
+                return true
+            }
+        }
+        guard let frame = frames[state.id] else { return false }
         if action == "seekto" {
             guard let timeline = state.timeline, (0...timeline.duration).contains(value) else { return false }
         }
-        let epoch = generation
         let result = await evaluate(
             "return await window.__bendMedia?.command(documentID, playerID, action, value, videoID) ?? false",
             arguments: ["documentID": state.id, "playerID": state.playerID, "action": action, "value": value, "videoID": state.videoID ?? ""],

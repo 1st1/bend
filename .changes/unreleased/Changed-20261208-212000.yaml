@@ -1,0 +1,3 @@
+kind: Changed
+body: Use WebKit playback notifications and native player controls without periodically polling playing tabs for media state.
+time: 2026-12-08T21:20:00-08:00

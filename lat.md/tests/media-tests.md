@@ -16,9 +16,17 @@ See [[lat.md/architecture/media|Architecture and behavior]].
 
 [[Tests/BrowseTests/MediaPlayerTests.swift#mediaReportingCadence]] verifies that unrelated DOM churn sends no playback updates and sustained metadata changes report the latest state at bounded intervals.
 
-## Playing-only media refresh
+## Event-driven media refresh
 
-[[Tests/BrowseTests/MediaPlayerTests.swift#playingOnlyMediaRefresh]] counts refresh calls inside two WebKit frames to verify that pausing suppresses periodic calls even alongside a playing frame, and resuming restarts only that frame’s refreshes.
+[[Tests/BrowseTests/MediaPlayerTests.swift#eventDrivenMediaRefresh]] counts refresh calls inside two WebKit frames and verifies that playing, pausing, and resuming cause no periodic JavaScript polls.
+
+## Native media transport
+
+[[Tests/BrowseTests/MediaPlayerTests.swift#nativeOnlyMediaPlayback]] plays real audio with all user scripts removed, waits for native discovery, and checks that native pause and resume change the actual player.
+
+## Unavailable native media support
+
+[[Tests/BrowseTests/MediaPlayerTests.swift#missingNativeMediaAPI]] removes native media capabilities from a WebView and checks that pages remain interactive without a mini-player or frame helper.
 
 ## Media playback progress
 
