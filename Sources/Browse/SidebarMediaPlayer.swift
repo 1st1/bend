@@ -8,6 +8,7 @@ struct SidebarMediaPlayer: View {
     @ObservedObject var store: BrowserStore
     var floating = false
     @MediaViewState<Bool> private var hovered = false
+    @MediaViewState<Bool> private var pickerHovered = false
     @MediaViewState private var previewID: UUID?
     private struct Handoff: Identifiable {
         let id = UUID()
@@ -234,10 +235,11 @@ struct SidebarMediaPlayer: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
             }.frame(height: 24)
-            ChromeButtonStyle(pill: true, colorOnHover: true).styledLabel(label.accessibilityHidden(true))
+            ChromeButtonStyle(pill: true, colorOnHover: true).styledLabel(label.accessibilityHidden(true), nativeHover: pickerHovered)
                 .fixedSize()
                 .overlay {
-                    MediaSourceMenuButton(label: "Switch player (\(coordinator.sources.count) players)", value: selected.state.title) { presenter in
+                    MediaSourceMenuButton(label: "Switch player (\(coordinator.sources.count) players)", value: selected.state.title,
+                                          onHover: { pickerHovered = $0 }) { presenter in
                         presenter.makeMenu(sources: coordinator.sources, selectedID: coordinator.selectedID,
                             favicon: { store.existingController(for: $0)?.favicon }) { id in
                             guard let item = coordinator.sources.first(where: { $0.id == id }) else { return }
@@ -246,6 +248,7 @@ struct SidebarMediaPlayer: View {
                         }
                     }
                 }
+                .onDisappear { pickerHovered = false }
         }
     }
 

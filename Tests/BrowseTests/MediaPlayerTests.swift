@@ -853,7 +853,8 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     // Exercise the trigger too: building a valid menu does not prove that
     // clicking the visible pill can present it from the hosting window.
     let probe = PickerTrackingProbe()
-    let picker = MediaSourceMenuButton(label: "Switch player", value: "First track") { owner in
+    var hover: Bool?
+    let picker = MediaSourceMenuButton(label: "Switch player", value: "First track", onHover: { hover = $0 }) { owner in
         let menu = owner.makeMenu(sources: [source, other], selectedID: source.id, favicon: { _ in favicon }) { selected = $0 }
         NotificationCenter.default.addObserver(probe, selector: #selector(PickerTrackingProbe.began(_:)),
             name: NSMenu.didBeginTrackingNotification, object: menu)
@@ -866,6 +867,17 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     defer { window.close() }
     host.layoutSubtreeIfNeeded()
     let button = try #require(host.hitTest(NSPoint(x: 45, y: 12)) as? MediaSourceMenuButton.Button)
+    button.updateTrackingAreas()
+    #expect(button.trackingAreas.contains { ($0.owner as? NSView) === button && $0.options.contains(.mouseEnteredAndExited) })
+    func crossing(_ type: NSEvent.EventType) throws -> NSEvent {
+        try #require(NSEvent.enterExitEvent(with: type, location: NSPoint(x: 45, y: 12), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 1, trackingNumber: 0, userData: nil))
+    }
+    button.mouseEntered(with: try crossing(.mouseEntered))
+    #expect(hover == true)
+    button.mouseExited(with: try crossing(.mouseExited))
+    #expect(hover == false)
     defer { NotificationCenter.default.removeObserver(probe) }
     button.performClick(nil)
     #expect(probe.tracked)

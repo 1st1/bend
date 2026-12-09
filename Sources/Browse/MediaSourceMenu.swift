@@ -41,6 +41,7 @@ final class MediaSourceMenu: NSObject {
 struct MediaSourceMenuButton: NSViewRepresentable {
     let label: String
     let value: String
+    var onHover: (Bool) -> Void = { _ in }
     let makeMenu: (MediaSourceMenu) -> NSMenu
 
     func makeNSView(context: Context) -> Button {
@@ -53,6 +54,7 @@ struct MediaSourceMenuButton: NSViewRepresentable {
     }
     func updateNSView(_ button: Button, context: Context) {
         button.makeMenu = makeMenu
+        button.onHover = onHover
         button.toolTip = label
         button.setAccessibilityLabel(label)
         button.setAccessibilityValue(value)
@@ -60,6 +62,25 @@ struct MediaSourceMenuButton: NSViewRepresentable {
 
     final class Button: NSButton {
         var makeMenu: ((MediaSourceMenu) -> NSMenu)?
+        var onHover: ((Bool) -> Void)?
+        private var hoverArea: NSTrackingArea?
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let hoverArea { removeTrackingArea(hoverArea) }
+            let area = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
+                                      owner: self, userInfo: nil)
+            addTrackingArea(area)
+            hoverArea = area
+        }
+        override func mouseEntered(with event: NSEvent) {
+            super.mouseEntered(with: event)
+            onHover?(true)
+        }
+        override func mouseExited(with event: NSEvent) {
+            super.mouseExited(with: event)
+            onHover?(false)
+        }
         override func draw(_ dirtyRect: NSRect) {} // SwiftUI draws the favicon pill.
         @objc func openMenu() {
             guard window != nil, let makeMenu else { return }
@@ -68,6 +89,9 @@ struct MediaSourceMenuButton: NSViewRepresentable {
             withExtendedLifetime(presenter) {
                 menu.popUp(positioning: nil, at: NSPoint(x: bounds.minX, y: isFlipped ? bounds.maxY + 2 : bounds.minY - 2), in: self)
             }
+            // Menu tracking may consume the exit event.
+            onHover?(window.map { $0.isVisible && !isHiddenOrHasHiddenAncestor &&
+                visibleRect.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false)
         }
     }
 }
