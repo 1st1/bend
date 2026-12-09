@@ -5,6 +5,14 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.13.3
+### Changed
+- Link previews now use WebKit’s native hover information instead of running a pointer-movement script on web pages.
+### Fixed
+- Discover sidebar players when playback starts instead of scanning changes on every web page.
+- The sidebar player picker opens on click. Labels longer than 70 characters end in an ellipsis; hover to see the full title and site.
+- Paused media players no longer wake background tabs for periodic playback updates.
+
 ## v0.13.2
 ### Fixed
 - Sign-in popups can now return results to the site that opened them. In Settings → Navigation, choose to open website popups in a tab (default), open a separate window, or block them.
