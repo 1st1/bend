@@ -16,6 +16,10 @@ A typed local tool's result must reach the next model request, with complete his
 
 [[Tests/AITests/AgentTests.swift#agentExecutesTypedToolAndContinuesConversation]] checks a weather tool followed by a final model answer. This protects the [[lat.md/ai-sdk/sdk-agents#Agents and tools#Conversation loop|conversation loop]] and serializable result contract.
 
+### Steering between tools
+
+[[Tests/AITests/AgentTests.swift#steeringBetweenSerialTools]] submits instructions during a tool and verifies its sibling is skipped, ordered call results precede user messages in the next request, and completed runs reject input.
+
 ### Direct streaming
 
 A direct model stream returns tool calls after one request without running an agent loop, preserving the distinction between inference and local execution.

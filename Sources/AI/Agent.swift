@@ -1,4 +1,33 @@
 import Foundation
+import Synchronization
+
+/// FIFO user input for one run. Closing and accepting input are mutually exclusive,
+/// so a message cannot be accepted after the loop commits to its final answer.
+public final class AgentSteering: Sendable {
+  private struct State: Sendable {
+    var pending: [String] = []
+    var closed = false
+  }
+  private let state = Mutex(State())
+  public init() {}
+
+  @discardableResult public func send(_ text: String) -> Bool {
+    state.withLock {
+      guard !$0.closed, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+      $0.pending.append(text)
+      return true
+    }
+  }
+
+  fileprivate var hasPending: Bool { state.withLock { !$0.pending.isEmpty } }
+  fileprivate func take() -> [String] {
+    state.withLock { let messages = $0.pending; $0.pending = []; return messages }
+  }
+  fileprivate func finishIfEmpty() -> Bool {
+    state.withLock { guard $0.pending.isEmpty else { return false }; $0.closed = true; return true }
+  }
+  fileprivate func close() { state.withLock { $0.closed = true } }
+}
 
 /// Immutable configuration; each run owns an independent conversation and task tree.
 public struct Agent: Sendable {
@@ -33,13 +62,18 @@ public struct Agent: Sendable {
 
   public func run(
     _ model: Model, messages: [Message],
-    options: ModelOptions = .init()
+    options: ModelOptions = .init(), steering: AgentSteering? = nil
   ) -> Stream<AgentResult> {
     Stream { emit in
+      defer { steering?.close() }
       var history = messages
       var usage = Usage()
       for step in 1...maxSteps {
         try Task.checkCancellation()
+        if let pending = steering?.take(), !pending.isEmpty {
+          history.append(contentsOf: pending.map(Message.user))
+          emit(.steeringApplied(pending))
+        }
         emit(.stepStart(step))
         let turn = stream(
           model, messages: history, tools: tools.map(\.definition), options: options)
@@ -75,6 +109,7 @@ public struct Agent: Sendable {
         }
         if calls.isEmpty {
           emit(.stepEnd(step))
+          if steering?.finishIfEmpty() == false { continue }
           let result = AgentResult(messages: history, usage: usage, steps: step)
           emit(.agentEnd(result))
           return result
@@ -91,7 +126,7 @@ public struct Agent: Sendable {
         else {
           throw AIError.invalidResponse("Missing or duplicate tool call ID.")
         }
-        let results = try await execute(calls, messages: history, emit: emit)
+        let results = try await execute(calls, messages: history, steering: steering, emit: emit)
         history.append(.tool(results))
         emit(.stepEnd(step))
       }
@@ -100,14 +135,14 @@ public struct Agent: Sendable {
   }
 
   private func execute(
-    _ calls: [ToolCall], messages: [Message],
+    _ calls: [ToolCall], messages: [Message], steering: AgentSteering?,
     emit: @escaping EventSink
   ) async throws -> [ToolResult] {
     try await withThrowingTaskGroup(of: (Int, ToolResult).self) { group in
       let initial = min(calls.count, maxConcurrentTools)
       var results: [Int: ToolResult] = [:]
       for index in 0..<initial {
-        group.addTask { (index, try await execute(calls[index], messages: messages, emit: emit)) }
+        group.addTask { (index, try await execute(calls[index], messages: messages, steering: steering, emit: emit)) }
       }
       var nextIndex = initial
       while let (index, result) = try await group.next() {
@@ -116,7 +151,7 @@ public struct Agent: Sendable {
         emit(.toolResult(result))
         if nextIndex < calls.count {
           let next = nextIndex
-          group.addTask { (next, try await execute(calls[next], messages: messages, emit: emit)) }
+          group.addTask { (next, try await execute(calls[next], messages: messages, steering: steering, emit: emit)) }
           nextIndex += 1
         }
       }
@@ -127,11 +162,14 @@ public struct Agent: Sendable {
   }
 
   private func execute(
-    _ call: ToolCall, messages: [Message],
+    _ call: ToolCall, messages: [Message], steering: AgentSteering?,
     emit: @escaping EventSink
   ) async throws -> ToolResult {
     do {
       try Task.checkCancellation()
+      if steering?.hasPending == true {
+        return .init(callID: call.id, name: call.name, value: .string("Not executed: the user sent new instructions."), isError: true)
+      }
       guard let tool = tools.first(where: { $0.definition.name == call.name }) else {
         throw AIError.configuration("Unknown tool: \(call.name)")
       }

@@ -70,6 +70,53 @@ private struct WaitingChatProvider: Provider {
     #expect(store.chats[first] == nil && !store.openChats.contains(first))
 }
 
+private struct SteeredChatProvider: Provider {
+    let gate: AsyncStream<Void>
+    func stream(_ request: ModelRequest) -> AI.Stream<ModelResponse> {
+        AI.Stream { emit in
+            let steered = request.messages.last == .user("Focus on cost")
+            let text = steered ? "Revised answer" : "Original answer"
+            emit(.textDelta(text))
+            if !steered { for await _ in gate { break } }
+            return ModelResponse(message: .assistant(text))
+        }
+    }
+}
+
+// @lat: [[lat.md/tests/ai-tests#Mid-run chat input]]
+@Test @MainActor func aiMidRunChatInput() async throws {
+    _ = NSApplication.shared
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("AISteer-\(UUID())")
+    let store = BrowserStore(sessionFile: root.appendingPathComponent("session.json"), persistentExtensions: false)
+    defer { store.stopWindow(); try? FileManager.default.removeItem(at: root) }
+    store.showChat()
+    let chat = try #require(store.chats[store.selectedTab.id])
+    let gate = AsyncStream<Void>.makeStream()
+    defer { gate.continuation.finish() }
+    chat.input = "Compare"
+    chat.send(model: Model("test", provider: SteeredChatProvider(gate: gate.stream)))
+    for _ in 0..<200 where chat.bubbles.last?.text != "Original answer" { try await Task.sleep(for: .milliseconds(10)) }
+    chat.input = "Focus on cost"
+    chat.send()
+    #expect(chat.input.isEmpty && chat.queuedInstructions == ["Focus on cost"])
+    gate.continuation.yield(())
+    for _ in 0..<200 where chat.running { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(!chat.running && chat.queuedInstructions.isEmpty)
+    #expect(chat.bubbles.map(\.text) == ["Compare", "Original answer", "Focus on cost", "Revised answer"])
+    #expect(chat.history == [.user("Compare"), .assistant("Original answer"), .user("Focus on cost"), .assistant("Revised answer")])
+
+    chat.input = "Another task"
+    chat.send(model: Model("test", provider: WaitingChatProvider()))
+    for _ in 0..<200 where chat.bubbles.last?.text != "Partial response" { try await Task.sleep(for: .milliseconds(10)) }
+    chat.input = "Keep this instruction"
+    chat.send()
+    chat.input = "And this draft"
+    chat.stop()
+    for _ in 0..<200 where chat.running { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(chat.input == "Keep this instruction\n\nAnd this draft")
+    #expect(!chat.history.contains(.user("Keep this instruction")))
+}
+
 // @lat: [[lat.md/tests/ai-tests#Pane tool boundaries]]
 @Test @MainActor func aiPaneToolBoundaries() async throws {
     _ = NSApplication.shared

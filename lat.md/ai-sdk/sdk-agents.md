@@ -6,7 +6,9 @@ An agent repeatedly streams a model response, executes its requested local tools
 
 Each model turn sees the accumulated history and the registered tool definitions; execution begins only after that turn's complete response is available.
 
-[[Sources/AI/Agent.swift#Agent#run]] emits a step-start event, forwards model events, appends the assistant message, and adds that turn's usage. If there are no calls, it emits step-end and agent-end with the final [[Sources/AI/Types.swift#AgentResult]]. Otherwise it executes the calls, appends one grouped tool message, emits step-end, and starts another turn.
+[[Sources/AI/Agent.swift#Agent#run]] emits a step-start event, forwards model events, appends the assistant message, and adds that turn's usage. Without calls or pending input, it emits step-end and agent-end with the final [[Sources/AI/Types.swift#AgentResult]]. Otherwise it records any tool results before starting another turn.
+
+An optional per-run [[Sources/AI/Agent.swift#AgentSteering]] accepts user text until completion. Already-started tools finish; tools not yet started when steering is pending return explicit skipped results in call order. At the next model step queued text enters history as user messages, including after a text-only response. Steered steps share the original limit; nested agents do not inherit the queue.
 
 Returned history includes the input messages. Passing it to another run continues the conversation. Successful local execution does not finish a run: the model gets another turn to interpret the results. [[lat.md/ai-sdk/sdk-tests#Behavior specifications#Agent behavior#Tool round trip]] checks history, usage, output, and Codable round trips.
 

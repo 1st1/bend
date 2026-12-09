@@ -188,10 +188,14 @@ struct ChatSidebar: View {
     }
 
     private var canSend: Bool {
-        !chat.running && !chat.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chat.modelID.isEmpty
+        (!chat.running || chat.canSteer) && !chat.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chat.modelID.isEmpty
     }
     private var composer: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let next = chat.queuedInstructions.first {
+                Text("Queued (\(chat.queuedInstructions.count)): \(next)")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
             ChatComposerInput(text: $chat.input, focused: $inputFocused, focusRequest: focusRequest, canSend: canSend,
                               prompts: chat.bubbles.filter(\.isUser).map(\.text), inputKeys: settings.inputKeys) { chat.send() }
             if chat.modelID == LocalAIProvider.modelID {
@@ -220,10 +224,11 @@ struct ChatSidebar: View {
                 if chat.running {
                     Button("Stop", systemImage: "stop.fill") { chat.stop() }
                         .help("Stop response (Esc)")
-                } else {
-                    Button("Send", systemImage: "arrow.up") { chat.send() }
+                }
+                if !chat.running || chat.canSteer {
+                    Button(chat.running ? "Steer" : "Send", systemImage: "arrow.up") { chat.send() }
                         .disabled(!canSend)
-                        .help("Send message")
+                        .help(chat.running ? "Send instructions for the next agent step" : "Send message")
                 }
             }.controlSize(.small)
         }

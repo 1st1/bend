@@ -10,6 +10,10 @@ Tests exercise [[lat.md/architecture/ai|native chat]] with scripted model provid
 
 [[Tests/BrowseTests/AIChatTests.swift#aiConversationLifecycle]] verifies streamed text, a real agent tool round-trip, follow-up history, per-tab isolation, cancellation with partial output, and cleanup on closure.
 
+## Mid-run chat input
+
+[[Tests/BrowseTests/AIChatTests.swift#aiMidRunChatInput]] verifies instructions submitted during streaming extend the same run in transcript order, and stopping returns unapplied input to the draft.
+
 ## Pane tool boundaries
 
 [[Tests/BrowseTests/AIChatTests.swift#aiPaneToolBoundaries]] verifies pane listing excludes other tabs, stale pane IDs and non-HTTP navigation are rejected, and real WebKit reads, clicks, and fills work without exposing password values.

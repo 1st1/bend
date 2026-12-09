@@ -34,6 +34,37 @@ import Testing
   #expect(try JSONDecoder().decode(AgentResult.self, from: JSONEncoder().encode(result)) == result)
 }
 
+// @lat: [[lat.md/ai-sdk/sdk-tests#Behavior specifications#Agent behavior#Steering between tools]]
+@Test func steeringBetweenSerialTools() async throws {
+  let steering = AgentSteering()
+  let first = Tool(name: "first", description: "", parameters: emptySchema) { _, _ in
+    #expect(steering.send("Change course"))
+    #expect(steering.send("Use metric units"))
+    return .string("first completed")
+  }
+  let second = Tool(name: "second", description: "", parameters: emptySchema) { _, _ in
+    Issue.record("A superseded tool must not execute")
+    return .null
+  }
+  let calls = ["first", "second"].map { ToolCall(id: $0, name: $0, arguments: "{}") }
+  let script = Script([
+    .init(message: .assistant("", toolCalls: calls), finishReason: "tool_calls"),
+    .init(message: .assistant("Updated answer")),
+  ])
+  let (result, events) = try await drain(try Agent(tools: [first, second], maxConcurrentTools: 1)
+    .run(Model("test", provider: ScriptedProvider(script: script)), messages: [.user("Begin")], steering: steering))
+  let requests = await script.requests
+  #expect(requests.count == 2)
+  let next = try #require(requests.last?.messages)
+  #expect(next.map(\.role) == [.user, .assistant, .tool, .user, .user])
+  #expect(next[2].toolResults.map(\.callID) == ["first", "second"])
+  #expect(next[2].toolResults.map(\.isError) == [false, true])
+  #expect(next.suffix(2).map(\.text) == ["Change course", "Use metric units"])
+  #expect(events.contains(.steeringApplied(["Change course", "Use metric units"])))
+  #expect(result.messages == next + [.assistant("Updated answer")])
+  #expect(!steering.send("Too late"))
+}
+
 // @lat: [[lat.md/ai-sdk/sdk-tests#Behavior specifications#Agent behavior#Direct streaming]]
 @Test func directStreamDoesNotExecuteTools() async throws {
   let call = ToolCall(id: "a", name: "anything", arguments: "{}")

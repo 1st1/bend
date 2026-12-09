@@ -72,6 +72,8 @@ Approval authorizes the website's resulting behavior, including script handlers;
 
 [[Sources/Browse/ChatComposerInput.swift#ChatComposerInput]] provides a native multiline editor with configurable Return-key actions in Settings → AI. Enter and Command-Enter send by default; Option-Enter and Shift-Enter insert a newline.
 
+During a tab agent run, Send becomes Steer. [[Sources/Browse/TabChat.swift#TabChat#send]] queues instructions for that run in submission order; the composer shows pending input until it enters the transcript at the next model step. Pending approvals still require an explicit decision. Unapplied instructions are saved as draft text and restored to the composer on cancellation or failure. One-shot local summaries do not use the agent loop.
+
 When cloud AI is disconnected, a red “Configure an AI provider” pill opens the matching section in AI settings from the model picker’s position.
 
 Clicking the chat panel requests composer focus while allowing the clicked control to perform its action.

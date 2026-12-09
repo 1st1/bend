@@ -45,6 +45,12 @@ struct ChatBubble: Identifiable, Codable {
         didSet { if modelTuning != oldValue { schedulePersistence() } }
     }
     @Published private(set) var running = false
+    @Published private(set) var queuedInstructions: [String] = []
+    private var steering: AgentSteering?
+    var canSteer: Bool { steering != nil }
+    private var recoverableDraft: String {
+        (queuedInstructions + [input]).filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
     @Published private(set) var status = ""
     @Published private(set) var thinkingSummary = ""
     @Published private(set) var thinkingSummaryBeforeBubbleID: UUID?
@@ -106,7 +112,13 @@ struct ChatBubble: Identifiable, Codable {
             return
         }
         let prompt = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !running, !prompt.isEmpty else { return }
+        guard !prompt.isEmpty else { return }
+        if running {
+            guard let steering, steering.send(prompt) else { return } // Leave a late submission in the composer.
+            queuedInstructions.append(prompt)
+            input = ""; persist()
+            return
+        }
         do {
             AIDiagnostics.shared.record("run.started", tab: tabID, fields: ["model": modelID])
             let baseModel = try override ?? settings.model(modelID)
@@ -134,6 +146,8 @@ struct ChatBubble: Identifiable, Codable {
             let model = Model(baseModel.id, provider: PaneContextProvider(base: baseModel.provider) {
                 await paneTools.renderPrompt(template)
             })
+            let steering = AgentSteering()
+            self.steering = steering
             input = ""; error = nil; running = true; localRun = isLocal; status = "Thinking…"
             thinkingText = ""; thinkingSummary = ""; thinkingSummaryBeforeBubbleID = nil
             bubbles.append(ChatBubble(isUser: true, text: prompt))
@@ -153,7 +167,7 @@ struct ChatBubble: Identifiable, Codable {
                     try Task.checkCancellation()
                     guard self?.generation == token else { return }
                     let agent = try Agent(tools: tools, maxSteps: 12, maxConcurrentTools: 1)
-                    let run = agent.run(model, messages: [.system(template)] + messages, options: options)
+                    let run = agent.run(model, messages: [.system(template)] + messages, options: options, steering: steering)
                     self?.run = run
                     defer { run.cancel() }
                     for try await event in run {
@@ -173,8 +187,9 @@ struct ChatBubble: Identifiable, Codable {
                         // A failed run may have performed actions. Never replay its tool calls.
                         // Keep visible partial output as context without dangling tool messages.
                         AIDiagnostics.shared.record("run.failed", tab: self.tabID, fields: ["domain": (error as NSError).domain, "code": String((error as NSError).code), "cancelled": String(Task.isCancelled)])
-                        let partial = self.bubbles.dropFirst(responseStart).filter { $0.kind == .text }.map(\.text).joined(separator: "\n")
-                        self.history = messages + [.assistant(partial + "\n[Run stopped before completion; re-read panes before continuing.]")]
+                        self.history = messages + self.bubbles.dropFirst(responseStart).filter { $0.kind == .text }.map {
+                            $0.isUser ? Message.user($0.text) : Message.assistant($0.text)
+                        } + [.assistant("[Run stopped before completion; re-read panes before continuing.]")]
                         self.error = Task.isCancelled ? "Response stopped." : AISettings.message(for: error)
                     }
                 }
@@ -182,6 +197,8 @@ struct ChatBubble: Identifiable, Codable {
                 for index in self.bubbles.indices where (self.bubbles[index].kind == .tool || self.bubbles[index].kind == .serverTool) && self.bubbles[index].state == "Running" {
                     self.bubbles[index].state = "Stopped"
                 }
+                self.input = self.recoverableDraft
+                self.queuedInstructions = []; self.steering = nil
                 self.running = false; self.localRun = false; self.status = ""; self.run = nil; self.task = nil
                 self.updatedAt = Date(); self.persist()
             }
@@ -282,6 +299,11 @@ struct ChatBubble: Identifiable, Codable {
     func consume(_ event: AI.Event) {
         defer { updatedAt = Date(); schedulePersistence() }
         switch event {
+        case .steeringApplied(let prompts):
+            guard queuedInstructions.starts(with: prompts) else { return }
+            queuedInstructions.removeFirst(prompts.count)
+            bubbles.append(contentsOf: prompts.map { ChatBubble(isUser: true, text: $0) })
+            thinkingSummary = ""; thinkingSummaryBeforeBubbleID = nil
         case .streamEnd(let response):
             AIDiagnostics.shared.record("model.finished", tab: tabID, fields: [
                 "textCharacters": String(response.text.count),
@@ -434,7 +456,7 @@ struct ChatBubble: Identifiable, Codable {
         }
         guard let tab = savedTab, !bubbles.isEmpty || !input.isEmpty else { return }
         store.chatHistory.save(SavedChat(id: conversationID, createdAt: createdAt, updatedAt: updatedAt,
-            tab: tab, bubbles: bubbles, modelID: modelID, modelTuning: modelTuning, draft: input,
+            tab: tab, bubbles: bubbles, modelID: modelID, modelTuning: modelTuning, draft: recoverableDraft,
             thinkingSummary: thinkingSummary, thinkingSummaryBeforeBubbleID: thinkingSummaryBeforeBubbleID))
     }
 
@@ -461,11 +483,11 @@ struct ChatBubble: Identifiable, Codable {
 
     func declineAction(_ id: UUID) { actionApproval.resolve(id, approved: false) }
 
-    func stop() { run?.cancel(); task?.cancel(); actionApproval.cancel(); persist() }
+    func stop() { steering = nil; run?.cancel(); task?.cancel(); actionApproval.cancel(); persist() }
     private func resetConversation() {
         generation = UUID(); run?.cancel(); task?.cancel(); pendingPersistence?.cancel(); pendingPersistence = nil
         actionApproval.cancel(); approvalBubbleID = nil
-        run = nil; task = nil; running = false; localRun = false; status = ""
+        run = nil; task = nil; steering = nil; queuedInstructions = []; running = false; localRun = false; status = ""
         conversationID = UUID(); createdAt = Date(); updatedAt = createdAt
         history = []; bubbles = []; input = ""; thinkingText = ""; thinkingSummary = ""
         thinkingSummaryBeforeBubbleID = nil; error = nil; modelID = settings.modelID.isEmpty ? LocalAIProvider.modelID : settings.modelID

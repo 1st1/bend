@@ -171,6 +171,7 @@ public indirect enum Event: Sendable, Equatable {
   case source(SearchSource)
   case streamEnd(ModelResponse)
   case stepStart(Int)
+  case steeringApplied([String])
   case stepEnd(Int)
   case toolResult(ToolResult)
   case subagentEvent(toolCallID: String, event: Event)
