@@ -54,10 +54,14 @@ import BrowseCore
     }
     try await settle()
     let parent = try #require(web.superview)
-    for expression in ["navigator.userAgent", "window.requestUserAgent"] {
-        let userAgent = try #require(try await web.evaluateJavaScript(expression) as? String)
-        #expect(userAgent.contains(" Version/"))
-        #expect(userAgent.contains(" Safari/605.1.15 Bend/0.1"))
+    #expect(web.configuration.applicationNameForUserAgent == PageController.websiteApplicationName)
+    let userAgent = try #require(try await web.evaluateJavaScript("navigator.userAgent") as? String)
+    let header = try #require(try await web.evaluateJavaScript("window.requestUserAgent") as? String)
+    #expect(header.split(separator: ":", maxSplits: 1).last?.trimmingCharacters(in: .whitespaces) == userAgent)
+    if let override = web.customUserAgent {
+        #expect(userAgent == override)
+    } else {
+        #expect(userAgent.hasSuffix(PageController.websiteApplicationName))
     }
     func dragHandles(in view: NSView) -> [PaneDragSourceView] {
         (view as? PaneDragSourceView).map { [$0] } ?? view.subviews.flatMap { dragHandles(in: $0) }
