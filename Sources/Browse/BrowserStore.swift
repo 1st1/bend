@@ -1702,7 +1702,6 @@ class FocusWebView: WKWebView {
         configuration.preferences.isElementFullscreenEnabled = true
         // macOS WebKit has a separate, default-off PiP preference with no public setter.
         WebKitPrivacy.set(.pictureInPicture, on: configuration.preferences, enabled: true)
-        MediaSessionBridge.install(in: configuration.userContentController)
         super.init(frame: frame, configuration: configuration)
         BendInspectorSupport.enable(for: self)
     }
@@ -2250,6 +2249,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
         resetFavicon(for: webView.url)
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
+        media.reset()
         if let marker = closeHistoryURL, webView.url == marker { return }
         aiNavigationRevision = UUID()
         onInitialDownload = nil

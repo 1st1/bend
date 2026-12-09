@@ -5,6 +5,14 @@ User-facing changes to Bend, maintained with Changie. Versions use `MAJOR.MINOR.
 Earlier prototype builds used the version `0.1` without a versioned changelog; `0.1.0` records that baseline.
 
 
+## v0.13.4
+### Added
+- Steer an active tab chat by sending new instructions between tool calls without stopping the conversation.
+### Changed
+- Use WebKit playback notifications and native player controls without periodically polling playing tabs for media state.
+### Fixed
+- Restore the hover highlight and full-color icons on the sidebar player picker.
+
 ## v0.13.3
 ### Changed
 - Link previews now use WebKit’s native hover information instead of running a pointer-movement script on web pages.

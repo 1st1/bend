@@ -15,13 +15,14 @@ struct ChromeButtonStyle: ButtonStyle {
         styledLabel(configuration.label, pressed: configuration.isPressed)
     }
 
-    func styledLabel(_ label: some View, pressed: Bool = false) -> some View {
-        ChromeButton(label: label, pressed: pressed, prominent: prominent, pill: pill, colorOnHover: colorOnHover, foregroundColor: foregroundColor)
+    func styledLabel(_ label: some View, pressed: Bool = false, nativeHover: Bool? = nil) -> some View {
+        ChromeButton(label: label, pressed: pressed, nativeHover: nativeHover, prominent: prominent, pill: pill, colorOnHover: colorOnHover, foregroundColor: foregroundColor)
     }
 
     private struct ChromeButton<Label: View>: View {
         let label: Label
         let pressed: Bool
+        let nativeHover: Bool?
         let prominent: Bool
         let pill: Bool
         let colorOnHover: Bool
@@ -31,7 +32,7 @@ struct ChromeButtonStyle: ButtonStyle {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.colorSchemeContrast) private var contrast
 
-        private var highlighted: Bool { enabled && (hovered || pressed) }
+        private var highlighted: Bool { enabled && ((nativeHover ?? hovered) || pressed) }
         // Hierarchical styles retain the system's material/vibrancy treatment.
         // Fixed RGB colors here made enabled controls resemble disabled ones.
         private var iconStyle: HierarchicalShapeStyle {

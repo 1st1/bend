@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 import WebKit
+import WebKitFindSupport
 import BrowseCore
 import SwiftUI
 @testable import Browse
@@ -135,8 +136,8 @@ private let mediaSessionFixture = #"""
     #expect(try await web.evaluateJavaScript("reports.every((r,i) => !i || r.at - reports[i-1].at >= 499)") as? Bool == true)
 }
 
-// @lat: [[lat.md/tests/media-tests#Playing-only media refresh]]
-@Test @MainActor func playingOnlyMediaRefresh() async throws {
+// @lat: [[lat.md/tests/media-tests#Event-driven media refresh]]
+@Test @MainActor func eventDrivenMediaRefresh() async throws {
     _ = NSApplication.shared
     let page = PageController(address: "bend://start")
     defer { page.media.detach(); page.webView.stopLoading() }
@@ -160,8 +161,7 @@ private let mediaSessionFixture = #"""
     let mixed = try await counts()
     try await Task.sleep(for: .milliseconds(2400))
     let after = try await counts()
-    #expect(after[0] > mixed[0])
-    #expect(after[1] == mixed[1])
+    #expect(after == mixed)
 
     _ = try await page.webView.evaluateJavaScript("navigator.mediaSession.playbackState = 'paused'")
     try await mediaWait { page.media.sessions.count == 2 && !page.media.sessions.contains(where: \.playing) }
@@ -173,8 +173,83 @@ private let mediaSessionFixture = #"""
     try await mediaWait { page.media.sessions.contains(where: \.playing) }
     try await Task.sleep(for: .milliseconds(2400))
     let resumed = try await counts()
-    #expect(resumed[0] == paused[0])
-    #expect(resumed[1] > paused[1])
+    #expect(resumed == paused)
+}
+
+@MainActor private final class MissingMediaSPIWebView: FocusWebView {
+    var missing = Set<String>()
+    override func responds(to selector: Selector!) -> Bool {
+        if let selector, missing.contains(NSStringFromSelector(selector)) { return false }
+        return super.responds(to: selector)
+    }
+}
+
+// Simulate a future method of the same name with an incompatible signature.
+// Never invoke it: capability validation must reject it before registering KVO.
+@MainActor private final class ChangedMediaSignatureWebView: WKWebView {
+    @objc(_pauseNowPlayingMediaSession:) func incompatiblePause(_ value: Int) -> Int { value }
+}
+
+@Test @MainActor func incompatibleNativeMediaAPI() {
+    let web = ChangedMediaSignatureWebView(frame: .zero, configuration: .init())
+    #expect(BendMediaSupport(webView: web, changed: {}) == nil)
+}
+
+// @lat: [[lat.md/tests/media-tests#Unavailable native media support]]
+@Test(arguments: [["_pauseNowPlayingMediaSession:"], ["_playPredominantOrNowPlayingMediaSession:"],
+                  ["_isPlayingAudio", "_hasActiveNowPlayingSession"]])
+@MainActor func missingNativeMediaAPI(selectors: [String]) async throws {
+    let web = MissingMediaSPIWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    web.missing = Set(selectors)
+    let page = PageController(address: "bend://start", webView: web)
+    defer { page.media.detach(); web.stopLoading() }
+    web.loadHTMLString(mediaSessionFixture, baseURL: URL(string: "https://music.example"))
+    try await mediaWait { web.title == "Page fallback" }
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(page.media.sessions.isEmpty)
+    #expect(try await web.evaluateJavaScript("typeof window.__bendMedia") as? String == "undefined")
+    #expect(try await web.evaluateJavaScript("1+1") as? Int == 2)
+}
+
+// @lat: [[lat.md/tests/media-tests#Native media transport]]
+@Test @MainActor func nativeOnlyMediaPlayback() async throws {
+    let configuration = WKWebViewConfiguration()
+    configuration.websiteDataStore = .nonPersistent()
+    configuration.mediaTypesRequiringUserActionForPlayback = []
+    let web = FocusWebView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
+    let page = PageController(address: "bend://start", webView: web)
+    let window = NSWindow(contentRect: web.frame, styleMask: .titled, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false; window.contentView = web; window.orderFront(nil)
+    defer { page.media.detach(); web.stopLoading(); window.close() }
+    // Exercise WebKit itself, with no player/metadata reports from our frame helper.
+    web.configuration.userContentController.removeAllUserScripts()
+    web.loadHTMLString("""
+        <title>Native audio</title><audio controls loop></audio><script>
+        const a=document.querySelector('audio'), b=new ArrayBuffer(44+8000*2*20), v=new DataView(b);
+        const str=(i,s)=>[...s].forEach((c,j)=>v.setUint8(i+j,c.charCodeAt(0)));
+        str(0,'RIFF'); v.setUint32(4,b.byteLength-8,true); str(8,'WAVE'); str(12,'fmt ');
+        v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true); v.setUint32(24,8000,true);
+        v.setUint32(28,16000,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+        str(36,'data'); v.setUint32(40,b.byteLength-44,true);
+        for(let i=44;i<b.byteLength;i+=2) v.setInt16(i,Math.sin(i/8)*120,true);
+        a.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
+        navigator.mediaSession.metadata=new MediaMetadata({title:'Native audio',artist:'Bend'});
+        navigator.mediaSession.setActionHandler('pause',()=>a.pause());
+        navigator.mediaSession.setActionHandler('play',()=>a.play());
+        </script>
+        """, baseURL: URL(string: "https://native.example"))
+    try await mediaWait { web.title == "Native audio" }
+    _ = try await web.callAsyncJavaScript("await a.play(); return true", arguments: [:], in: nil, contentWorld: .page)
+    for _ in 0..<300 where page.media.sessions.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+    let playing = try #require(page.media.sessions.first)
+    #expect(playing.playing)
+    #expect(await page.media.send("pause", to: playing))
+    try await mediaWait { page.media.sessions.first?.playing == false }
+    let paused = try #require(page.media.sessions.first)
+    #expect(try await web.evaluateJavaScript("a.paused") as? Bool == true)
+    #expect(await page.media.send("play", to: paused))
+    try await mediaWait { page.media.sessions.first?.playing == true }
+    #expect(try await web.evaluateJavaScript("a.paused") as? Bool == false)
 }
 
 // @lat: [[lat.md/tests/media-tests#Media playback progress]]
@@ -778,7 +853,8 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     // Exercise the trigger too: building a valid menu does not prove that
     // clicking the visible pill can present it from the hosting window.
     let probe = PickerTrackingProbe()
-    let picker = MediaSourceMenuButton(label: "Switch player", value: "First track") { owner in
+    var hover: Bool?
+    let picker = MediaSourceMenuButton(label: "Switch player", value: "First track", onHover: { hover = $0 }) { owner in
         let menu = owner.makeMenu(sources: [source, other], selectedID: source.id, favicon: { _ in favicon }) { selected = $0 }
         NotificationCenter.default.addObserver(probe, selector: #selector(PickerTrackingProbe.began(_:)),
             name: NSMenu.didBeginTrackingNotification, object: menu)
@@ -791,6 +867,17 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     defer { window.close() }
     host.layoutSubtreeIfNeeded()
     let button = try #require(host.hitTest(NSPoint(x: 45, y: 12)) as? MediaSourceMenuButton.Button)
+    button.updateTrackingAreas()
+    #expect(button.trackingAreas.contains { ($0.owner as? NSView) === button && $0.options.contains(.mouseEnteredAndExited) })
+    func crossing(_ type: NSEvent.EventType) throws -> NSEvent {
+        try #require(NSEvent.enterExitEvent(with: type, location: NSPoint(x: 45, y: 12), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 1, trackingNumber: 0, userData: nil))
+    }
+    button.mouseEntered(with: try crossing(.mouseEntered))
+    #expect(hover == true)
+    button.mouseExited(with: try crossing(.mouseExited))
+    #expect(hover == false)
     defer { NotificationCenter.default.removeObserver(probe) }
     button.performClick(nil)
     #expect(probe.tracked)
