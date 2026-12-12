@@ -119,10 +119,23 @@ test("a live site navigates inside its pane and retains an external fallback", a
   const link = site.getByRole("link",{name:"Next page"});
   // Wait for the cross-origin surface to receive pointer input, not just for
   // its accessibility tree to be published by the renderer.
-  await expect.poll(async () => {
-    await link.hover();
-    return link.evaluate(el => el.matches(":hover"));
-  }).toBe(true);
+  try {
+    await expect.poll(async () => {
+      await link.hover();
+      return link.evaluate(el => el.matches(":hover"));
+    }).toBe(true);
+  } catch (error) {
+    // Distinguish a misplaced/obscured iframe from a renderer hover failure.
+    const box = await link.boundingBox();
+    if (box) {
+      const hit = await page.evaluate(({x, y}) => {
+        const el = document.elementFromPoint(x, y);
+        return el ? { tag: el.tagName, className: el.className } : null;
+      }, {x: box.x + box.width / 2, y: box.y + box.height / 2});
+      console.error("Live site hover hit test:", JSON.stringify({box, hit}));
+    }
+    throw error;
+  }
   await link.click();
   await expect(site.getByRole("heading")).toHaveText("Second page");
   await expect(page.getByRole("link",{name:/Open in new tab/})).toHaveAttribute("href",url);
