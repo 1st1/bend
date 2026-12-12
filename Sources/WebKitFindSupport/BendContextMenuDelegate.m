@@ -53,20 +53,27 @@
 - (void)_webView:(WKWebView *)webView getContextMenuFromProposedMenu:(NSMenu *)menu
      forElement:(id)element userInfo:(id)userInfo completionHandler:(void (^)(NSMenu *))completion
 {
+    id hit = [element respondsToSelector:@selector(hitTestResult)] ? [element hitTestResult] : nil;
+    WKFrameInfo *frame = [hit respondsToSelector:@selector(frameInfo)] ? [hit frameInfo] : nil;
+    menu = [self contextMenu:menu inWebView:webView frame:frame];
+    if (!menu) { completion(nil); return; }
     if (![element respondsToSelector:@selector(hitTestResult)]
         || ![element respondsToSelector:@selector(allowsFollowingLink)] || ![element allowsFollowingLink]) {
         completion(menu);
         return;
     }
-    id hit = [element hitTestResult];
     NSURL *url = [hit respondsToSelector:@selector(absoluteLinkURL)] ? [hit absoluteLinkURL] : nil;
     if (![url isKindOfClass:NSURL.class]
         || ![@[@"http", @"https"] containsObject:url.scheme.lowercaseString]) {
         completion(menu);
         return;
     }
-    WKFrameInfo *frame = [hit respondsToSelector:@selector(frameInfo)] ? [hit frameInfo] : nil;
     completion([self contextMenu:menu forLinkURL:url fromMainFrame:frame.isMainFrame]);
+}
+
+- (NSMenu *)contextMenu:(NSMenu *)menu inWebView:(WKWebView *)webView frame:(WKFrameInfo *)frame
+{
+    return menu;
 }
 
 - (NSMenu *)contextMenu:(NSMenu *)menu forLinkURL:(NSURL *)url fromMainFrame:(BOOL)mainFrame
