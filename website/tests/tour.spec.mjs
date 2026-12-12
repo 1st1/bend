@@ -949,7 +949,7 @@ test("address Enter follows native selection and respects deletion of an inline 
   await input.fill("bend://unknown");
   await input.press("Enter");
   await expect(input).toBeVisible();
-  await input.fill("rsv");
+  await input.fill("rdg");
   await expect(page.getByRole("option",{selected:true})).toContainText("Ridge survey");
   await input.press("Enter");
   await expect(page.locator(".pane.active .pane-name")).toContainText("Ridge survey");
@@ -983,14 +983,14 @@ test("panel arrows stop at the list edge and can restore the typed address", asy
   await filter.press("Escape");
   await page.getByRole("button",{name:"Address",exact:true}).click();
   const input=page.getByLabel("Address or search");
-  await input.fill("rsv");
+  await input.fill("rdg");
   await input.press("ArrowUp");
   await expect(page.getByRole("option",{selected:true})).toHaveCount(0);
-  await expect(input).toHaveValue("rsv");
+  await expect(input).toHaveValue("rdg");
   await input.press("ArrowDown");
   await expect(input).toHaveValue("https://atlas.example/ridge");
   await input.press("ArrowUp");
-  await expect(input).toHaveValue("rsv");
+  await expect(input).toHaveValue("rdg");
 });
 
 test("Back from a link tab returns to its opener; favorite address entry preserves its page", async ({page}) => {
@@ -1026,8 +1026,8 @@ test("address and command rows emphasize matched text, not chrome selection", as
   await expect(option.locator("small mark")).toHaveText("ri");
   await expect(option).toHaveCSS("user-select", "none");
   await expect(address).toHaveCSS("user-select", "text");
-  await address.fill("rsv");
-  await expect(option.locator("strong mark")).toHaveText(["R","s","v"]);
+  await address.fill("rdg");
+  await expect(option.locator("strong mark")).toHaveText(["R","dg"]);
   await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"Commands",exact:true}).click();
   await page.getByLabel("Filter commands").fill("split");
