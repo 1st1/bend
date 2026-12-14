@@ -105,7 +105,12 @@ test("keyboard showcases split, type the address and open it in the new pane", a
   }
   await expect(page.getByRole("checkbox",{name:"Enable shortcuts"})).toHaveCount(0);
 });
-test("a live site navigates inside its pane and retains an external fallback", async ({page}) => {
+for (const transparency of ["no-preference", "reduce"]) test(`a live site navigates inside its pane and retains an external fallback (${transparency})`, async ({page, browserName}) => {
+  test.skip(browserName !== "chromium" && transparency === "reduce", "Transparency emulation requires Chromium");
+  if (browserName === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setEmulatedMedia", {features: [{name:"prefers-reduced-transparency", value:transparency}]});
+  }
   const url = "https://live-site.example.test:8443/";
   await page.route(url+"**", route => route.fulfill({
     contentType:"text/html",

@@ -102,6 +102,12 @@ The split demos and Start Page read the same [exported shortcut bindings](../../
 
 [[website/src/bend/generated/SidebarRow.tsx#SidebarRow]] reflects sidebar row order, spacing, pane-count disclosure and click actions. [[website/src/bend/generated/SidebarRow.tsx#PinClose]] lowers the native button's labels, help, symbol choice and modifier-click branches once for both tab and pane controls. DOM focus also exposes the row control for keyboard use.
 
+## Reduced transparency and embedded pages
+
+The website keeps embedded pages interactive when the host requests reduced transparency.
+
+In [[website/src/bend/browser.css]], the opaque browser background retains a zero-radius backdrop filter so Chromium preserves iframe pointer hit testing without a visible blur. [[website/tests/tour.spec.mjs]] exercises navigation and hover with both transparency preferences.
+
 ## Browser-hosted application
 
 [[website/src/bend/Desktop.tsx#Desktop]] launches the no-arguments [[website/src/bend/generated/application.ts#main]] on a JavaScript window server. Each window owns its document, workspace and session storage; commands target the active window.
