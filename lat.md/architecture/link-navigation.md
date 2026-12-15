@@ -20,7 +20,7 @@ The document-start script runs in all frames, follows composed event paths for n
 
 ## Link context menus
 
-[[Sources/Browse/LinkContextMenu.swift#PageController#contextMenu]] adds explicit new-tab, new-pane, and new-window actions, in that order, to HTTP(S) link menus while retaining WebKit's other actions.
+[[Sources/Browse/LinkContextMenu.swift#PageController#contextMenu]] adds explicit new-tab, new-pane, and new-window actions, in that order, to HTTP(S) link menus while retaining WebKit's other actions. The shared delegate and action boundaries are described in [[lat.md/architecture/web-pages#Website context menus]].
 
 [[Sources/WebKitFindSupport/BendContextMenuDelegate.m]] obtains the clicked URL and source frame through WebKit's macOS context-menu SPI, including iframe links. Checked selectors leave link actions unchanged when hit-test support is unavailable, the element cannot be followed, or the URL is not HTTP(S). Each menu item retains its own target; hover state is not used. The native Open Link in New Window item is replaced to avoid duplicate or misleading actions. Copy Link, Download, inspection, and extension items remain available.
 

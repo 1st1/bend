@@ -22,6 +22,16 @@ Pane headers display [[lat.md/architecture/favicons#Page favicons|site favicons]
 
 Custom URL schemes use the confirmed [[lat.md/architecture/external-links#External application links|external-app handoff]]. Website files use [[lat.md/architecture/downloads#Browser downloads]]. Website capture uses [[lat.md/architecture/web-pages#Website permissions]]. Native Safari App Extensions and Safari session sharing remain outside the implemented prototype. Safari Web Extensions use the separate [[lat.md/architecture/extensions/lifecycle#Web extensions|Bend extension host]].
 
+## Website context menus
+
+WebKit proposes each website context menu; the pane controller customizes selected actions and leaves the rest with their existing targets.
+
+[[Sources/Browse/BrowserStore.swift#PageController]] is the web view's UI and navigation delegate. [[Sources/WebKitFindSupport/BendContextMenuDelegate.m]] bridges WebKit's macOS context-menu SPI into two overridable methods: a general menu hook receives the originating web view and optional frame, followed by a link hook only when checked hit testing yields a followable HTTP(S) URL. If link hit testing is unavailable or unsuitable, the general menu remains intact. The delegate's header [[Sources/WebKitFindSupport/include/BendContextMenuDelegate.h]] defines these hooks.
+
+The general hook is implemented by [[Sources/Browse/SearchContextMenu.swift#PageController#contextMenu]] for [[lat.md/architecture/address-entry#Search context menu|searching selected text]]. The link hook is implemented by [[Sources/Browse/LinkContextMenu.swift#PageController#contextMenu]] for [[lat.md/architecture/link-navigation#Link context menus|opening links in Bend]]. Both attach action-specific context to the menu item, rather than relying on hover state. [[Tests/BrowseTests/SearchContextMenuTests.swift#selectionContextMenuSearch]] and [[Tests/BrowseTests/LinkContextMenuTests.swift#linkContextMenuDestinations]] exercise WebKit menus and their actions.
+
+WebKit's other proposed items, including image and linked-file download actions, are not retargeted by these hooks; their presence alone does not establish that Bend handles the resulting action. The [[lat.md/architecture/downloads#Browser downloads|download manager]] receives navigation-action and navigation-response downloads; the current controller does not implement WebKit's separate context-menu download callback.
+
 ## Page printing
 
 [[Sources/Browse/BrowseApp.swift#AppDelegate#printPage]] routes File → Print… and Command-P to WebKit's native print operation for the focused visible web page in the active browser window.
