@@ -1390,6 +1390,9 @@ final class BrowserStore: ObservableObject {
             guard let self else { return }
             self.openLink(address, from: page.id, mainFrame: mainFrame, destination: self.optionClickDestination)
         }
+        controller.onSearchSelection = { [weak self] address in
+            self?.newTab(address: address, originPageID: page.id, afterCurrent: true)
+        }
         controller.onOpenLink = { [weak self] address, mainFrame, destination in
             self?.openLink(address, from: page.id, mainFrame: mainFrame, destination: destination)
         }
@@ -1870,6 +1873,7 @@ final class PageController: BendContextMenuDelegate, ObservableObject, WKNavigat
     var onCommandShiftLink: ((String, Bool) -> Void)?
     var onOptionLink: ((String, Bool) -> Void)?
     var onOpenLink: ((String, Bool, LinkOpenDestination) -> Void)?
+    var onSearchSelection: ((String) -> Void)?
     var onInitialDownload: (() -> Void)?
     var onFocus: (() -> Void)?
     private var observations: [NSKeyValueObservation] = []

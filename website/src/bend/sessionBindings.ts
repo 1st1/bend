@@ -92,7 +92,8 @@ export type LifecycleHost = Omit<StoreHost, "existingController"> &
     requestAddress: () => void;
     saveSoon: () => void;
     blocked: (target: readonly [string, null]) => void;
-    controller: FavoriteHost["controller"];
+    // Native popup views have no browser equivalent; web callers leave this unset.
+    controller: (p: PageHandle, popupView?: string) => { navigate: (url: string) => void };
     canonicalAddress: (url: string) => string;
     nativePageTitle: (url: string) => string | undefined;
   };

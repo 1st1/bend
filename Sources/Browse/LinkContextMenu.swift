@@ -9,8 +9,8 @@ extension PageController {
     }
 
     // @lat: [[lat.md/architecture/link-navigation#Link context menus]]
-    override func contextMenu(_ menu: NSMenu, forLinkURL url: URL, fromMainFrame mainFrame: Bool) -> NSMenu {
-        guard onOpenLink != nil else { return menu }
+    func configureLinkMenu(_ menu: NSMenu, forLinkURL url: URL, fromMainFrame mainFrame: Bool) {
+        guard onOpenLink != nil else { return }
         // WebKit's OpenLinkInNewWindow tag is 1. Replace it with our explicit
         // destinations; keep Copy Link, Download, extension items, and Inspect.
         for item in menu.items where item.tag == 1 { menu.removeItem(item) }
@@ -28,7 +28,6 @@ extension PageController {
         if menu.items.count > choices.count && !menu.items[choices.count].isSeparatorItem {
             menu.insertItem(.separator(), at: choices.count)
         }
-        return menu
     }
 
     @objc private func openLinkFromMenu(_ sender: NSMenuItem) {

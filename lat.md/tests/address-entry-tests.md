@@ -51,3 +51,9 @@ The native-view regression covers separate left/right targets, result growth and
 ## Legacy internal addresses
 
 [[Tests/BrowseCoreTests/SessionTests.swift#legacyInternalAddresses]] verifies saved native page addresses and pinned destinations migrate from browse to bend while preserving identity and re-encoding canonical URLs.
+
+## Selection context menu search
+
+[[Tests/BrowseTests/SearchContextMenuTests.swift#selectionContextMenuSearch]] checks search menus use Bend's configured engine for selected page and editable-field text.
+
+An iframe selection is used even when its parent has a different selection. Search and link actions coexist when WebKit proposes both.

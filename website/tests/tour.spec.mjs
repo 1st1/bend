@@ -105,7 +105,12 @@ test("keyboard showcases split, type the address and open it in the new pane", a
   }
   await expect(page.getByRole("checkbox",{name:"Enable shortcuts"})).toHaveCount(0);
 });
-test("a live site navigates inside its pane and retains an external fallback", async ({page}) => {
+for (const transparency of ["no-preference", "reduce"]) test(`a live site navigates inside its pane and retains an external fallback (${transparency})`, async ({page, browserName}) => {
+  test.skip(browserName !== "chromium" && transparency === "reduce", "Transparency emulation requires Chromium");
+  if (browserName === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setEmulatedMedia", {features: [{name:"prefers-reduced-transparency", value:transparency}]});
+  }
   const url = "https://live-site.example.test:8443/";
   await page.route(url+"**", route => route.fulfill({
     contentType:"text/html",
@@ -119,10 +124,23 @@ test("a live site navigates inside its pane and retains an external fallback", a
   const link = site.getByRole("link",{name:"Next page"});
   // Wait for the cross-origin surface to receive pointer input, not just for
   // its accessibility tree to be published by the renderer.
-  await expect.poll(async () => {
-    await link.hover();
-    return link.evaluate(el => el.matches(":hover"));
-  }).toBe(true);
+  try {
+    await expect.poll(async () => {
+      await link.hover();
+      return link.evaluate(el => el.matches(":hover"));
+    }).toBe(true);
+  } catch (error) {
+    // Distinguish a misplaced/obscured iframe from a renderer hover failure.
+    const box = await link.boundingBox();
+    if (box) {
+      const hit = await page.evaluate(({x, y}) => {
+        const el = document.elementFromPoint(x, y);
+        return el ? { tag: el.tagName, className: el.className } : null;
+      }, {x: box.x + box.width / 2, y: box.y + box.height / 2});
+      console.error("Live site hover hit test:", JSON.stringify({box, hit}));
+    }
+    throw error;
+  }
   await link.click();
   await expect(site.getByRole("heading")).toHaveText("Second page");
   await expect(page.getByRole("link",{name:/Open in new tab/})).toHaveAttribute("href",url);
@@ -949,7 +967,7 @@ test("address Enter follows native selection and respects deletion of an inline 
   await input.fill("bend://unknown");
   await input.press("Enter");
   await expect(input).toBeVisible();
-  await input.fill("rsv");
+  await input.fill("rdg");
   await expect(page.getByRole("option",{selected:true})).toContainText("Ridge survey");
   await input.press("Enter");
   await expect(page.locator(".pane.active .pane-name")).toContainText("Ridge survey");
@@ -983,14 +1001,14 @@ test("panel arrows stop at the list edge and can restore the typed address", asy
   await filter.press("Escape");
   await page.getByRole("button",{name:"Address",exact:true}).click();
   const input=page.getByLabel("Address or search");
-  await input.fill("rsv");
+  await input.fill("rdg");
   await input.press("ArrowUp");
   await expect(page.getByRole("option",{selected:true})).toHaveCount(0);
-  await expect(input).toHaveValue("rsv");
+  await expect(input).toHaveValue("rdg");
   await input.press("ArrowDown");
   await expect(input).toHaveValue("https://atlas.example/ridge");
   await input.press("ArrowUp");
-  await expect(input).toHaveValue("rsv");
+  await expect(input).toHaveValue("rdg");
 });
 
 test("Back from a link tab returns to its opener; favorite address entry preserves its page", async ({page}) => {
@@ -1026,8 +1044,8 @@ test("address and command rows emphasize matched text, not chrome selection", as
   await expect(option.locator("small mark")).toHaveText("ri");
   await expect(option).toHaveCSS("user-select", "none");
   await expect(address).toHaveCSS("user-select", "text");
-  await address.fill("rsv");
-  await expect(option.locator("strong mark")).toHaveText(["R","s","v"]);
+  await address.fill("rdg");
+  await expect(option.locator("strong mark")).toHaveText(["R","dg"]);
   await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"Commands",exact:true}).click();
   await page.getByLabel("Filter commands").fill("split");

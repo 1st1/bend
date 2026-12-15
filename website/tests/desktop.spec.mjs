@@ -238,10 +238,13 @@ test('pane thumbnail and source split survive crossing the desktop window edge',
   await page.getByRole('button',{name:'Open Location…'}).click();
   const input=source.getByLabel('Address or search');await input.fill('https://field.example/notes');await input.press('Enter');
   await page.getByRole('button',{name:'Split Right'}).click();await input.fill('https://atlas.example/ridge');await input.press('Enter');
+  // The drag snapshot clones the mounted pane, so wait for its map before lifting.
+  await expect(source.locator('.pane.active .map svg[role=img]')).toBeVisible();
   const name=source.locator('.pane.active .pane-name'),win=await windows.first().boundingBox();
   const ghost=page.locator('.desktop-tab-ghost .pane-drag-card');
   async function lift(){const r=await name.boundingBox();await page.mouse.move(r.x+20,r.y+r.height/2);await page.mouse.down();
     await page.mouse.move(win.x+win.width+150,win.y+180,{steps:10});
+    await expect(ghost).toBeVisible();
     await expect(ghost.locator('.map svg[role=img]')).toBeVisible();
     expect((await ghost.boundingBox()).x).toBeGreaterThan(win.x+win.width);
   }

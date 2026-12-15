@@ -841,7 +841,7 @@ export function cancelInitialAddressEntry(self: LifecycleHost, paneID: string): 
   return true;
 }
 
-export function newTab(self: LifecycleHost, workspace: string | null = null, address: string = "bend://start", linkOpener: string | null = null, originPageID: string | null = null, closeIfDownload: false = false, afterCurrent: boolean = false, inBackground: boolean = false): void {
+export function newTab(self: LifecycleHost, workspace: string | null = null, address: string = "bend://start", linkOpener: string | null = null, originPageID: string | null = null, closeIfDownload: false = false, afterCurrent: boolean = false, inBackground: boolean = false, popupView: string | null = null): void {
   const address$local = self.canonicalAddress(address);
   const previousTabID = self.session.selectedTab;
   const index = firstIndex(self.session.workspaces, ($0) => $0.id === workspace) ?? firstIndex(self.session.workspaces, ($0) => $0.tabs.some(($0) => $0.id === self.session.selectedTab)) ?? 0;
@@ -861,6 +861,11 @@ export function newTab(self: LifecycleHost, workspace: string | null = null, add
   }
   const insertion = afterCurrent ? optionalMap(firstIndex(self.session.workspaces[index].tabs, ($0) => $0.id === previousTabID), ($0) => $0 + 1) : null;
   self.session.workspaces[index].tabs.splice(insertion ?? self.session.workspaces[index].tabs.length, 0, tab);
+  {
+    if (popupView != null) {
+      void self.controller(tab.pages[0], popupView);
+    }
+  }
   if (inBackground) {
     self.saveSoon();
   } else {

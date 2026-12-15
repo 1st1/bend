@@ -47,3 +47,9 @@ Settings → Search offers a search engine picker. [[Sources/Browse/BrowserStore
 [[Sources/BrowseCore/SearchEngine.swift#SearchEngine#searchURL]] encodes the query as one parameter, escaping literal plus signs for provider form decoding. Kagi uses its [documented search endpoint](https://help.kagi.com/kagi/getting-started/setting-default.html); authentication is handled by the website. [[lat.md/tests/address-entry-tests#Address resolution]] covers URLs and encoding; [[lat.md/tests/address-entry-tests#Search engine preference]] covers persistence and navigation across windows.
 
 Settings → Search also offers Custom with a name and URL template. [[Sources/BrowseCore/SearchEngine.swift#CustomSearchEngine]] requires a nonempty name and an HTTP(S) template containing exactly one `%s` in the path or query, without credentials or fragments. Invalid templates cannot be saved or tested. Save applies the configuration; edits leave the active configuration intact until saved. Test Search opens a new Bend tab for “Bend browser” without changing the active engine. Fixed URL parameters survive substitution, while query text is encoded as one component. The saved custom configuration remains available when switching to a built-in engine. [[lat.md/tests/address-entry-tests#Custom search templates]] covers validation and substitution.
+
+## Search context menu
+
+The website selection menu searches with Bend's configured engine in a new tab.
+
+[[Sources/Browse/SearchContextMenu.swift#PageController#configureSearchMenu]] replaces WebKit's search action and reads the selection from the originating frame, including editable fields. It participates in the shared [[lat.md/architecture/web-pages#Website context menus|website context-menu delegate]]. It reports capture failures instead of opening another browser. [[Sources/Browse/BrowserStore.swift#BrowserStore#newTab]] opens the resulting URL in the source window.

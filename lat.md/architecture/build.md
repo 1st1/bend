@@ -4,6 +4,16 @@ Development builds, distribution signing, and isolated application profiles.
 
 See [[lat.md/tests/build-tests|Test coverage]].
 
+## Pull request checks
+
+Validate release metadata and generated website code before opening or updating a PR.
+
+For user-facing changes, add a Changie fragment as described in [[lat.md/releases#Change entries]], then run `python3 scripts/release.py check --base-ref <PR-base-commit>`. The base must be the PR target commit so the check can detect a new fragment.
+
+After native source edits, check the relevant website generators in [[.github/workflows/website.yml]]. In `website/`, run `npm ci` and `npm run application:check` for application and session declarations. If output has drifted, run `npm run application:generate`, review the generated diff, and run `npm run build` as well as the check. Other native declarations may require the workflow's SwiftUI, policy, search, or layout checks; see [[lat.md/architecture/website]].
+
+Before handoff, inspect PR results, including jobs skipped after a prerequisite failed. Use [[README.md]] for isolated native test instructions, and distinguish baseline failures from regressions introduced by the PR.
+
 ## Development signing
 
 [build-app.sh](../../scripts/build-app.sh) packages and signs `dist/Bend Debug.app`, using `BEND_SIGNING_IDENTITY` when set and Yury's Developer ID Application certificate otherwise.

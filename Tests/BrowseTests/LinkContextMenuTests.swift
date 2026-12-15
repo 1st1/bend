@@ -8,9 +8,10 @@ import WebKitFindSupport
 @MainActor private final class LinkMenuProbe: BendContextMenuDelegate, WKUIDelegate {
     var controller: PageController?
     var menus: [(NSMenu, URL, Bool)] = []
-    override func contextMenu(_ menu: NSMenu, forLinkURL url: URL, fromMainFrame mainFrame: Bool) -> NSMenu? {
-        let customized = controller?.contextMenu(menu, forLinkURL: url, fromMainFrame: mainFrame) ?? menu
-        menus.append((customized, url, mainFrame))
+    override func contextMenu(_ menu: NSMenu, in webView: WKWebView, frame: WKFrameInfo?, linkURL: URL?) -> NSMenu? {
+        guard let url = linkURL else { return menu }
+        let customized = controller?.contextMenu(menu, in: webView, frame: frame, linkURL: url) ?? menu
+        menus.append((customized, url, frame?.isMainFrame ?? false))
         // Capture the real WebKit menu without starting a modal menu-tracking loop.
         return nil
     }

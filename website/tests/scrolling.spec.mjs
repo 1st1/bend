@@ -1,5 +1,16 @@
 import { test, expect } from "@playwright/test";
 import { PNG } from "pngjs";
+
+// These tests exercise the translucent material even when the host uses
+// Reduce Transparency. Other tests can still exercise the system preference.
+async function useTranslucentMaterial(page, browserName) {
+  if (browserName !== "chromium") return;
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-transparency", value: "no-preference" }],
+  });
+}
+
 test("a wheel gesture stays in the pane when the reading list reaches its boundary", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Reading list", exact: true }).click();
@@ -24,8 +35,9 @@ test("a wheel gesture stays in the pane when the reading list reaches its bounda
   await expect.poll(() => canvas.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
 });
 test("scrolling page colors pass beneath the stationary glass toolbar", async ({
-  page,
+  page, browserName,
 }, info) => {
+  await useTranslucentMaterial(page, browserName);
   await page.goto("/");
   await page.addStyleTag({ content: ".browser{height:400px;width:1000px}" });
   await page.locator(".tab-select").filter({ hasText: "Reading list" }).click();
@@ -105,6 +117,7 @@ test("scrolling page colors pass beneath the stationary glass toolbar", async ({
 });
 
 test('titlebar glass draft tunes two full-height blur layers and exports the visible settings',async({page,browserName})=>{
+  await useTranslucentMaterial(page,browserName);
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.copiedGlass=s}}));
   await page.goto('/?titlebarGlass');
   const toggle=page.getByRole('button',{name:/Titlebar glass/});await toggle.click();
