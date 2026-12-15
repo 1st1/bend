@@ -8,8 +8,8 @@ import WebKitFindSupport
 @MainActor private final class SearchMenuProbe: BendContextMenuDelegate, WKUIDelegate {
     var controller: PageController?
     var menu: NSMenu?
-    override func contextMenu(_ menu: NSMenu, in webView: WKWebView, frame: WKFrameInfo?) -> NSMenu? {
-        self.menu = controller?.contextMenu(menu, in: webView, frame: frame)
+    override func contextMenu(_ menu: NSMenu, in webView: WKWebView, frame: WKFrameInfo?, linkURL: URL?) -> NSMenu? {
+        self.menu = controller?.contextMenu(menu, in: webView, frame: frame, linkURL: linkURL)
         return nil
     }
 }
@@ -27,6 +27,18 @@ import WebKitFindSupport
     let source = store.selectedTab.pages[0]
     let controller = store.controller(for: source)
     let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+    // A selected link can offer both search and link actions in the same menu.
+    let combined = NSMenu()
+    let nativeLink = NSMenuItem(title: "Native link", action: nil, keyEquivalent: "")
+    nativeLink.tag = 1
+    combined.addItem(nativeLink)
+    let search = NSMenuItem(title: "Native search", action: nil, keyEquivalent: "")
+    search.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifierSearchWeb")
+    combined.addItem(search)
+    _ = controller.contextMenu(combined, in: web, frame: nil, linkURL: URL(string: "https://example.com/link"))
+    #expect(combined.items.prefix(3).map(\.title) == ["Open Link in New Tab", "Open Link in New Pane", "Open Link in New Window"])
+    #expect(search.title == "Search with DuckDuckGo")
+    #expect(search.action != nil && search.target === controller)
     let probe = SearchMenuProbe()
     probe.controller = controller
     web.uiDelegate = probe
@@ -63,4 +75,38 @@ import WebKitFindSupport
     #expect(NSApp.sendAction(try #require(inputItem.action), to: inputItem.target, from: inputItem))
     for _ in 0..<100 where store.selectedTab.id == previous { try await Task.sleep(for: .milliseconds(20)) }
     #expect(store.selectedTab.pages[0].address == "https://duckduckgo.com/?q=first%20%2B%20second")
+
+    // Different selections in the parent and child must search the clicked frame.
+    _ = try await web.evaluateJavaScript("""
+        document.body.innerHTML = `<iframe id="child" style="width:500px;height:100px;border:0" srcdoc="<style>body{margin:0}</style><p id='inside'>child query</p>"></iframe><p id="outside">parent query</p>`;
+        """)
+    var frameReady = false
+    for _ in 0..<100 {
+        frameReady = (try? await web.evaluateJavaScript("!!document.getElementById('child').contentDocument?.getElementById('inside')")) as? Bool == true
+        if frameReady { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    try #require(frameReady)
+    _ = try await web.evaluateJavaScript("""
+        (() => {
+          const select = (doc, element) => {
+            const range = doc.createRange(); range.selectNodeContents(element);
+            const selection = doc.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+          };
+          select(document, document.getElementById('outside'));
+          const child = document.getElementById('child').contentDocument;
+          select(child, child.getElementById('inside'));
+        })()
+        """)
+    #expect(try await web.evaluateJavaScript("document.getSelection().toString()") as? String == "parent query")
+    #expect(try await web.evaluateJavaScript("document.getElementById('child').contentDocument.getSelection().toString()") as? String == "child query")
+    probe.menu = nil
+    web.rightMouseDown(with: event)
+    for _ in 0..<100 where probe.menu == nil { try await Task.sleep(for: .milliseconds(20)) }
+    let frameMenu = try #require(probe.menu)
+    let frameItem = try #require(frameMenu.items.first { $0.identifier?.rawValue == "WKMenuItemIdentifierSearchWeb" })
+    let priorTab = store.selectedTab.id
+    #expect(NSApp.sendAction(try #require(frameItem.action), to: frameItem.target, from: frameItem))
+    for _ in 0..<100 where store.selectedTab.id == priorTab { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(store.selectedTab.pages[0].address == "https://duckduckgo.com/?q=child%20query")
 }

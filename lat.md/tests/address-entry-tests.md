@@ -54,4 +54,6 @@ The native-view regression covers separate left/right targets, result growth and
 
 ## Selection context menu search
 
-[[Tests/BrowseTests/SearchContextMenuTests.swift#selectionContextMenuSearch]] checks that WebKit's selection menu opens a search using Bend's configured engine and preserves the selected query.
+[[Tests/BrowseTests/SearchContextMenuTests.swift#selectionContextMenuSearch]] checks search menus use Bend's configured engine for selected page and editable-field text.
+
+An iframe selection is used even when its parent has a different selection. Search and link actions coexist when WebKit proposes both.

@@ -13,14 +13,13 @@ extension PageController {
     }
 
     // @lat: [[lat.md/architecture/address-entry#Search context menu]]
-    override func contextMenu(_ menu: NSMenu, in webView: WKWebView, frame: WKFrameInfo?) -> NSMenu {
+    func configureSearchMenu(_ menu: NSMenu, in webView: WKWebView, frame: WKFrameInfo?) {
         guard onSearchSelection != nil,
-              let item = menu.items.first(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierSearchWeb" }) else { return menu }
+              let item = menu.items.first(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierSearchWeb" }) else { return }
         item.title = "Search with \(searchEngine().displayName(custom: customSearchEngine()))"
         item.target = self
         item.action = #selector(searchFromMenu(_:))
         item.representedObject = SearchMenuTarget(webView: webView, frame: frame)
-        return menu
     }
 
     @objc private func searchFromMenu(_ item: NSMenuItem) {

@@ -52,4 +52,4 @@ Settings → Search also offers Custom with a name and URL template. [[Sources/B
 
 The website selection menu searches with Bend's configured engine in a new tab.
 
-[[Sources/Browse/SearchContextMenu.swift#PageController#contextMenu]] replaces WebKit's search action and reads the selection from the originating frame, including editable fields. It participates in the shared [[lat.md/architecture/web-pages#Website context menus|website context-menu delegate]]. It reports capture failures instead of opening another browser. [[Sources/Browse/BrowserStore.swift#BrowserStore#newTab]] opens the resulting URL in the source window.
+[[Sources/Browse/SearchContextMenu.swift#PageController#configureSearchMenu]] replaces WebKit's search action and reads the selection from the originating frame, including editable fields. It participates in the shared [[lat.md/architecture/web-pages#Website context menus|website context-menu delegate]]. It reports capture failures instead of opening another browser. [[Sources/Browse/BrowserStore.swift#BrowserStore#newTab]] opens the resulting URL in the source window.
