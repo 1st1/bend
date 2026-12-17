@@ -172,6 +172,8 @@ struct BrowserView: View {
             .contentShape(Rectangle())
             .contentMargins(.top, sidebarHeaderHeight, for: .scrollIndicators)
             .contentMargins(.bottom, mediaPlayerHeight, for: .scrollIndicators)
+            // Keep the player overlay full width even when there are no regular tab rows.
+            .frame(maxWidth: .infinity)
             .overlay(alignment: .bottom) {
                 SidebarMediaPlayer(coordinator: store.mediaCoordinator, store: store, floating: floating)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mediaPlayerHeight = $0 }
