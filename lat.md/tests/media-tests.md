@@ -104,4 +104,6 @@ This opt-in check uses no saved sign-in and depends on the site's availability, 
 
 [[Tests/BrowseTests/MediaPlayerTests.swift#floatingMediaPlayer]] checks both sidebar sides in docked and floating modes, verifying that tabs scroll beneath a fixed frosted player and the final row can scroll fully above it.
 
+The player keeps the same frame when regular tabs are added to a favorites-only sidebar.
+
 The native background blocks clicks through empty player space while the seek slider remains interactive. Dismissal removes the player and its extra scroll clearance.

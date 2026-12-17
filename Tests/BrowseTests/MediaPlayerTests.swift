@@ -358,7 +358,8 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
     let page = store.controller(for: store.selectedTab.pages[0])
     page.webView.loadHTMLString(mediaSessionFixture, baseURL: URL(string: "https://floating.example"))
     try await mediaWait { store.mediaCoordinator.selected != nil }
-    for _ in 0..<30 { store.newTab(inBackground: true) }
+    _ = try #require(store.addFavorite(store.selectedTab.id, address: "https://floating.example/"))
+    try #require(store.sidebarTabs.isEmpty)
     let host = try #require(browser.window.contentView)
     func descendants<T: NSView>(_ view: NSView, of type: T.Type) -> [T] {
         (view as? T).map { [$0] } ?? view.subviews.flatMap { descendants($0, of: type) }
@@ -367,8 +368,13 @@ func floatingMediaPlayer(floating: Bool, side: SidebarSide) async throws {
         for _ in 0..<10 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(30)) }
     }
     try await settle()
+    let favoritePlayer = try #require(descendants(host, of: FloatingPanelGlassView.self).first)
+    let favoriteRect = favoritePlayer.convert(favoritePlayer.bounds, to: nil)
+    for _ in 0..<30 { store.newTab(inBackground: true) }
+    try await settle()
     let glass = try #require(descendants(host, of: FloatingPanelGlassView.self).first)
     let playerRect = glass.convert(glass.bounds, to: nil)
+    #expect(playerRect == favoriteRect)
     #expect(glass.style == .regular)
     let scroll = try #require(descendants(host, of: NSScrollView.self).first {
         let rect = $0.convert($0.bounds, to: nil)
